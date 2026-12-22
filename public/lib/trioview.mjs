@@ -1,4 +1,4 @@
-import { arrange, renderTrioSong, trios, inspectTrio } from './trio.mjs'
+import { arrange, renderTrioSong, trios, inspectTrio, fixedLength } from './trio.mjs'
 import { bandButton, bandName, color, trioPoster } from './trioart.mjs'
 import { brand } from './article.mjs'
 import { courseHash } from './share.mjs'
@@ -12,18 +12,25 @@ function previous(group,value) {
   return group.rows.map((row,i)=>({...row,stops:[...orders[i]].map((k,j)=>({...row.stops[+k],rank:j+1}))}))
 }
 
-export function mountTrio(board,pool,rootPath,home,currentWeek) {
+export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   let root=document.getElementById('trio')
   let jump=document.querySelector('.mast .trio-open')
   const group=home&&trios(board)[0]
+  const savedRoot=archived && root
+  if (savedRoot && group) {
+    savedRoot.remove()
+    root=null
+  }
   const visible=group && (!root || root.dataset.topic===group.topic)
   if (root) root.hidden=!visible
   if (jump) jump.hidden=!visible
   if (!visible) return
   if (!root) {
-    document.getElementById('shell').insertAdjacentHTML('afterend',trioPoster(board,group))
+    const cast=archived?previous(group,document.body.dataset.prelude):null
+    const past=cast?new Date(Date.parse(board.week)-7*86400000).toISOString().slice(0,10):''
+    document.getElementById('shell').insertAdjacentHTML('afterend',trioPoster(board,group,cast,past))
     root=document.getElementById('trio')
-    document.querySelector('.mast .tools').insertAdjacentHTML('afterbegin',bandButton())
+    if (!jump) document.querySelector('.mast .tools').insertAdjacentHTML('afterbegin',bandButton())
     jump=document.querySelector('.mast .trio-open')
   }
   const events=new AbortController()
@@ -40,11 +47,14 @@ export function mountTrio(board,pool,rootPath,home,currentWeek) {
   const go=get('.trio-go'),clear=get('[data-clear]')
   const line=get('.trio-line'),label=get('.concert-label')
   const before=previous(group,root.dataset.before)
-  const title=currentWeek?'이번 주 미션':'지난 미션'
+  const title=archived?'앙코르 미션':currentWeek?'이번 주 미션':'지난 미션'
+  get('.trio-current').hidden=!archived
   get('header strong').textContent=title
-  jump.querySelector('i').textContent=currentWeek?'이번 주 ':'지난 '
-  jump.setAttribute('aria-label',title+', AI 세 곳으로 합주하기')
-  const caption=before?(currentWeek?'지난주와 이번 주':'두 주를 이어서'):rows.length+'곳의 첫 세 추천'
+  jump.querySelector('i').textContent=archived?'앙코르 ':currentWeek?'이번 주 ':'지난 '
+  const hint=title+', AI 세 곳으로 합주하기'+(before?', '+get('[data-concert] span').textContent:'')
+  jump.setAttribute('aria-label',hint)
+  jump.title=hint
+  const caption=before?(currentWeek && !archived?'지난주와 이번 주':'두 주를 이어서'):rows.length+'곳의 첫 세 추천'
   const name=lane=>bandName(board,rows.find(r=>r.lane===lane))
   const choices=[]
   let playing,frame
@@ -56,7 +66,7 @@ export function mountTrio(board,pool,rootPath,home,currentWeek) {
     }
   }
   function show() {
-    const {names,won,code,better}=inspectTrio(group,choices,pool)
+    const {names,rows:chosen,won,code,better}=inspectTrio(group,choices,archived?[]:pool)
     for (const [i,b] of keys.entries()) {
       b.disabled=false
       const seat=choices.indexOf(rows[i].lane)
@@ -77,11 +87,16 @@ export function mountTrio(board,pool,rootPath,home,currentWeek) {
     go.hidden=!code
     if (code) go.href=rootPath+courseHash(board.reference,code)
     else go.removeAttribute('href')
+    const forced=full && !code && fixedLength(chosen)
+    get('.trio-route').textContent=!full || code?'':archived?
+      '앙코르에서는 그때의 합주를 들어요. 7판은 이번 주 미션에서 시작하세요.':forced?
+      '이 셋은 어떤 순서로 눌러도 '+forced+'번이에요. 합주를 듣거나 한 곳을 바꿔 보세요.':
+      '이 조합은 합주만 할 수 있어요. 7판을 시작하려면 멤버를 바꿔 보세요.'
     swap.hidden=!better
     if (better) swap.textContent=name(better.out)+' → '+name(better.add)+' 교체하기'
     reason.hidden=!won || !reason.textContent
     roll.replaceChildren()
-    const links=!!document.documentElement.dataset.site && full
+    const links=!archived && !!document.documentElement.dataset.site && full
     roll.classList.toggle('trio-links',links)
     for (const [i,item] of names.entries()) {
       if (i && !links) roll.append(', ')
@@ -96,9 +111,9 @@ export function mountTrio(board,pool,rootPath,home,currentWeek) {
     }
     line.textContent=''
     if (won) cue.textContent='성공! '+(group.max===group.total?'모든 이름을 모았어요.':'세 줄로 모을 수 있는 최다 기록이에요.')
-    else if (better) cue.textContent=name(better.out)+' 대신 '+name(better.add)+'로 바꾸면 '+better.gain+'개 더 모아요.'
+    else if (better) cue.textContent=names.length+'개 모았어요. 한 곳을 바꾸면 '+better.gain+'개 더 모아요.'
     else if (full) cue.textContent='고른 줄을 눌러 빼고 새 멤버를 넣어 보세요.'
-    else cue.textContent=['첫 번째 멤버를 골라요.','두 곳을 더 골라요.','마지막 한 곳을 골라요.'][choices.length]
+    else cue.textContent=['첫 멤버를 골라요. '+group.choices.length+'가지 중 '+group.wins+'가지가 성공해요.','두 곳을 더 골라요.','마지막 한 곳을 골라요.'][choices.length]
   }
   function play(button) {
     if (playing) { stop(); return }
@@ -188,5 +203,10 @@ export function mountTrio(board,pool,rootPath,home,currentWeek) {
   official.disabled=false
   label.textContent=caption
   show()
-  return {root,dispose(){stop();events.abort()}}
+  return {root,dispose(){
+    stop()
+    events.abort()
+    if (savedRoot) root.replaceWith(savedRoot)
+    else if (archived) {root.remove();jump.remove()}
+  }}
 }

@@ -5,6 +5,7 @@ import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 import { siteUrl } from '../site/model.mjs'
+import { withReplay } from '../site/html.mjs'
 import { publicFiles } from '../web.mjs'
 import { renderer } from '../site/renderer.mjs'
 import { validBoard } from '../../public/lib/http.mjs'
@@ -45,7 +46,8 @@ export async function pack(dir,site) {
   if (!week) throw Error('Missing encore')
   const replay=JSON.parse(await readFile(join(dir,'encore',week+'.json'),'utf8'))
   if (replay.week!==week || !html.includes('data-recording="'+replay.reference+'"') || !validBoard(replay,'',Date.parse(week+'T00:00:00+09:00'))) throw Error('Invalid encore')
-  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+week+'" data-recording="'+replay.reference+'">')
+  const order=html.match(/<body [^>]*data-prelude="([^"]+)"/)?.[1] || ''
+  const template=withReplay(assets.get('index.html').toString('utf8'),replay,order)
   const worker=await compile({site,template,baseline:main.reference,sheet})
   const opts={flag:'wx',mode:0o600}
   await writeFile(join(dir,'_worker.js'),worker,opts)

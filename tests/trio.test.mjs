@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { trios, inspectTrio, phrase, priorRows, arrange, renderTrioSong } from '../public/lib/trio.mjs'
+import { trios, inspectTrio, fixedLength, phrase, priorRows, arrange, renderTrioSong } from '../public/lib/trio.mjs'
 import { compareTopThree } from '../server/site/monday.mjs'
 import { candidates } from '../public/lib/levels.mjs'
 
@@ -28,6 +28,8 @@ test('이름이 겹치는 넷보다 더 많은 선택지를 주는 세 곳을 �
   const finished=inspectTrio(group,next.better.lanes)
   assert.equal(finished.won,true)
   assert.equal(finished.better,null)
+  assert.equal(fixedLength(inspectTrio(group,[0,1,5]).rows),5)
+  assert.equal(fixedLength(inspectTrio(group,[0,1,3]).rows),null)
   const pool=candidates(data())
   assert.equal(inspectTrio(group,[0,1,2],pool).code,null)
   const code=inspectTrio(group,[1,2,3],pool).code

@@ -21,11 +21,11 @@
 
 ## AI 네 곳을 보면 세 앱, 세 곳을 고르면 여섯 앱?
 
-[이번 주 미션 열기](https://juljulpang.pages.dev/#trio)　 [13초 플레이 보기](docs/trio.webp)　 [두 주를 이어 듣기 (WAV)](docs/weeks.wav)
+[이번 주 미션 열기](https://juljulpang.pages.dev/#trio)　 [12월 두 주의 합주](https://juljulpang.pages.dev/#trio-2026-12-20)　 [13초 플레이 보기](docs/trio.webp)　 [두 주를 이어 듣기 (WAV)](docs/weeks.wav)
 
 “최신 가요 듣기 좋은 음원 앱 추천해 줘”에 대한 2026년 12월 20일 답변에서, GPT와 제미나이, 구글 AI 개요, 네이버 AI 탭이 꼽은 상위 세 앱은 전부 Melon, YouTube Music, Spotify였어요. 순서는 달랐고요.
 
-**세 줄만 골라서 여섯 앱을 모두 찾아보세요.** 20가지 중 4가지가 성공해요. 네이버 바이브를 고른 건 네이버 AI 브리핑뿐이고, FLO는 클로드만 골랐어요. 둘을 넣고 나머지 한 곳은 어디를 고르든 여섯 앱이 모여요.
+**세 줄만 골라서 여섯 앱을 모두 찾아보세요.** 20가지 중 4가지가 성공해요. 이 질문의 1~3위에서 네이버 바이브를 고른 건 네이버 AI 브리핑뿐이고, FLO는 클로드만 골랐어요. 둘을 넣고 나머지 한 곳은 어디를 고르든 여섯 앱이 모여요.
 
 <p>
   <a href="docs/band.png"><img src="docs/band.png" width="38%" alt="세 줄을 골라 여섯 앱을 모은 젤리 밴드. 내 합주 듣기와 같은 세 줄로 시작하는 7판"></a>

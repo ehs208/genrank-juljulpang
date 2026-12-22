@@ -1,5 +1,5 @@
 import { weekHTML, compareTopThree } from './monday.mjs'
-import { trios, priorRows } from '../../public/lib/trio.mjs'
+import { trios, priorRows, priorOrder } from '../../public/lib/trio.mjs'
 import { trioPoster, bandButton } from '../../public/lib/trioart.mjs'
 import { jellyDefs, wordmark, icon } from '../../public/lib/art.mjs'
 import { factory } from '../../public/lib/draw.mjs'
@@ -33,6 +33,18 @@ function meta(page,site) {
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="${title} / ${desc}">
   <meta name="twitter:card" content="summary_large_image">`
+}
+
+export function replayOrder(board,previous) {
+  const group=previous && trios(board)[0]
+  if (!group) return ''
+  return priorOrder(group.rows,priorRows(group,compareTopThree(board,previous,group.topic)))
+}
+
+export function withReplay(template,board,order='') {
+  if (order && !/^[012]{3}(?:\.[012]{3}){3,5}$/.test(order)) throw Error('Invalid replay order')
+  const extra=order?' data-prelude="'+order+'"':''
+  return template.replace('<body>','<body data-encore="'+board.week+'" data-recording="'+board.reference+'"'+extra+'>')
 }
 
 export function render(template,site,board,page,frame='',previous=null) {

@@ -57,6 +57,19 @@ export function inspectTrio(group,lanes,pool=[]) {
   return {names,rows,code,won,better}
 }
 
+// Three rows have at most 64 positions. A combination is unsuited to a
+// speed puzzle if every permitted route has the same length.
+export function fixedLength(rows) {
+  const solve=solver(rows),seen=new Set()
+  function fixed(at) {
+    const {moves,choices}=solve(at)
+    if (!moves || seen.has(choices)) return true
+    seen.add(choices)
+    return choices.every(c=>c.moves===moves && fixed(take(rows,at,c.lane).at))
+  }
+  return fixed(position(rows)) ? solve().moves : null
+}
+
 // Two performances can have the same cast and the same names but a different
 // number of beats. Use the complete, matched rows only, never missing answers.
 export function priorRows(group,story) {
@@ -70,6 +83,11 @@ export function priorRows(group,story) {
     out.push({...row,stops:order.map((s,i)=>({...s,rank:i+1}))})
   }
   return out
+}
+
+// The previous names are already present in the replay. Preserve only their order.
+export function priorOrder(rows,before) {
+  return before?before.map((row,i)=>row.stops.map(s=>rows[i].stops.findIndex(r=>s.id===r.id)).join('')).join('.'):''
 }
 
 // At most six voices with three recommendations each, so at most 4^6 states.

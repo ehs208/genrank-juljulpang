@@ -30,7 +30,17 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
     catch {
       // Do not expose exception details, account information or upstream responses.
       console.warn(JSON.stringify({event:'publication-unavailable'}))
-      return env.ASSETS.fetch(request)
+      const copy=await env.ASSETS.fetch(request)
+      if (!copy.ok || head || card || name==='sitemap.xml') return copy
+      if (file) {
+        const fallback=await copy.json().catch(()=>null)
+        if (!fallback || (file[1]!=='current' && file[1]!==fallback.reference)) return missing()
+        return respond(JSON.stringify({...fallback,update:{state:'backup'}}),'application/json; charset=utf-8')
+      }
+      // Keep a dated board usable even when client scripts cannot run.
+      const alert='<noscript><p class="noscript">최신 판을 확인할 수 없어 저장해 둔 예비판을 열었어요.</p></noscript>'
+      const source=await copy.text()
+      return respond(source.replace(/<body(?:\s[^>]*)?>/,tag=>tag+alert))
     }
     const {current,previous}=state
     const time=now()

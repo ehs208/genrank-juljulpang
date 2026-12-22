@@ -2,7 +2,7 @@ import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { publicFiles, siteHeaders } from '../web.mjs'
 import { pagePlan, release, siteUrl } from './model.mjs'
-import { render, robots, sitemap } from './html.mjs'
+import { render, robots, sitemap, replayOrder, withReplay } from './html.mjs'
 
 function headers() {
   const lines=Object.entries(siteHeaders).filter(([key])=>key!=='Cross-Origin-Resource-Policy')
@@ -34,10 +34,12 @@ export async function exportSite({target,site,board,previous,encore,now=Date.now
   // Keep one dated, playable snapshot outside the rotating invitation cache.
   const date=encore && Date.parse(encore.week+'T00:00:00+09:00')
   if (encore && (!Number.isFinite(date) || date>now)) throw Error('Invalid snapshot date')
-  const replay=encore ? release(encore,null,date).current : current
+  const stored=encore && release(encore,encore.previous||null,date)
+  const replay=stored?.current || current
+  const prelude=stored?.previous || (replay.reference===current.reference?past:null)
   const pages=pagePlan(current,past)
   const assets=await publicFiles()
-  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+replay.week+'" data-recording="'+replay.reference+'">')
+  const template=withReplay(assets.get('index.html').toString('utf8'),replay,replayOrder(replay,prelude))
   assets.delete('index.html')
   await mkdir(dirname(target),{recursive:true,mode:0o700})
   const temp=await mkdtemp(join(dirname(target),'.building-'))

@@ -3,7 +3,7 @@ import { serviceName } from './insights.mjs'
 import { topicsKO } from './levels.mjs'
 import { source } from './view.mjs'
 import { icon } from './art.mjs'
-import { phrase } from './trio.mjs'
+import { phrase, priorOrder } from './trio.mjs'
 
 export const color=[0,4,1,2,3,5]
 export const bandName=(board,row)=>serviceName(board.services[row.lane],board.services)
@@ -72,9 +72,10 @@ export function trioPoster(board,group,before=null,previousWeek='') {
   const title=q.topic==='music'?'앱':'이름'
   const first=before?phrase(before):[],second=phrase(rows)
   const then=first.length,now=second.length
-  const reason=oneOfAKind(board,group)
+  const solo=oneOfAKind(board,group)
+  const reason=solo?'<strong>1~3위 기준</strong> '+solo:''
   const when=before?date(previousWeek)+' / '+date(board.week):date(board.week)
-  const together=before?before.map((row,i)=>row.stops.map(s=>rows[i].stops.findIndex(r=>s.id===r.id)).join('')).join('.'):''
+  const together=priorOrder(rows,before)
   const hear=(then?then+'박 → ':'')+now+'박 듣기'
   const best=choices.find(c=>c.count===max)
   const commonSet=common.length>=3&&common.length!==rows.length?
@@ -90,27 +91,28 @@ export function trioPoster(board,group,before=null,previousWeek='') {
   return `<section id="trio" data-topic="${group.topic}" data-before="${together}" tabindex="-1" aria-labelledby="trio-title">
   <header><strong>이번 주 미션</strong><a href="${esc(source(board,q.topic))}" target="_blank" rel="noopener noreferrer">${esc(topicsKO[q.topic])} 원문 ${icon('eject')}</a></header>
   <h2 id="trio-title">AI 세 곳으로 ${title} <em>${max}개</em> 모으기</h2>
-  <p class="trio-invite">같은 이름은 한 번만! ${choices.length}가지 중 ${wins}가지만 성공해요.</p>
+  <p class="trio-invite">세 줄의 1~3위를 모아요. 같은 이름은 한 번만!</p>
   <div class="club">${stage()}<div class="concert-bar">
     <button type="button" data-concert disabled>${icon('play')}<span>${hear}</span></button>
     <p class="concert-label">${then?'지난주와 이번 주':rows.length+'곳의 첫 세 추천'}</p>
   </div></div>
   <div class="trio-counter"><strong class="trio-score" role="status">0개 / ${max}개</strong><span class="trio-meter" aria-hidden="true">${meter}</span><button type="button" data-clear disabled>다시 고르기</button></div>
   <div class="voices" role="group" aria-label="추천 1위부터 3위까지, 세 곳 선택">${rowButtons}</div>
-  <div class="trio-response" aria-live="polite"><p class="trio-feedback">첫 번째 멤버를 골라요.</p><p class="trio-reason" hidden>${reason}</p><p class="trio-names"></p></div>
+  <div class="trio-response" aria-live="polite"><p class="trio-feedback">첫 멤버를 골라요. ${choices.length}가지 중 ${wins}가지가 성공해요.</p><p class="trio-reason" hidden>${reason}</p><p class="trio-names"></p><p class="trio-route"></p></div>
   <button type="button" data-swap hidden></button>
   <div class="trio-controls"><button type="button" data-trio-clip disabled>${icon('play')}<span>내 합주 듣기</span></button><a class="trio-go" hidden>이 셋으로 7판</a></div>
   <p class="trio-line" role="status"></p>
   <details class="trio-proof">
     <summary>어떤 조합이 가장 많이 찾을까?</summary>
     <p>${esc(q.question)}</p>${commonSet}
-    <p>세 줄을 고르는 ${choices.length}가지 중 ${wins}가지가 ${max}개를 찾아요. ${required.length&&wins>1?'이 조합에는 '+names(required)+'가 꼭 들어가요. ':''}${names(best.rows)} 조합으로 해 보세요.</p>
+    <p>세 줄을 고르는 ${choices.length}가지 중 ${wins}가지가 ${max}개를 찾아요. ${required.length&&wins>1?'모든 성공 조합에 '+names(required)+' 포함! ':''}${names(best.rows)} 조합으로 해 보세요.</p>
     <p>${rows.length}곳이 고른 이름은 모두 ${total}개예요. 위에서 각 줄을 누르면 적힌 순서대로 모여요.</p>
     <h3>몇 박이면 모두 울릴까?</h3>
     <p>맨 앞에 나온 같은 이름은 한 박에 함께 울려요. 각 줄의 순서를 지키는 가장 짧은 연주 중 하나예요.</p>
     ${fact}${proof}${cost}
   </details>
   <footer><span>측정 주 ${when}</span><a target="_blank" rel="noopener noreferrer" href="${esc(source(board,q.topic))}">출처: GenRank.com</a></footer>
+  <a class="trio-current" href="#trio" hidden>이번 주 미션 열기</a>
   <button type="button" data-jump="game">선곡전으로 돌아가기</button>
   </section>`
 }

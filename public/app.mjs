@@ -40,8 +40,10 @@ const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
   (game && levels && game.index === levels.length ? courseFact()?.topic : undefined)
 const prior = () => board && board.week !== weekAt(Date.now())
 const currentMix=()=>location.pathname===homePath ? mixRequest(location.hash,document.body.dataset.encore) : null
+const concertDate=()=>edition.site && location.pathname===homePath &&
+  /^#trio-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
 const encoreDate = () => edition.site && location.pathname===homePath &&
-  (/^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1] || currentMix()?.encore)
+  (/^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1] || concertDate() || currentMix()?.encore)
 const weekly=$('monday')
 const weekJump=document.querySelector('[data-jump=monday]')
 function weeklyView(visible) {
@@ -257,6 +259,7 @@ function updateNotice({state,retryAt}={},follow=true) {
     waiting:'새 측정은 아직 집계 중이에요.',
     limited:'새 자료 요청 한도에 도달했어요.',
     failed:'새 측정을 불러오지 못했어요.',
+    backup:'최신 판을 확인할 수 없어 저장해 둔 예비판을 열었어요.',
     ready:'새 판이 준비됐어요.'
   }
   const shell=$('shell')
@@ -272,6 +275,12 @@ function updateNotice({state,retryAt}={},follow=true) {
     link.target='_blank'
     link.rel='noopener noreferrer'
     note.append(' ',link)
+  } else if (state==='backup') {
+    const retry=el('a','','최신 판 다시 확인')
+    retry.href=homePath
+    retry.target='_blank'
+    retry.rel='noopener noreferrer'
+    note.append(' ',retry)
   } else if (state==='checking') {
     // Only refresh the message. A match in progress must keep its own board.
     const check=async()=>{
@@ -299,7 +308,14 @@ function updateNotice({state,retryAt}={},follow=true) {
   }
   shell.after(note)
 }
+function pauseChallenges() {
+  trio?.dispose()
+  trio=null
+  weeklyView(false)
+  for (const node of document.querySelectorAll('#trio,.trio-open')) node.hidden=true
+}
 function showError(reason,retryAt) {
+  pauseChallenges()
   const missing = ['invalid-key','missing-key','denied'].includes(reason)
   const limited = ['rate-limit','quota'].includes(reason)
   const badLink = reason === 'edition-changed'
@@ -333,8 +349,7 @@ function showError(reason,retryAt) {
 async function load() {
   const id = ++loadId
   clearTimeout(statusTimer)
-  trio?.dispose()
-  trio=null
+  pauseChallenges()
   $('refresh-note')?.remove()
   $('encore-jump')?.remove()
   duo?.stop()
@@ -350,9 +365,10 @@ async function load() {
   const mix=currentMix()
   const encore=encoreDate()
   const monday=location.pathname===homePath && location.hash==='#monday'
-  const band=location.pathname===homePath && location.hash==='#trio'
-  const home=!location.hash || monday || band
-  weeklyView(home)
+  const performanceDate=concertDate()
+  const band=location.pathname===homePath && (location.hash==='#trio'||!!performanceDate)
+  const home=!location.hash || monday || (band && !performanceDate)
+  if (performanceDate && performanceDate!==document.body.dataset.encore) return showError('edition-changed')
   const link = mix || parseLink(monday || band || encore || location.hash==='#solo'?'':location.hash)
   if (!link) return showError('edition-changed')
   if (!location.hash && edition.record) {
@@ -381,6 +397,7 @@ async function load() {
       await getBoard(link.ref || (home && edition.issue) || '')
     if (id !== loadId) return
     if (mix?.ref && mix.ref!==data.reference) return showError('edition-changed')
+    if (performanceDate && data.reference!==document.body.dataset.recording) return showError('edition-changed')
     if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
     board = data
     if (home) {
@@ -390,7 +407,8 @@ async function load() {
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)
-    trio=mountTrio(board,pool,homePath,home && location.pathname===homePath,!prior())
+    const archived=!!performanceDate && board.reference!==edition.issue
+    trio=mountTrio(board,pool,homePath,(home || band) && location.pathname===homePath,!prior(),archived)
     if ((mix || encore || home) && location.pathname===homePath && buildRun(board,0,pool)) {
       if (weekly && home) {
         weekly.querySelector('header strong').textContent=prior()?'지난 측정 한 수':'이번 주 한 수'
@@ -403,8 +421,8 @@ async function load() {
         if (band && trio) {
           trio.root.focus({preventScroll:true})
           trio.root.scrollIntoView({block:'start'})
-        } else if (monday && (!weekly || weekly.hidden)) {
-          const note=el('p','','이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
+        } else if (band || (monday && (!weekly || weekly.hidden))) {
+          const note=el('p','',band?'이번에는 세 곳을 비교할 판이 없어요. 아래 선곡전으로 시작해 보세요.':'이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
           note.id='week-missing'
           main.prepend(note)
           main.focus({preventScroll:true})
@@ -885,7 +903,7 @@ document.addEventListener('click',e=>{
   }
 })
 document.addEventListener('keydown',e=>{
-  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select, #monday')) return
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select, #monday, #trio, #journal, .more-plays, .trio-open')) return
   if (duo) {
     if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
     return

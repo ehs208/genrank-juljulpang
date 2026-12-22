@@ -327,3 +327,37 @@ test('한 묶음을 받을 수 없으면 호출을 차감하지 않고 다음 �
     assert.equal(jobs.length,2)
   }
 })
+
+test('새 판 발행 뒤 저장소가 잠시 닫히면 예비판임을 밝히고 복구 뒤 새 판을 연다',async t=>{
+  const {db,base}=await setup(t)
+  const {refresh,read}=await service()
+  await refresh({db,key:token,now:()=>now,fetchImpl:replies()})
+  const active=(await read(db)).current
+  assert.notEqual(active.reference,base.reference)
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const site='https://example.org/'
+  const handler=pages({site,baseline:base.reference,now:()=>now})
+  const env={EDITION:db,GENRANK_API_KEY:token,ASSETS:{fetch:async req=>{
+    const path=new URL(req.url).pathname
+    if (path==='/') return new Response('<html lang="ko"><body><div id="shell">예비</div></body></html>',{headers:{'content-type':'text/html'}})
+    if (path==='/data/current.json'||path==='/data/'+base.reference+'.json') return Response.json(base)
+    return new Response(null,{status:404})
+  }}}
+  const get=path=>handler.fetch(new Request(site+path),env,{waitUntil(){assert.fail('unexpected refresh')}})
+  assert.equal((await (await get('data/current.json')).json()).reference,active.reference)
+  env.EDITION={prepare(){throw Error('DO_NOT_STORE')}}
+  const saved=await get('data/'+base.reference+'.json')
+  assert.equal(saved.headers.get('cache-control'),'no-store')
+  const board=await saved.json()
+  assert.equal(board.reference,base.reference)
+  assert.deepEqual(board.update,{state:'backup'})
+  assert.deepEqual(await (await get('data/current.json')).json(),board)
+  const screen=await (await get('')).text()
+  assert.match(screen,/예비판/)
+  assert.doesNotMatch(screen,/DO_NOT_STORE/)
+  assert.equal((await get('data/'+active.reference+'.json')).status,404)
+  env.EDITION=db
+  const restored=await (await get('data/current.json')).json()
+  assert.equal(restored.reference,active.reference)
+  assert.equal(restored.update,undefined)
+})
