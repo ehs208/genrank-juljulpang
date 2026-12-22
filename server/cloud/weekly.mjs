@@ -1,0 +1,102 @@
+// One D1 row publishes the game, incoming links and search pages together.
+// The table stores reduced editions and counts only. Raw API replies are transient.
+import { randomUUID } from 'node:crypto'
+import { DAY, HOUR, SLUGS, SourceError, assemble, completedWeek, parsePart,
+  isPreviousWeek, startKST, sunday } from '../source/edition.mjs'
+import { request, reserve, validBudget, emptyBudget } from '../source/transport.mjs'
+import { makeBoard } from '../show.mjs'
+import { validBoard } from '../../public/lib/http.mjs'
+import { canStart } from '../../public/lib/levels.mjs'
+
+// The source labels its run with Sunday. The game switches at 09:00 Monday KST.
+export function targetWeek(time) {
+  const week=sunday(time)
+  return time>=startKST(week)+DAY+9*HOUR ? week : sunday(time-7*DAY)
+}
+
+export const schema=`CREATE TABLE IF NOT EXISTS publication (
+  slot INTEGER PRIMARY KEY CHECK(slot=1), week TEXT NOT NULL, current_json TEXT NOT NULL,
+  previous_json TEXT, ticket TEXT NOT NULL DEFAULT '', retry INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0, budget TEXT NOT NULL
+)`
+
+// Bootstrapping is idempotent. Never reset a live quota or replace a newer issue.
+export async function prepare(db,current,previous,budget=emptyBudget(startKST(current.week))) {
+  await db.prepare(schema).bind().run()
+  if (!validBoard(current,'',startKST(current.week)) || !canStart(current) ||
+    (previous && (!isPreviousWeek(previous.week,current.week) ||
+    !validBoard(previous,previous.reference,startKST(current.week)))) || !validBudget(budget)) {
+    throw Error('Invalid publication')
+  }
+  await db.prepare('INSERT OR IGNORE INTO publication (slot,week,current_json,previous_json,budget) VALUES(1,?,?,?,?)')
+    .bind(current.week,JSON.stringify(current),previous?JSON.stringify(previous):null,JSON.stringify(budget)).run()
+}
+
+export async function read(db) {
+  const row=await db.prepare('SELECT current_json,previous_json,retry FROM publication WHERE slot=?').bind(1).first()
+  if (!row) throw Error('Missing publication')
+  return {current:JSON.parse(row.current_json),previous:JSON.parse(row.previous_json),retry:row.retry}
+}
+
+export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
+  if (!/^grk_[!-~]+$/.test(key||'')) throw new SourceError('denied')
+  const fetchPart=path=>{
+    reserve(budget,now())
+    return request({path,key,fetchImpl,now,budget})
+  }
+  const run=await fetchPart('/runs?language=ko&scope=national&weeks=4')
+  const week=completedWeek(run.data,now())
+  if (!week || week!==targetWeek(now()) || week!==sunday(now())) throw new SourceError('pending')
+  const parts=[]
+  for (let i=0;i<SLUGS.length;i+=4) {
+    const group=await Promise.allSettled(SLUGS.slice(i,i+4).map(async slug=>{
+      const part=await fetchPart('/questions/'+slug+'/results?language=ko&week='+week)
+      return part.missing ? null : parsePart(part.data,slug,week)
+    }))
+    const failed=group.filter(x=>x.status==='rejected')
+    if (failed.length) throw failed.sort((a,b)=>(b.reason.retryAt||0)-(a.reason.retryAt||0))[0].reason
+    parts.push(...group.map(x=>x.value))
+  }
+  const board={state:'cached',reason:'',...makeBoard(assemble(week,parts))}
+  if (week!==sunday(now()) || !validBoard(board,'',now()) || !canStart(board)) throw new SourceError('no-game')
+  return board
+}
+
+// Reserve a whole batch before network I/O. A crash leaves an hour of backoff
+// and conservatively counts every request that might have been sent.
+export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
+  const time=now()
+  const target=targetWeek(time)
+  if (!key || target!==sunday(time)) return 'deferred'
+  const prior=await db.prepare('SELECT week,retry,failures,budget FROM publication WHERE slot=?').bind(1).first()
+  if (!prior || prior.week>=target || time<prior.retry) return 'unchanged'
+  const budget=JSON.parse(prior.budget)
+  if (!validBudget(budget)) throw Error('Invalid quota')
+  const reserved=structuredClone(budget)
+  try {
+    for (let i=0;i<=SLUGS.length;i++) reserve(reserved,time)
+  } catch { return 'quota' }
+  const ticket=randomUUID()
+  const claim=await db.prepare(`UPDATE publication SET retry=?,ticket=?,budget=?
+    WHERE slot=1 AND week=? AND retry=? AND budget=?`)
+    .bind(time+HOUR,ticket,JSON.stringify(reserved),prior.week,prior.retry,prior.budget).run()
+  if (!claim.meta.changes) return 'busy'
+  let next
+  try {
+    next=await collect({key,budget,now,fetchImpl})
+    if (next.week!==target) throw new SourceError('pending')
+  } catch (error) {
+    const pending=error.reason==='pending'
+    const failures=pending?0:Math.min(4,prior.failures+1)
+    const retry=Math.max(now()+HOUR*(pending?1:Math.min(6,2**(failures-1))),
+      Number.isSafeInteger(error.retryAt)?error.retryAt:0,budget.retryAt)
+    await db.prepare('UPDATE publication SET retry=?,ticket=?,budget=?,failures=? WHERE slot=1 AND ticket=?')
+      .bind(retry,'',JSON.stringify(budget),failures,ticket).run()
+    return pending?'pending':'retained'
+  }
+  const published=await db.prepare(`UPDATE publication SET
+    previous_json=CASE WHEN week=? THEN json_set(current_json,'$.state','archive','$.reason','previous') ELSE NULL END,
+    week=?,current_json=?,retry=0,failures=0,ticket='',budget=? WHERE slot=1 AND ticket=?`)
+    .bind(sunday(time-7*DAY),target,JSON.stringify(next),JSON.stringify(budget),ticket).run()
+  return published.meta.changes?'updated':'busy'
+}

@@ -1,0 +1,64 @@
+import { siteHeaders } from '../headers.mjs'
+import { render, sitemap } from '../site/html.mjs'
+import { read, refresh, targetWeek } from './weekly.mjs'
+import { directory, routePage, artKey } from './routes.mjs'
+import { drawCard } from './card.mjs'
+
+const html='text/html; charset=utf-8'
+const toAsset=/^(?:style\.css|icon\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt)$/
+const route=/^(?:(?:(?:category|question)\/[a-z]+|brand\/[a-z]+\/[a-f0-9]{12})(?:\/(?:index\.html)?)?|index\.html)?$/
+const data=/^data\/(current|[a-f0-9]{20})\.json$/
+const image=/^og\/([a-f0-9]{20})-([a-z0-9-]+)\.png$/
+
+export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch}) {
+  return {async fetch(request,env,ctx) {
+    const url=new URL(request.url)
+    const name=url.pathname.slice(1)
+    const head=request.method==='HEAD'
+    const respond=(body,type=html,status=200,cache='no-store')=>new Response(head?null:body,
+      {status,headers:{...siteHeaders,'Content-Type':type,'Cache-Control':cache}})
+    const missing=()=>respond('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>닫힌 판 | 줄줄팡!</title><main><h1>이 판은 닫혔어요</h1><p>측정된 이름과 질문이 바뀔 수 있어요.</p><a href="/">기본판 열기</a></main></html>',html,404)
+    if (request.method!=='GET' && !head) return respond('GET or HEAD only','text/plain',405)
+    if (toAsset.test(name)) return env.ASSETS.fetch(request)
+    const file=data.exec(name),card=image.exec(name)
+    if (!file && !card && name!=='sitemap.xml' && !route.test(name)) return missing()
+    const path=name.replace(/index\.html$/,'').replace(/([^/])$/,'$1/')
+    if (route.test(name) && path!==name) return Response.redirect(site+path+url.search,308)
+
+    let state
+    try { state=await read(env.EDITION) }
+    catch {
+      // Do not expose exception details, account information or upstream responses.
+      console.warn(JSON.stringify({event:'publication-unavailable'}))
+      return env.ASSETS.fetch(request)
+    }
+    const {current,previous}=state
+    if (!head && !card && env.GENRANK_API_KEY && state.retry<=now() && current.week<targetWeek(now())) {
+      ctx.waitUntil(refresh({db:env.EDITION,key:env.GENRANK_API_KEY,now,fetchImpl})
+        .then(result=>console.log(JSON.stringify({event:'weekly-edition',result})))
+        .catch(()=>console.warn(JSON.stringify({event:'weekly-edition',result:'unavailable'}))))
+    }
+    if (file) {
+      const row=file[1]==='current'||file[1]===current.reference ? current :
+        file[1]===previous?.reference ? previous : undefined
+      if (!row) return missing()
+      return respond(JSON.stringify(row),'application/json; charset=utf-8')
+    }
+    // Use the prerendered machine whenever the release matches the data.
+    if (current.reference===baseline || (card && card[1]===baseline)) return env.ASSETS.fetch(request)
+    if (card) {
+      const board=card[1]===current.reference ? current : card[1]===previous?.reference ? previous : undefined
+      if (!board) return missing()
+      const row=directory(board).find(item=>artKey(item.path)===card[2])
+      if (!row) return missing()
+      const png=drawCard(sheet,routePage(board,row),board.week)
+      return respond(png,'image/png',200,'public, max-age=604800, immutable')
+    }
+    const all=directory(current)
+    if (name==='sitemap.xml') return respond(sitemap(site,all),'application/xml; charset=utf-8')
+    const found=all.find(item=>item.path===path)
+    if (!found) return missing()
+    const page=routePage(current,found)
+    return respond(render(template,site,current,page))
+  }}
+}

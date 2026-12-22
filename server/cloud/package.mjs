@@ -1,0 +1,59 @@
+// A release contains public files only. The D1 binding and API key are configured
+// on the production project separately, never passed as bundler definitions.
+import { createRequire } from 'node:module'
+import { readFile, writeFile, readdir } from 'node:fs/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { join, resolve } from 'node:path'
+import { siteUrl } from '../site/model.mjs'
+import { publicFiles } from '../web.mjs'
+import { renderer } from '../site/renderer.mjs'
+import { validBoard } from '../../public/lib/http.mjs'
+
+export const rules={version:1,include:['/','/index.html','/category/*','/question/*','/brand/*',
+  '/sitemap.xml','/data/*','/og/*'],exclude:[]}
+
+export async function compile({site,template,baseline,sheet}) {
+  const {build}=createRequire(import.meta.url)('esbuild')
+  const source='import {pages} from "./pages.mjs"\nexport default pages('+
+    JSON.stringify({site,template,baseline,sheet})+')'
+  const result=await build({stdin:{contents:source,resolveDir:fileURLToPath(new URL('.',import.meta.url)),
+    sourcefile:'edition.mjs'},platform:'node',format:'esm',bundle:true,target:'es2022',minify:true,
+    write:false,legalComments:'none',logLevel:'silent',metafile:true})
+  const denied=['node:fs','node:fs/promises','node:child_process','node:sqlite','node:process']
+  if (result.outputFiles.length!==1 || Object.values(result.metafile.outputs).some(
+    o=>o.imports.some(x=>denied.includes(x.path)))) throw Error('Unexpected worker import')
+  return result.outputFiles[0].text
+}
+
+export async function pack(dir,site) {
+  site=siteUrl(site)
+  if (new URL(site).pathname!=='/') throw Error('Cloudflare Pages needs a root site')
+  const publicData=join(dir,'data')
+  const main=JSON.parse(await readFile(join(publicData,'current.json'),'utf8'))
+  const prior=(await readdir(publicData)).filter(n=>/^[a-f0-9]{20}\.json$/.test(n)&&n!==main.reference+'.json')
+  const previous=prior.length?JSON.parse(await readFile(join(publicData,prior[0]),'utf8')):null
+  if (!validBoard(main)||prior.length>1||(previous&&!validBoard(previous,previous.reference))) throw Error('Invalid release')
+  const html=await readFile(join(dir,'index.html'),'utf8')
+  if (!html.includes('rel="canonical" href="'+site+'"')||!html.includes('data-issue="'+main.reference+'"')) {
+    throw Error('Mismatched publication')
+  }
+  const assets=await publicFiles()
+  const painter=await renderer(assets)
+  let sheet
+  try { sheet=await painter.covers([main,previous]) } finally {await painter.close()}
+  const worker=await compile({site,template:assets.get('index.html').toString('utf8'),baseline:main.reference,sheet})
+  const opts={flag:'wx',mode:0o600}
+  await writeFile(join(dir,'_worker.js'),worker,opts)
+  await writeFile(join(dir,'_routes.json'),JSON.stringify(rules),opts)
+  return {week:main.week,bytes:Buffer.byteLength(worker)}
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
+  try {
+    const info=await pack(resolve(process.env.SITE_DIR||'dist'),process.env.SITE_URL)
+    console.log('Cloudflare Pages',info.week,info.bytes+' bytes')
+  } catch (error) {
+    console.error('Cloudflare Pages 빌드 실패. 새 출력 경로와 주간 자료, esbuild 및 브라우저를 확인하세요.')
+    process.exitCode=1
+  }
+}
