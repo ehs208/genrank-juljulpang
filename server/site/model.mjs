@@ -1,4 +1,5 @@
 import { decision } from '../../public/lib/game.mjs'
+import { openingDuel } from '../../public/lib/duet.mjs'
 import { candidates as names, comparisonQuestion } from '../../public/lib/insights.mjs'
 import { categories, home, group, question, brand, featuredPair, encounters, studyOf } from '../../public/lib/article.mjs'
 import { validBoard, weekAt } from '../../public/lib/http.mjs'
@@ -60,7 +61,8 @@ function summary(page,board) {
   const text=study.comparable ? '첫 묶음의 크기를 고를 수 있는 '+study.comparable+'판 중 '+study.smaller+'판은 작은 묶음부터 누르는 게 빨라요.' :
     '실제 추천으로 만든 기본판 후보 '+study.playable+'개를 살펴보세요.'
   if (kind==='category') return [label+' AI 추천 퍼즐',week+' '+label+' 질문 '+page.questions.length+'개. '+text+' '+turn]
-  return ['줄줄팡! | AI 추천 젤리 퍼즐',week+' AI 추천 순서가 바뀌면 공략도 달라져요. '+text+' '+turn]
+  return ['줄줄팡! | 친구와 폰 하나로 하는 선곡전, AI 추천 젤리 퍼즐',
+    week+' 친구와 '+name+' 퍼즐을 한 판씩 풀고 덜 누른 사람이 다음 곡을 골라요. '+turn]
 }
 
 export function pagePlan(board) {
@@ -81,7 +83,8 @@ export function pagePlan(board) {
     page.fork=level && decision(level)
     pages.push(page)
   }
-  add({...home,kind:'home',entry:{level:run[0],code:0},study:studyOf(pool,pool),questions,
+  const duel=openingDuel(pool)
+  add({...home,kind:'home',entry:{level:duel.match.boards[0],code:0},duel,study:studyOf(pool,pool),questions,
     links:[...groups.map(group),...questions.map(question)]})
   for (const g of groups) {
     const subset=questions.filter(q=>g.topics.includes(q.topic))

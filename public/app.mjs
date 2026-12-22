@@ -1,4 +1,6 @@
 import { playingArticle } from './lib/article.mjs'
+import { duetBook } from './lib/duet.mjs'
+import { duetGame } from './lib/duetview.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
 import { getBoard, weekAt, refreshNeeded } from './lib/http.mjs'
@@ -31,8 +33,9 @@ const burst = effects($('spark'))
 let board, pool, levels, game, store, view, rival, invite, seed = 0
 let earlier = [], picks, checkedAt = 0, openerFact, marker = ''
 let lockUntil = 0, finishTimer, loadId = 0, fresh = false
+let duo
 const currentLevel = () => levels?.[game?.index]
-const sourceTopic = () => currentLevel()?.topic ??
+const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
   (game && levels && game.index === levels.length ? courseFact()?.topic : undefined)
 const prior = () => board && board.week !== weekAt(Date.now())
 const nudge = message => { $('announce').textContent = message }
@@ -64,12 +67,16 @@ audioButton()
 function footerAction() {
   const foot = $('foot')
   const current = foot.querySelector('button')
-  const home = board && (seed || invite || board.state === 'archive')
-  const action = home ? 'home' : currentLevel() ? 'choose' : undefined
+  const home = !duo && board && (seed || invite || board.state === 'archive')
+  const action = duo ? 'pickmatch' : home ? 'home' : currentLevel() ? 'choose' : undefined
   // The dialog returns focus to its opener even after switching tabs.
   if (current?.dataset.action === action) return
   current?.remove()
-  if (home) foot.prepend(button('기본판','home','','text-link'))
+  if (duo) {
+    const pick=button('대결 고르기','pickmatch','','text-link')
+    pick.setAttribute('aria-haspopup','dialog')
+    foot.prepend(pick)
+  } else if (home) foot.prepend(button('혼자 7판','home','','text-link'))
   else if (action === 'choose') {
     const choose = button('주제별 비교','choose','','text-link')
     choose.title = '주제와 두 이름을 골라 비교하고 맞춤판 만들기'
@@ -130,11 +137,13 @@ function help() {
   if (prior()) more.append(el('p','',edition.site ?
     '지난 측정으로 만든 판이에요. 날짜를 확인해 주세요. 새 판은 월요일 오전 9시부터 집계가 끝나면 열려요.' :
     '일요일부터 새 자료를 확인해요. 준비될 때까지 지난주 판으로 플레이할 수 있어요.'))
-  list.append(mixer,more)
+  if (duo) list.replaceChildren(...duo.guide(),mixer)
+  else list.append(mixer,more)
   if (board && game) {
     if (currentLevel()) list.append(button('지금 판 처음부터','retry','replay'))
     else list.append(button('같은 코스 처음부터','again','replay'))
     list.append(button('주제 골라 맞춤판 만들기','builder','compare'))
+    list.append(button('둘이서 선곡전','duet','note'))
   }
   dialog('게임 방법과 소리',list)
   audioButton()
@@ -233,10 +242,14 @@ function showError(reason,retryAt) {
   note.append(face,
     el('h2','',badLink ? '이 도전판은 닫혔어요' : sparse ? '이번 주에는 판이 부족해요' : '추천을 가져오지 못했어요'),
     el('p','',badLink ? '주소가 잘렸거나 측정 자료가 바뀌었어요. 최신판을 새로 열어 주세요.' :
-      sparse ? '검증된 추천으로 일곱 판을 만들 수 없어요. 한국시간으로 다음 일요일부터 새 측정을 확인해요.' :
+      sparse ? '검증된 추천으로 일곱 판을 만들 수 없어요. '+(edition.site ?
+        '매주 월요일 오전 9시부터 새 측정을 확인해요.' : '한국시간으로 다음 일요일부터 새 측정을 확인해요.') :
       missing ? '서버에서 GenRank 연결을 확인하고 있어요. 잠시 뒤 다시 열어 주세요.' :
       limited ? '지금은 GenRank 요청 한도에 도달했어요. 잠시 뒤 다시 열어 주세요.' :
       reason==='pending' ? '이번 주 AI 추천을 집계하고 있어요.' :
+      reason==='upstream' || reason==='timeout' ? '서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.' :
+      reason==='network' ? '인터넷 연결이 끊겼어요. 연결한 뒤 다시 시도해 주세요.' :
+      reason==='invalid-data' ? '측정 날짜와 추천 순서를 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.' :
       '확인된 AI 추천이 있어야 게임을 열 수 있어요. 연결을 확인하고 다시 시도해 주세요.'),
     button(badLink ? '최신 기본판 열기' : sparse ? '새 측정 확인' : '다시 시도',badLink ? 'home' : 'load','replay','primary'))
   if (Number.isSafeInteger(retryAt) && retryAt > Date.now()) {
@@ -251,6 +264,8 @@ function showError(reason,retryAt) {
 }
 async function load() {
   const id = ++loadId
+  duo?.stop()
+  duo=null
   nudge('')
   clearTimeout(finishTimer)
   if (sheet.open) sheet.close()
@@ -259,7 +274,7 @@ async function load() {
   earlier = []
   const retained = main.inert && !!edition.site && !location.hash
   if (!retained) footer()
-  const link = parseLink(location.hash)
+  const link = parseLink(location.hash==='#solo'?'':location.hash)
   if (!link) return showError('edition-changed')
   if (!location.hash && edition.record) {
     main.inert=false
@@ -287,6 +302,10 @@ async function load() {
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)
+    if (!location.hash && location.pathname===homePath && buildRun(board,0,pool)) {
+      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle})
+      if (duo) return duo.show()
+    }
     if (edition.live && edition.live!=='home' && !location.hash) {
       const ids=edition.focus?[edition.focus]:[]
       const entry=edition.topics.split(',').map(topic=>entryFor(board,pool,topic,ids)).find(Boolean)
@@ -326,12 +345,20 @@ function init(number,challenge = '',restart = false,focus = '') {
   if (restart) store.save(game)
   render()
 }
+function duetArticle(match,counts) {
+  if (!$('journal') || !edition.site) return
+  const template=document.createElement('template')
+  template.innerHTML=playingArticle(homePath,board,pool,match.boards[0],
+    {path:'',index:0,inCourse:false,duel:{match,counts}})
+  $('journal').replaceWith(template.content)
+  document.querySelector('.read-journal').firstChild.textContent='두 판의 비밀과 이번 주 질문'
+}
 function syncArticle() {
   const article=$('journal')
   if (!article || !edition.site) return
   const index=Math.min(game.index,levels.length-1)
   const level=levels[index]
-  const inCourse=index>0 || !!location.hash
+  const inCourse=index>0 || (!!location.hash && location.hash!=='#solo')
   const path=location.pathname.slice(homePath.length)
   const html=playingArticle(homePath,board,pool,level,{path,index,inCourse})
   const template=document.createElement('template')
@@ -369,6 +396,7 @@ function updatePath(state) {
 }
 
 function turn(col) {
+  if (duo) { if (!sheet.open) duo.tap(col); return }
   const level = currentLevel()
   if (sheet.open || !level || !view || performance.now() < lockUntil) return
   const result = play(level,game.current,col)
@@ -686,6 +714,7 @@ function latest() {
   load()
 }
 const actions = {
+  solo:()=>location.assign(homePath+'#solo'),duet:latest,
   breakdown:()=>dialog('이 판의 점수',breakdown(board,currentLevel(),game.current)),
   data:showFirsts, choose:()=>showData(null,'주제별 비교'), builder:()=>showData(), original:()=>showData(openerFact),
   dismiss:()=>{}, enlarge, undo,hint,next,retry:()=>retry(),rewind:()=>retry(true),
@@ -723,20 +752,29 @@ const actions = {
     init(n,'',true)
     ring('start')
   },
-  load, share, card, home:latest
+  load, share, card, home:()=>board ? actions.solo() : latest()
 }
 document.addEventListener('click',e=>{
   const target = e.target.closest('button')
   if (!target || target.disabled) return
   if (target.dataset.col !== undefined) return turn(+target.dataset.col)
   const action = target.dataset.action
+  if (duo && Object.hasOwn(duo.actions,action)) {
+    duo.actions[action]()
+    return
+  }
   if (Object.hasOwn(actions,action)) {
     if (sheet.open && !['data','builder'].includes(action)) sheet.close()
     actions[action](target)
   }
 })
 document.addEventListener('keydown',e=>{
-  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || !view || view.root.classList.contains('cleared')) return
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select')) return
+  if (duo) {
+    if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
+    return
+  }
+  if (!view || view.root.classList.contains('cleared')) return
   if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
   if (e.key.toLowerCase()==='z') undo()
 })
@@ -744,7 +782,7 @@ window.addEventListener('hashchange',()=>{ window.scrollTo(0,0); load() })
 window.addEventListener('pageshow',audioButton)
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden || !board) return
-  const idle = fresh && !invite && !seed && !sheet.open
+  const idle = !sheet.open && (duo ? duo.idle() : fresh && !invite && !seed)
   if (edition.site && prior()) {
     if (idle && (weekAt(checkedAt)!==weekAt(Date.now()) || Date.now()-checkedAt>=3600000)) location.reload()
     else footer()

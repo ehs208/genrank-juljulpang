@@ -92,7 +92,7 @@ function releaseMusic(run) {
 // 두 소리가 모두 꺼졌을 때만 공유 장치를 닫는다.
 function changed(run) {
   if (session !== run) return;
-  if (!run.music && !run.effects) {
+  if (!run.music && !run.effects && !run.recording) {
     session = undefined;
     const { audio } = run;
     audio.removeEventListener?.('statechange', run.onState);
@@ -105,10 +105,12 @@ function changed(run) {
 
 function disable() {
   if (!session) return;
-  session.effects = false;
-  stopEffects(session);
-  releaseMusic(session);
-  changed(session);
+  const run = session;
+  run.effects = false;
+  stopEffects(run);
+  releaseMusic(run);
+  run.recording?.stop();
+  changed(run);
 }
 
 function canActivate() {
@@ -176,6 +178,7 @@ globalThis.document?.addEventListener?.('visibilitychange', () => {
   if (!run) return;
   if (globalThis.document.hidden) {
     run.resuming = undefined;
+    run.recording?.stop();
     stopEffects(run);
     try {
       run.music?.stop(true);
@@ -192,12 +195,9 @@ globalThis.addEventListener?.('pagehide', disable);
 
 export function musicOn() { return Boolean(session?.music); }
 export function effectsOn() { return Boolean(session?.effects); }
-export function soundOn() { return musicOn() || effectsOn(); }
+export function soundOn() { return musicOn() || effectsOn() || Boolean(session?.recording); }
 
-function setMix(music, effects) {
-  if (!music && !effects) return disable();
-  const enabling = (music && !musicOn()) || (effects && !effectsOn());
-  if (enabling && !canActivate()) return notify();
+function device() {
   if (!session) {
     const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
     if (!Context) return notify();
@@ -211,7 +211,55 @@ function setMix(music, effects) {
       return notify();
     }
   }
-  const run = session;
+  return session;
+}
+
+// Play the two paths once. Pause the backing track without changing the
+// player's music/effects settings, even when the tab disappears mid-phrase.
+export function playRecording({ samples, rate }, onEnd) {
+  if (!canActivate()) return null;
+  const run = device();
+  if (!run || run.recording || !resume(run)) return null;
+  const { audio } = run;
+  let source;
+  const recording = {
+    elapsed: () => Math.max(0,audio.currentTime-recording.start),
+    stop() {
+      if (run.recording !== recording) return;
+      run.recording = undefined;
+      try { source.onended = null; source.stop(); source.disconnect(); } catch {}
+      if (run.music && !globalThis.document?.hidden) startMusic(run);
+      changed(run);
+      onEnd();
+    }
+  };
+  run.recording = recording;
+  try {
+    run.music?.stop(true);
+    stopEffects(run);
+    const buffer = audio.createBuffer(1,samples.length,rate);
+    buffer.getChannelData(0).set(samples);
+    source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.destination);
+    source.onended = recording.stop;
+    recording.start = audio.currentTime;
+    source.start(recording.start);
+    notify();
+    return recording;
+  } catch {
+    recording.stop();
+    return null;
+  }
+}
+
+function setMix(music, effects) {
+  if (!music && !effects) return disable();
+  const enabling = (music && !musicOn()) || (effects && !effectsOn());
+  if (enabling && !canActivate()) return notify();
+  session?.recording?.stop();
+  const run = device();
+  if (!run) return;
   // iOS에서도 사용자 입력을 처리하는 동안 동기적으로 재개를 요청한다.
   if (enabling && !resume(run)) return;
   if (effects !== run.effects) {

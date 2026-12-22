@@ -1,4 +1,5 @@
 import { decision, openingStudy } from './game.mjs'
+import { firstMoves, alternatives } from './duet.mjs'
 import { entryFor, topicsKO } from './levels.mjs'
 import { candidates as names, comparisonQuestion, serviceName, compareCandidates } from './insights.mjs'
 import { courseHash, pairMarker } from './share.mjs'
@@ -13,7 +14,7 @@ export const categories=[
   {slug:'leisure',label:'영화와 음악, 웹소설',topics:['movie','music','novel']},
   {slug:'travel',label:'도시와 섬 여행',topics:['city','island']}
 ]
-export const home={path:'',label:'기본 7판'}
+export const home={path:'',label:'둘이서 선곡전'}
 export const group=g=>({path:'category/'+g.slug+'/',label:g.label})
 export const question=q=>({path:'question/'+q.topic+'/',label:topicsKO[q.topic]})
 export const brand=(q,item)=>({path:'brand/'+q.topic+'/'+item.id+'/',label:item.name})
@@ -68,6 +69,37 @@ function studyText(root,board,page) {
     <details><summary>어떻게 셌나요?</summary><p>각 판의 맨 아래에서 가장 큰 묶음을 누른 뒤의 최소 횟수와 그보다 작은 묶음부터 누른 경우의 최소 횟수를 비교했어요. 동률이면 보너스와 관계없이 동률로 세요.</p><p>한 질문에서 여러 판이 나올 수 있어요. 맞춤판에서만 나오는 일부 순위 조합은 제외했어요. 사람 수나 품질, 판매량을 뜻하지 않아요.</p></details></section>`
 }
 
+function duelText(root,board,page) {
+  if (!page.duel) return ''
+  const {match,counts}=page.duel
+  const {boards,changed,kind}=match
+  const q=page.question
+  const names=boards.map(level=>changed<0?'':serviceName(board.services[level.rows[changed].lane],board.services))
+  const proof=boards.map(firstMoves)
+  const begins=proof[0].map(o=>link(root,brand(q,o.item))+' '+o.count+'개').join(', ')
+  const identical=kind!=='swap' && kind!=='repeat'
+  const lead=kind==='flip'?'맨 아래는 같은데 첫 수가 뒤집혀요' :
+    kind==='partial'?'같은 맨 아래, 달라진 최선의 첫 수' :
+    kind==='same'?'한 줄이 달라도 최선의 첫 수는 같아요':'같은 횟수로 푸는 두 판'
+  const intro=changed<0 ? '두 번째 판은 같은 퍼즐을 좌우로 뒤집었어요.' :
+    esc(names[0])+' 대신 '+esc(names[1])+'의 줄을 넣었어요. 나머지 줄은 그대로예요.'
+  const roads=proof.map((options,i)=>{
+    const moves=options.map(o=>esc(o.item.name)+'부터 최소 '+o.moves+'번').join(', ')
+    const route=options[0].sequence.map(step=>esc(step.item.name)+(step.lanes.length>1?' ×'+step.lanes.length:'')).join(' → ')
+    const row=changed<0?'':boards[i].rows[changed].stops.map(t=>t.rank+'위 '+esc(t.name)).join(' → ')
+    return '<li><b>'+(i+1)+'P '+esc(names[i])+'</b><div>'+row+'<p>'+moves+'.</p><details><summary>가장 짧은 경로 한 가지</summary><p>'+route+'</p></details></div></li>'
+  }).join('')
+  const detail=counts.total?'<p>이번 주 기본판의 질문, 가로와 세로 칸 수, 맨 아래 이름과 개수를 고정하고 AI 한 곳만 바꿀 수 있는 '+counts.total+'쌍을 모두 풀었어요. <b>최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍</b>이에요. '+counts.partial+'쌍은 일부가 겹쳤고 '+counts.same+'쌍은 가능한 최선의 첫 수가 같았어요.</p>'+
+    '<details><summary>어떤 판을 비교했나요?</summary><p>첫 수를 두 이름 이상에서 고를 수 있는 기본판 후보를 비교했어요. 같은 두 판은 순서를 바꿔도 한 번만 셉니다. 모든 첫 수에서 남은 순서를 끝까지 계산해 최소 횟수를 만드는 이름이 하나도 겹치지 않을 때만 뒤집힌 것으로 셌어요. 사람이 실제로 성공한 비율이나 음악 앱의 품질을 뜻하지 않아요.</p></details>':''
+  return '<section class="duet-story"><h3>'+lead+'</h3><p>'+intro+'</p>'+
+    '<p>'+(identical?'두 판 모두':'첫 판은')+' 맨 아래에 '+begins+'. 두 판 모두 최소 '+boards[0].par+'번이에요.</p>'+
+    '<ul class="visits">'+roads+'</ul>'+credit(board,q)+detail+
+    '<p>친구 둘이 스피커 하나로 음악을 듣다가 다음 곡을 서로 고르고 싶을 때, 폰 하나로 한 판씩 겨뤄 보세요. 덜 누른 쪽이 곡을 고르고 비기면 한 곡씩 담아요. 결과 화면에서 선곡표에 담고 멜론이나 YouTube에서 바로 찾을 수 있어요.</p>'+
+    '<p>둘이 누른 순서가 악보가 돼요. 한 번 누르면 한 박, 젤리의 1위부터 4위가 레, 미, 파샵, 라가 돼요. 함께 터진 젤리는 동시에 울려요. 첫 사람의 연주와 둘째 사람의 연주, 둘을 포갠 합주를 이어 듣거나 WAV로 저장해 보세요.</p>'+
+    '<p>매주 월요일 오전 9시부터 새 측정을 확인해요. 검산을 마치면 대결과 혼자 풀 일곱 판이 함께 바뀌어요.</p>'+
+    '<a class="journal-action" href="'+root+'#solo">혼자 7판 풀기</a></section>'
+}
+
 function forkText(board,page) {
   const {level,fork}=page
   if (!fork) return ''
@@ -116,6 +148,25 @@ function subject(board,page) {
     <ul class="visits">${list}</ul>${credit(board,q)}</section>`
 }
 
+function nextNames(root,board,page) {
+  if (!page.duel && !['question','brand'].includes(page.kind)) return ''
+  const q=page.question
+  const {boards,changed}=page.duel?.match??{}
+  const lanes=changed>=0?boards.map(l=>l.rows[changed].lane):[]
+  const {pairs,apart,example}=alternatives(q,{lanes,first:page.item?.id})
+  if (!example) return ''
+  const first=example[0].stops[0]
+  const list=example.map(({lane,stops})=>{
+    const provider=serviceName(board.services[lane],board.services)
+    const next=stops.slice(1).map(s=>s.rank+'위 '+link(root,brand(q,s))).join(' → ')
+    return '<li><b>'+esc(provider)+'</b><span>'+next+'</span></li>'
+  }).join('')
+  return '<section class="next-names"><h3>같은 1위 다음에 나온 다른 후보 네 개</h3>'+
+    '<p>1위 '+link(root,brand(q,first))+' 말고도 알아보고 싶다면 이 두 답변을 보세요. 2위와 3위가 하나도 겹치지 않아요.</p>'+
+    '<ul class="visits">'+list+'</ul><p>이 질문에서 '+(page.item?'이 이름을 첫 번째로 꼽은':'1위가 같은')+
+    ' AI '+pairs+'쌍 중 '+apart+'쌍이 그랬어요. 1위부터 3위가 모두 확인된 답변만 두 곳씩 묶었어요.</p>'+credit(board,q)+'</section>'
+}
+
 function evidence(board,q) {
   const rows=comparisonQuestion(q).lines.map(row=>{
     const name=serviceName(board.services[row.lane],board.services)
@@ -136,13 +187,15 @@ export function journal(root,board,page) {
   const groups=links.filter(x=>x.path.startsWith('category/'))
   const brands=links.filter(x=>x.path.startsWith('brand/'))
   const navLinks=links.filter(x=>!x.path || x.path.startsWith('question/') && !topics)
-  const heading=page.heading || (kind==='home'?'어떤 한 수가 달랐을까?' :
+  const heading=page.heading || (page.duel?'두 사람의 선곡전, 한 줄의 차이':kind==='home'?'어떤 한 수가 달랐을까?' :
     kind==='category'?page.label+' 퍼즐' : kind==='brand'?page.label+' 추천 순서':q.question)
   return `<article id="journal" tabindex="-1" aria-labelledby="journal-title">
     <header><h2 id="journal-title">${esc(heading)}</h2>
     ${kind==='question'&&!page.heading?'':'<p>'+esc(q.question)+'</p>'}
     ${credit(board,q)}</header>
+    ${duelText(root,board,page)}
     ${subject(board,page)}
+    ${nextNames(root,board,page)}
     ${forkText(board,page)}
     ${pairText(root,board,page)}
     ${studyText(root,board,page)}
@@ -163,14 +216,14 @@ export function studyOf(pool,subset) {
 
 // The address describes the landing page. After a move to another stage, the
 // adjacent explanation follows the actual course, including a friend's edition.
-export function playingArticle(root,board,pool,level,{path,index,inCourse}) {
+export function playingArticle(root,board,pool,level,{path,index,inCourse,duel}) {
   const q=board.questions.find(x=>x.topic===level.topic)
   const groups=categories.filter(g=>board.questions.some(x=>g.topics.includes(x.topic)))
   const g=groups.find(x=>x.topics.includes(q.topic))
   const items=names(comparisonQuestion(q).lines)
   const kind=inCourse?'question':path.split('/')[0]||'home'
   const item=kind==='brand'?items.find(x=>x.id===path.split('/')[2]):undefined
-  const result={kind,question:q,level,fork:decision(level)}
+  const result={kind,question:q,level,fork:decision(level),duel}
   if (kind==='home' || kind==='category') {
     const all=kind==='home'
     result.label=all?home.label:g.label

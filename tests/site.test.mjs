@@ -65,7 +65,7 @@ test('모든 질문, 주제 묶음과 이름에 진입 경로가 있고 이름�
   assert.equal(home.study.playable,pool.length)
   for(const page of pages) {
     assert.ok(!page.path.startsWith('/') && !page.path.includes('#') && !page.path.includes('..'))
-    const start=buildRun(b,page.code,pool)[0]
+    const start=page.kind==='home'?home.duel.match.boards[0]:buildRun(b,page.code,pool)[0]
     assert.equal(start.topic,page.question.topic)
     assert.ok(page.description.includes(b.week))
     assert.ok(page.title.includes('줄줄팡'))
@@ -75,6 +75,36 @@ test('모든 질문, 주제 묶음과 이름에 진입 경로가 있고 이름�
       assert.ok(page.description.includes(page.item.name))
     }
   }
+})
+
+test('선곡전의 첫 HTML에 서로 다른 실제 두 판, 순위와 출처를 함께 인쇄한다',async()=>{
+  const {pagePlan,release}=await model()
+  const {render}=await import('../server/site/html.mjs')
+  const {readFile}=await import('node:fs/promises')
+  const version=board()
+  for (const q of version.questions) q.lines=['ABC','ADE','AEF','BCA'].map((s,lane)=>({
+    lane,domains:[],stops:[...s].map((name,i)=>({id:name.charCodeAt(0).toString().padStart(12,'0'),name,rank:i+1}))
+  }))
+  const b=release(version,null,now).current
+  const [home,...rest]=pagePlan(b)
+  assert.equal(home.duel.match.kind,'flip')
+  assert.equal(home.question.topic,'music')
+  assert.equal(home.level.key,home.duel.match.boards[0].key)
+  assert.ok(home.title.includes('선곡'))
+  assert.ok(home.description.includes('친구'))
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const html=render(template,site,b,home)
+  assert.match(html,/멜론.*YouTube/)
+  assert.match(html,/24쌍/)
+  assert.match(html,/16쌍/)
+  assert.match(html,/같은 1위 다음에 나온 다른 후보 네 개/)
+  assert.match(html,/3쌍 중 2쌍/)
+  assert.match(html,/One.+Three/)
+  assert.ok(html.includes('/q/'+catalog.music))
+  for(const path of ['brand/music/','category/leisure/','question/music/']) {
+    assert.ok(html.includes('href="/puzzle/'+path))
+  }
+  assert.ok(rest.every(p=>!p.duel))
 })
 
 test('첫 HTML에서 출처와 주차, 직접 풀 질문과 경로의 차이를 읽고 같은 주소로 공유한다', async()=>{
@@ -127,6 +157,19 @@ test('정적 모드는 검증한 판 ID만 정적 파일로 조회하고 새 게
   await assert.rejects(run('',503),/upstream/)
   assert.deepEqual(files.slice(0,3),['/puzzle/data/current.json','/puzzle/data/'+b.reference+'.json','/puzzle/data/'+archive.reference+'.json'])
   assert.equal(files.length,6)
+})
+
+test('공개판이 비었거나 요청이 제한된 경우를 일반 장애와 나누고 안전한 대기 시간만 준다',async()=>{
+  const {getBoard}=await import('../public/lib/http.mjs')
+  const fetchGame=response=>getBoard('',async()=>response,'/')
+  await assert.rejects(fetchGame(new Response(null,{status:204})),/no-game/)
+  await assert.rejects(fetchGame(Response.json({state:'cached',questions:[]})),/no-game/)
+  await assert.rejects(getBoard('7'.repeat(20),async()=>Response.json({state:'cached',questions:[]}),'/'),/no-game/)
+  await assert.rejects(fetchGame(new Response('private',{status:429,headers:{'Retry-After':'100'}})),
+    error=>error.message==='rate-limit' && error.retryAt>Date.now()+98000 && error.retryAt<=Date.now()+100000)
+  await assert.rejects(fetchGame(new Response('test-secret',{status:429,headers:{'Retry-After':'90000000'}})),
+    error=>error.message==='rate-limit' && !error.retryAt)
+  await assert.rejects(fetchGame(new Response('test-secret',{status:503})),/upstream/)
 })
 
 test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더를 교체하지 않는다',async t=>{

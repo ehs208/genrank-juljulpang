@@ -475,3 +475,35 @@ test('복귀 후 자동 재개가 대기 중이면 다음 입력에서 한 번 �
   assert.equal(ctx.state, 'closed');
   assert.equal(s.timers.size, 0);
 });
+
+test('대결 합주는 누른 순간에만 한 번 재생하고 끝나면 원래 믹스로 돌아온다',async t=>{
+  const s=await fixture(t,{music:true})
+  const clip={rate:24000,samples:new Float32Array([0,.4,0])}
+  let done=0
+  s.activation.isActive=false
+  assert.equal(s.playRecording(clip,()=>done++),null)
+  assert.equal(s.contexts.length,0)
+  s.activation.isActive=true
+  const first=s.playRecording(clip,()=>done++)
+  assert.equal(s.soundOn(),true)
+  assert.equal(s.effectsOn(),false)
+  s.sources.at(-1).onended()
+  assert.equal(s.soundOn(),false)
+  assert.equal(done,1)
+  first.stop()
+  assert.equal(done,1)
+  assert.equal(s.toggleSound(),true)
+  assert.equal(s.timers.size,1)
+  const second=s.playRecording(clip,()=>done++)
+  assert.equal(s.timers.size,0)
+  second.stop()
+  assert.equal(s.timers.size,1)
+  assert.equal(s.musicOn(),true)
+  assert.equal(done,2)
+  s.playRecording(clip,()=>done++)
+  s.doc.hidden=true
+  s.doc.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(done,3)
+  assert.equal(s.timers.size,0)
+  s.toggleSound()
+})

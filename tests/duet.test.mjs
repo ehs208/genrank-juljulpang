@@ -1,0 +1,190 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { candidates } from '../public/lib/levels.mjs'
+import { replay, solver } from '../public/lib/game.mjs'
+import { alternatives } from '../public/lib/duet.mjs'
+import { duetBook, matchup, firstMoves, resultOf, session, trackName, searches } from '../public/lib/duet.mjs'
+
+const lines = names => names.map((s,lane)=>({
+  lane, domains:[], stops:[...s].map((id,i)=>({id,name:id,rank:i+1}))
+}))
+function puzzles(names,topic='music') {
+  return candidates({questions:[{topic,lines:lines(names)}]})
+}
+const pool=puzzles(['ABC','ADE','AEF','BCA'])
+
+test('같은 1위 다음의 두 후보가 전혀 겹치지 않는 실제 답변 쌍을 찾는다',()=>{
+  const q={lines:lines(['ABC','ADE','AED','BDG','AH','AIG'])}
+  q.lines[5].stops[2].rank=4
+  const all=alternatives(q)
+  assert.deepEqual([all.pairs,all.apart],[3,2])
+  assert.deepEqual(all.example.map(r=>r.lane),[0,1])
+  const specific=alternatives(q,{first:'A',lanes:[0,2]})
+  assert.deepEqual(specific.example.map(r=>r.lane),[0,2])
+  assert.deepEqual(alternatives(q,{first:'B'}),{pairs:0,apart:0,example:null})
+  const overlap=alternatives({lines:lines(['ABC','ACB','ACD'])})
+  assert.deepEqual(overlap,{pairs:3,apart:0,example:null})
+})
+
+test('AI 한 곳만 바꾸고 첫 이름과 개수를 똑같이 고정한 쌍만 한 번씩 센다',()=>{
+  const book=duetBook(pool)
+  assert.deepEqual(book.counts,{total:3,flip:2,partial:0,same:1})
+  assert.deepEqual(duetBook([...pool,...puzzles(['ABC','ADE','AEF','BCA'],'city')]).counts,
+    {total:6,flip:4,partial:0,same:2})
+  for (const [i,expected] of [[0,'flip'],[1,'flip'],[2,'same']]) {
+    const match=matchup(book,i)
+    const [left,right]=match.boards
+    assert.equal(match.kind,expected)
+    assert.equal(left.par,right.par)
+    assert.deepEqual(left.rows.map(r=>r.stops[0].id),right.rows.map(r=>r.stops[0].id))
+    assert.equal(left.rows.filter((row,j)=>row.lane!==right.rows[j].lane).length,1)
+    assert.equal(left.rows[match.changed].stops[0].id,right.rows[match.changed].stops[0].id)
+  }
+  assert.deepEqual(pool[3].rows.map(r=>r.lane),[1,2,3])
+})
+
+test('첫째와 둘째가 보는 위치를 고정하고 두 최선 경로를 원래 줄로 재생할 수 있다',()=>{
+  const {boards,changed}=matchup(duetBook(pool))
+  assert.equal(changed,0)
+  assert.deepEqual(boards.map(l=>l.rows.map(r=>r.lane)),[[0,1,3],[2,1,3]])
+  const proof=boards.map(firstMoves)
+  assert.deepEqual(proof.map(options=>options.map(o=>[o.item.id,o.count,o.moves])),[
+    [['A',2,6],['B',1,7]], [['B',1,6],['A',2,7]]])
+  for (const [i,options] of proof.entries()) for (const o of options) {
+    const end=replay(boards[i],o.path)
+    assert.equal(end.removed,boards[i].total)
+    assert.equal(end.path.length,o.moves)
+    assert.equal(o.sequence.length,o.moves)
+  }
+  assert.deepEqual(proof[1][0].sequence.map(move=>move.lanes.length),[1,1,3,1,2,1])
+})
+
+test('선곡권은 실제로 끝낸 두 순서의 횟수만 비교한다. 공통 인용 보너스는 제외한다',()=>{
+  const match=matchup(duetBook(pool))
+  const [a,b]=match.boards.map(firstMoves)
+  assert.deepEqual(resultOf(match,[a[0].path,b[1].path]),{winner:1,taps:[6,7]})
+  assert.deepEqual(resultOf(match,[a[1].path,b[0].path]),{winner:2,taps:[7,6]})
+  assert.deepEqual(resultOf(match,[a[0].path,b[0].path]),{winner:0,taps:[6,6]})
+  for (const bad of [null,[],[a[0].path,[]],[a[1].path,[9]],[[...a[0].path,1],b[1].path]]) {
+    assert.equal(resultOf(match,bad),null)
+  }
+})
+
+test('같은 첫 묶음의 두 판이 없어도 실측 순서를 지켜 동등한 판을 낸다',()=>{
+  assert.equal(matchup(duetBook([])),null)
+  const single=duetBook([pool[1]])
+  assert.equal(single.counts.total,0)
+  const same=matchup(single)
+  assert.equal(same.kind,'repeat')
+  assert.equal(same.changed,-1)
+  assert.equal(same.boards[0].par,same.boards[1].par)
+  assert.deepEqual(same.boards[1].rows,[...same.boards[0].rows].reverse())
+  assert.equal(solver(same.boards[1].rows)().moves,same.boards[1].par)
+  const other=puzzles(['ABC','ADE','CDE','BCA'])
+  const unequal=duetBook(other.filter(l=>['music:013:3','music:023:3'].includes(l.key)))
+  assert.equal(unequal.counts.total,0)
+  assert.equal(matchup(unequal).kind,'swap')
+})
+
+test('동률과 뒤집힘을 구분한다. 첫 추천이 같아도 선택지가 한 개면 표본에서 뺀다',()=>{
+  const additional=puzzles(['ABC','BAC','BCA','BDA'])
+  const expected={total:0,flip:0,partial:0,same:0}
+  for (let i=0;i<additional.length;i++) for (const right of additional.slice(i+1)) {
+    const left=additional[i]
+    if (left.total!==right.total) continue
+    const key=l=>l.rows.map(r=>r.stops[0].name).sort().join('')
+    if (key(left)!==key(right)||new Set(key(left)).size<2) continue
+    const best=l=>solver(l.rows)().choices.filter(c=>c.moves===l.par).map(c=>l.rows[c.lane].stops[0].id).sort().join('')
+    const a=best(left), b=best(right)
+    expected.total++
+    expected[a===b?'same':[...a].some(c=>b.includes(c))?'partial':'flip']++
+  }
+  assert.deepEqual(duetBook(additional).counts,expected)
+  assert.equal(duetBook(puzzles(['ABC','ACB','ABD','ADA'])).counts.total,0)
+})
+
+test('넘기기 전에는 둘째가 누르지 못한다. 복귀하면 횟수를 경로로 다시 센다',()=>{
+  const book=duetBook(pool)
+  let saved=''
+  const storage=()=>({getItem:()=>saved,setItem:(k,v)=>{saved=v}})
+  const load=()=>session(book,'ab',storage)
+  let s=load()
+  assert.equal(s.phase,'play')
+  assert.equal(s.player,1)
+  assert.equal(s.next(-1),false)
+  assert.equal(s.next('2'),false)
+  assert.equal(s.next(book.games.length),false)
+  assert.equal(s.index,0)
+  assert.equal(s.pass(),false)
+  assert.equal(s.record('무단 입력'),false)
+  const [a,b]=s.match.boards.map(firstMoves)
+  for (const lane of a[1].path) assert.ok(s.tap(lane))
+  assert.equal(s.phase,'pass')
+  assert.equal(s.tap(0),null)
+  s=load()
+  assert.equal(s.state.path.length,7)
+  assert.equal(s.pass(),true)
+  assert.equal(s.player,2)
+  for (const lane of b[0].path) assert.ok(s.tap(lane))
+  s=load()
+  assert.equal(s.phase,'done')
+  assert.deepEqual(s.result,{winner:2,taps:[7,6]})
+  assert.equal(s.record('   '),false)
+  assert.equal(s.record('  스무 살의   재즈  '),true)
+  assert.equal(s.record('두 번째 차례'),false)
+  s=load()
+  assert.deepEqual(s.tracks,[{player:2,title:'스무 살의 재즈'}])
+  assert.equal(s.remaining.length,0)
+  s.next()
+  assert.equal(s.player,1)
+  assert.equal(s.state.path.length,0)
+  assert.equal(load().tracks.length,1)
+  assert.equal(s.erase(0),true)
+  assert.equal(load().tracks.length,0)
+  assert.equal(s.next(2),true)
+  assert.equal(load().index,2)
+  saved='{"index":0,"paths":[[],[0]],"stage":1}'
+  assert.equal(load().player,1)
+  saved='not json'
+  assert.equal(load().phase,'play')
+})
+
+test('동률이면 한 곡씩 담는다. 저장이 막혀도 같은 탭에서 끝까지 겨룰 수 있다',()=>{
+  const s=session(duetBook(pool),'xx',()=>{throw Error('blocked')})
+  for(const board of s.match.boards) {
+    for (const col of firstMoves(board)[0].path) s.tap(col)
+    s.pass()
+  }
+  assert.deepEqual(s.remaining,[1,2])
+  assert.equal(s.record('첫 곡'),true)
+  assert.equal(s.record('둘째 곡'),true)
+  assert.deepEqual(s.tracks.map(x=>x.player),[1,2])
+  assert.deepEqual(s.remaining,[])
+  assert.equal(s.erase(0),true)
+  assert.deepEqual(s.remaining,[1])
+  assert.equal(s.record('다시 고른 곡'),true)
+  assert.deepEqual(s.tracks.map(x=>x.player),[1,2])
+})
+
+test('직접 입력한 곡은 주소가 되지 않고 두 음악 검색창의 쿼리로만 전달된다',()=>{
+  const title='#1 소풍 & 맑음 / ?next=hello +여름'
+  assert.equal(trackName('  '+title+'  '),title)
+  assert.equal(trackName('a'.repeat(81)),'')
+  assert.equal(trackName('a\u202eb'),'')
+  assert.deepEqual(searches(''),[])
+  const links=searches(title).map(t=>new URL(t.href))
+  assert.deepEqual(links.map(u=>u.origin),['https://www.melon.com','https://www.youtube.com'])
+  assert.deepEqual(links.map(u=>[...u.searchParams]),[[['q',title]],[['search_query',title]]])
+})
+
+test('추천의 전체 순서가 똑같은 두 줄은 비교에는 세고 한 줄 바꾸기 대결에서는 제외한다',()=>{
+  const p=puzzles(['ABC','ADE','ABC','BCA','AEF'])
+  const book=duetBook(p)
+  assert.ok(book.games.length)
+  for (let i=0;i<book.games.length;i++) {
+    const round=matchup(book,i)
+    const order=round.boards.map(l=>l.rows[round.changed].stops.map(s=>s.id))
+    assert.notDeepEqual(...order)
+  }
+  assert.ok(book.counts.same>0)
+})

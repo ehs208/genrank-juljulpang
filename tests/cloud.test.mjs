@@ -205,6 +205,8 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   assert.ok(start.includes(b.questions.find(q=>q.topic===first.topic).question))
   assert.match(start,/class="fork-paths"/)
   assert.match(start,/기본판 후보/)
+  assert.match(start,/선곡전/)
+  assert.match(start,/두 판 모두 최소/)
   const html=await (await open('question/pizza/')).text()
   assert.ok(html.includes(b.reference)&&html.includes('data-live="question"'))
   assert.equal((await open('question/pizza')).status,308)

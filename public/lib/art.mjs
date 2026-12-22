@@ -1,6 +1,12 @@
 // All shapes are authored here. Data labels are added separately as text nodes.
 const svg = (box, body, extra='') => `<svg viewBox="${box}" aria-hidden="true" focusable="false" ${extra}>${body}</svg>`
 const paths = {
+  list:'<path d="M3 5h11M3 10h8M3 15h5M17 15V5l5 2"/><ellipse cx="14" cy="17" rx="3.3" ry="2.6"/>',
+  note:'<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="18" rx="3.1" ry="2.6"/><ellipse cx="18" cy="16" rx="3.1" ry="2.6"/>',
+  play:'<path d="M6 4l14 8-14 8z" fill="currentColor"/>',
+  stop:'<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
+  download:'<path d="M12 3v12M6 10l6 6 6-6M4 17v4h16v-4"/>',
+  eject:'<path d="M6 5h13v14H5V8M13 3h8v8M20 4 11 13"/>',
   sound: '<path d="M3 9h4l5-5v16l-5-5H3z"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>',
   silent: '<path d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 6 6m0-6-6 6"/>',
   help: '<path d="M7.5 7.4C7.7 1.3 17 1.8 17 7c0 4.5-5 3.5-5 7"/><circle cx="12" cy="19" r=".95" fill="currentColor"/>',

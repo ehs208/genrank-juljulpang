@@ -57,10 +57,10 @@ const moments = {
   city:'여행지 고를 때', novel:'웹소설 앱 고를 때'
 }
 
-export function stageView(level, board, index, rival, seed, past, focus = []) {
+export function stageView(level, board, index, rival, seed, past, focus = [], duelPaint = null) {
   const retrying = Number.isSafeInteger(past.kept)
   const root = el('section','play')
-  const paint = skins(level)
+  const paint = duelPaint || skins(level)
   const solve = solver(level.rows)
   const top = el('div','strip')
   const tag = retrying ? button('기록 복귀','cancel','','step') :
@@ -198,13 +198,14 @@ export function stageView(level, board, index, rival, seed, past, focus = []) {
       target.dataset.item = item?.id ?? ''
       tag.textContent = amount > 1 ? amount+'개' : ''
       tag.hidden = amount < 2
-      if (move?.shared.length) tag.prepend(symbol('bolt'))
-      target.classList.toggle('charged',!!move?.shared.length)
+      const charged = !duelPaint && !!move?.shared.length
+      if (charged) tag.prepend(symbol('bolt'))
+      target.classList.toggle('charged',charged)
       target.classList.toggle('teach',tutorial && i === first)
       target.classList.toggle('marked',!!suggested && item?.id === suggested)
       target.setAttribute('aria-label',serviceName(board.services[level.rows[i].lane],board.services) + (item ?
         ' 맨 아래 ' + item.name + ', ' + item.rank + '위, 누르면 ' + amount + '개' +
-        (move.shared.length ? ', 공통 인용 보너스' : '') : ' 모두 비움'))
+        (charged ? ', 공통 인용 보너스' : '') : ' 모두 비움'))
       rail.classList.toggle('empty',!item)
       const old = Number(rail.dataset.at ?? 0)
       rail.dataset.at = state.at[i]
@@ -246,8 +247,8 @@ export function stageView(level, board, index, rival, seed, past, focus = []) {
       if (flight) flight.onfinish = ()=>token.remove()
       else token.remove()
       const msg = el('span', 'reward' + (step.lanes.length===4 ? ' all' : ''),
-        step.lanes.length+'개 팡! +' + step.points)
-      if (step.shared.length) msg.prepend(symbol('bolt'))
+        step.lanes.length+'개 팡!' + (duelPaint?'':' +'+step.points))
+      if (step.shared.length && !duelPaint) msg.prepend(symbol('bolt'))
       floating.replaceChildren(msg)
       if (step.lanes.length >= 3) {
         const hero = el('div','fusion')

@@ -1,31 +1,43 @@
 # 줄줄팡!
 
-**[지금 한 판 하기](https://juljulpang.pages.dev/)**　 [피자](https://juljulpang.pages.dev/question/pizza/)　 [영화 구독](https://juljulpang.pages.dev/question/movie/)　 [커피](https://juljulpang.pages.dev/question/cafe/)
+**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 음악 앱](https://juljulpang.pages.dev/question/music/)
 
-같은 질문을 해도 AI마다 추천하는 순서가 다릅니다. 그 순서를 그대로 쌓으면 어떤 퍼즐이 나올까 싶어서 만들었어요.
+스피커는 하나고 각자 듣고 싶은 곡이 있을 때, 다음 곡을 누가 틀지 폰 하나로 정하는 퍼즐이에요.
 
-AI 하나가 젤리 한 줄입니다. 맨 아래에서 하나를 누르면 다른 줄 맨 아래에 있는 같은 이름도 함께 터집니다. 일곱 판을 최대한 적게 눌러 비워 보세요.
+**맨 아래 젤리를 하나 눌러 보세요.** 다른 줄 맨 아래에 같은 이름이 있으면 한꺼번에 터져요. 내 판을 비우고 친구에게 폰을 넘깁니다. 더 적게 누른 사람이 다음 곡을 골라요. 비기면 한 곡씩!
 
 <p>
-  <img src="docs/first.png" width="31%" alt="첫 판에서 피자헛 하나와 도미노피자 두 개를 고르는 화면">
-  <img src="docs/choice.png" width="31%" alt="첫 수를 바꿨을 때 두 경로의 횟수와 점수를 비교하는 화면">
-  <img src="docs/replay.png" width="31%" alt="다시 풀어 다섯 번에 400점을 받은 화면">
+  <a href="docs/first.png"><img src="docs/first.png" width="31%" alt="1P의 첫 판. Melon 둘과 YouTube Music 하나가 맨 아래에 있다"></a>
+  <a href="docs/choice.png"><img src="docs/choice.png" width="31%" alt="2P가 받은 판. 왼쪽 줄이 GPT에서 클로드로 바뀌었다"></a>
+  <a href="docs/replay.png"><img src="docs/replay.png" width="31%" alt="7번과 6번으로 승부가 나고 2P가 다음 곡을 고른 화면"></a>
 </p>
 
-## 하나부터 터뜨리는 게 더 빠를 때
+[가로 화면](docs/wide.png)　 [첫 수별 최소 횟수](docs/why.png)　 [두 사람이 만든 합주 듣기 (WAV)](docs/duet.wav)
 
-위 화면에서 도미노피자 두 개가 나란히 보입니다. 바로 터뜨리고 싶은데, 왼쪽 피자헛 하나를 먼저 빼면 그 위의 도미노피자가 내려와요. 이제 세 개를 한 번에 터뜨릴 수 있습니다.
+- **우리 합주 듣기**를 누르면 각자 누른 순서가 짧은 음악이 돼요. 한 번에 한 박, 함께 터진 젤리는 동시에 울립니다. 두 사람의 연주가 차례로 나온 뒤 함께 들려요.
+- 이긴 사람은 **선곡표**에 곡을 담고 멜론이나 YouTube에서 찾아볼 수 있어요. 선곡표는 현재 탭에만 남아요.
+- **대결 고르기**에서 다른 질문을 골라 보세요. 두 판을 푸는 데 필요한 최소 횟수는 같게 맞췄어요.
 
-첫 수 하나만 바꿨는데 여섯 번에 300점이던 판을 다섯 번에 400점으로 끝낼 수 있어요. 결과에서 두 선택을 누르면 어느 AI의 몇 번째 추천이 차이를 만들었는지 볼 수 있습니다.
+## 맨 아래가 똑같은데 첫 수는 반대예요
 
-2026년 12월 20일에 측정한 [피자 질문](https://www.genrank.com/ko-kr/q/restaurant-brands-best-general-2)으로 만든 판입니다. 추천 순서가 바뀌면 공략도 달라집니다. 출처: GenRank.com
+젤리 한 줄은 AI 한 곳이 추천한 순서예요. 1위는 아래, 그 위는 2위입니다. 위 사진에서 왼쪽 한 줄만 바뀌었어요.
 
-## 같이 해 볼 것
+| 왼쪽 줄 | 1위 | 2위 | 3위 | Melon부터 | YouTube Music부터 |
+| --- | --- | --- | --- | --- | --- |
+| 1P의 GPT | Melon | YouTube Music | Spotify | **최소 6번** | 최소 7번 |
+| 2P의 클로드 | Melon | 지니뮤직 | FLO | 최소 7번 | **최소 6번** |
 
-- **주제별 비교**에서 두 이름을 골라 맞춤판을 만듭니다. 둘의 순서가 서로 뒤집힌 답변이 있으면 먼저 보여 줍니다.
-- 판을 비우고 **첫 수를 바꾸면** 어떤 일이 생기는지 비교해 보세요. 더 높은 기록은 남습니다.
-- 일곱 판을 마치면 친구에게 같은 코스를 보내거나 기록 카드를 저장할 수 있어요. 기록은 브라우저에만 남습니다.
-- 맨 왼쪽부터 숫자 키 1~4로 누르고 Z로 한 수 되돌릴 수 있어요. 배경음악과 효과음은 처음에 꺼져 있습니다.
+오른쪽에서 YouTube Music과 Spotify를 차례로 빼면 두 판 모두 Melon 세 개가 모여요. 그다음이 달라요. 2P는 가운데 네이버 바이브를 빼면 지니뮤직 둘까지 만나요. 1P는 왼쪽에 YouTube Music과 Spotify가 남아서 두 이름을 다시 눌러야 해요. 처음에 Melon 둘부터 빼야 두 줄의 YouTube Music과 Spotify가 차례로 만납니다.
+
+[음악 앱 질문 원문](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2)에서 1위가 같은 AI 일곱 쌍을 비교했더니 네 쌍은 2위와 3위에 공통으로 꼽은 앱이 하나도 없었어요. 첫 추천이 마음에 안 들 때 다른 AI에게 물어볼 만한 이유죠.
+
+[출처: GenRank.com](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2) 한국어 전국 측정, 2026년 12월 20일. 매주 판과 풀이가 달라질 수 있어요.
+
+## 혼자 풀거나 다른 추천이 궁금하다면
+
+[피자](https://juljulpang.pages.dev/question/pizza/)나 [영화 구독](https://juljulpang.pages.dev/question/movie/)으로 시작해서 일곱 판을 풀어 보세요. 숫자 키 1~4로 누르고 Z로 한 수 되돌릴 수 있어요. 첫 수를 바꿔 기록을 줄이고 친구에게 같은 코스를 보낼 수 있습니다.
+
+[영화와 음악, 웹소설](https://juljulpang.pages.dev/category/leisure/)에서 질문을 고르거나 [Melon](https://juljulpang.pages.dev/brand/music/a6397c078376/)과 [YouTube Music](https://juljulpang.pages.dev/brand/music/92af09d343e8/)처럼 궁금한 이름부터 열어 보세요. 페이지마다 추천 순서와 원문, 바로 풀 수 있는 판이 있어요.
 
 ## 로컬에서 실행하기
 
@@ -58,6 +70,6 @@ npm start
 
 [판 생성기](public/lib/levels.mjs)가 여러 답변에서 실제 순서를 보존해 줄을 만들고, [풀이 코드](public/lib/game.mjs)가 각 줄에서 몇 개를 지웠는지 기억하면서 가장 적은 횟수를 찾습니다. 원래 순위가 빠져 있으면 뒷순위를 앞으로 당기지 않습니다. 추천 순서는 판매량이나 품질을 뜻하지 않습니다.
 
-젤리와 로고는 [SVG](public/lib/art.mjs), 터지는 효과는 [Canvas](public/lib/effects.mjs), 음악은 [Web Audio](public/lib/music.mjs)로 만들었습니다. 공개판은 Cloudflare Pages에서 동작하고, 매주 월요일 오전 9시 이후 첫 접속 때 새 자료를 확인합니다. 새 판이 준비될 때까지 지난 측정 날짜를 표시합니다.
+젤리와 로고는 [SVG](public/lib/art.mjs), 터지는 효과는 [Canvas](public/lib/effects.mjs), 배경음은 [Web Audio](public/lib/music.mjs), 두 사람의 합주는 [직접 합성한 소리](public/lib/chorus.mjs)로 만들었습니다. 공개판은 Cloudflare Pages에서 동작하고, 매주 월요일 오전 9시 이후 첫 접속 때 새 자료를 확인합니다. 새 판이 준비될 때까지 지난 측정 날짜를 표시합니다.
 
-[게임 규칙, 브라우저 테스트, 빌드와 배포 방법](docs/guide.md)
+연결이 느리거나 자료가 비어 있을 때는 [화면별 안내](docs/guide.md#판이-안-열릴-때)를 확인해 주세요. [게임 규칙과 개발 가이드](docs/guide.md)에서 판을 고르는 방법과 테스트, 빌드 과정을 볼 수 있어요.

@@ -139,6 +139,18 @@ export function summarize(levels, paths) {
   return { records, moves, score, links, perfect }
 }
 
+export function finishFrom(level, solve, from, lane) {
+  const sequence = []
+  let run = from
+  while (lane !== undefined) {
+    const turn = play(level,run,lane)
+    sequence.push(turn.step)
+    run = turn.state
+    lane = solve(run.at).choices[0]?.lane
+  }
+  return { ...sequence[0], sequence, path:run.path, moves:run.path.length, score:run.score }
+}
+
 // Keep the player's moves up to a decision. For each possible next tap, finish
 // optimally from there. The two totals are attainable, not a promise about later taps.
 export function decision(level, path) {
@@ -146,17 +158,7 @@ export function decision(level, path) {
   const solve = solver(rows)
   let state = initial(level), first = null
   const steps = []
-  function finish(from, lane) {
-    const sequence = []
-    let run = from
-    while (lane !== undefined) {
-      const turn = play(level,run,lane)
-      sequence.push(turn.step)
-      run = turn.state
-      lane = solve(run.at).choices[0]?.lane
-    }
-    return { ...sequence[0], sequence, path:run.path, moves:run.path.length, score:run.score }
-  }
+  const finish = (from,lane)=>finishFrom(level,solve,from,lane)
   const opening = solve().choices[0]
   if (!opening) return null
   for (const lane of path ?? finish(state,opening.lane).path) {

@@ -27,6 +27,7 @@ export async function renderer(assets) {
     await page.addStyleTag({content:styles})
     const available=await page.evaluate(async()=>{
       const {stageView}=await import('/lib/view.mjs')
+      const {duelStage}=await import('/lib/duetview.mjs')
       const {initial}=await import('/lib/game.mjs')
       const {jellyDefs,jelly,wordmark}=await import('/lib/art.mjs')
       const ctx=document.createElement('canvas').getContext('2d')
@@ -39,7 +40,7 @@ export async function renderer(assets) {
       if (glyph('한')===glyph('글')) return false
       document.body.innerHTML=jellyDefs()+'<section class="copy"><div class="logo">'+wordmark()+
         '</div><b></b><p></p><small></small></section><div class="toy"></div>'
-      globalThis.draw=({board,level,code,focus,title,subtitle})=>{
+      globalThis.draw=({board,level,code,focus,title,subtitle,duel})=>{
         const copy=document.querySelector('.copy'), toy=document.querySelector('.toy')
         const label=copy.querySelector('b')
         label.textContent=title
@@ -49,8 +50,8 @@ export async function renderer(assets) {
         copy.querySelector('p').textContent=subtitle
         copy.querySelector('small').textContent='측정 주 '+board.week+'   /   출처: GenRank.com'
         if (!level) { toy.innerHTML=jelly(2); return '' }
-        const view=stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
-        view.update(initial(level))
+        const view=duel?duelStage(board,duel.match):stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
+        if (!duel) view.update(initial(level))
         const frame=view.root.outerHTML
         toy.replaceChildren(view.root.querySelector('.machine'))
         return frame
@@ -66,11 +67,11 @@ export async function renderer(assets) {
       async draw(board,pageData) {
         const {kind,question,level,item,code,label}=pageData
         const topic=topicsKO[question.topic]
-        const title=kind==='home'?'이번 주 젤리 퍼즐':kind==='category'?label:
+        const title=kind==='home'?'다음 곡은 누가 틀까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
         const subtitle=level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
-          board,level,code,focus:item?.id,title,subtitle
+          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel
         })
         const png=await page.screenshot({type:'png',animations:'disabled'})
         return {frame,png}

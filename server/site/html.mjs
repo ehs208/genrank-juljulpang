@@ -35,7 +35,7 @@ function meta(page,site) {
 export function render(template,site,board,page,frame='') {
   const root=new URL(site).pathname
   const {question:q,level}=page
-  const still=frame || '<section class="notice"><h2>'+esc(q.question)+'</h2><p>'+
+  const still=frame || '<section class="notice"><h2>'+esc(page.duel?'다음 곡은 누가 틀까?':q.question)+'</h2><p>'+
     (page.live?'맨 아래 같은 이름을 한 번에 모아 터뜨려요.':level?level.total+'개를 최소 '+level.par+'번에 터뜨려요.':'이 측정에는 이 이름으로 가능한 판이 없어요.')+'</p></section>'
   const record=page.live ? ' data-live="'+page.kind+'" data-topics="'+
     (page.questions||[q]).map(t=>t.topic).join(',')+'"' : level ? '' : ' data-record="yes"'
@@ -50,7 +50,7 @@ export function render(template,site,board,page,frame='') {
     .replace(/<main id="game"[^]*?<\/main>/,()=>'<main id="game" tabindex="-1" inert>'+still+'</main>')
     .replace('한국어 전국','측정 주 '+board.week.replaceAll('-','.'))
     .replace('href="https://www.genrank.com/ko-kr"',()=> 'href="'+source(board,q.topic)+'"')
-    .replace('  <canvas id="spark"',()=> `  <button class="read-journal" type="button" data-jump="journal">${page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button>
+    .replace('  <canvas id="spark"',()=> `  <button class="read-journal" type="button" data-jump="journal">${page.duel?'두 판의 비밀과 이번 주 질문':page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button>
   </div>
   ${intro}
   ${journal(root,board,page)}

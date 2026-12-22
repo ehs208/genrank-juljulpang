@@ -30,9 +30,10 @@ export function directory(board) {
 export const artKey=path=>path.slice(0,-1).replaceAll('/','-')||'home'
 export function routePage(board,data,opener) {
   if (data.kind==='home' && opener) {
-    const {level,study}=opener
+    const {duel,study}=opener
+    const level=duel?.match.boards[0] ?? opener.level
     const question=board.questions.find(q=>q.topic===level.topic)
-    if (question) data={...data,level,question,study,fork:decision(level)}
+    if (question) data={...data,level,question,study,duel,fork:decision(level)}
   }
   const {kind,label,question:q,questions,item,items,path}=data
   const page={...data,live:true}
@@ -52,6 +53,9 @@ export function routePage(board,data,opener) {
       title=topic+' AI 추천 퍼즐 | '+q.question
       detail=q.question+' '+n+'개 AI 답변에서 확인한 이름 '+items.length+'개로 순서를 비교하세요.'
     }
+  } else if(kind==='home' && page.duel) {
+    title='친구와 폰 하나로 하는 선곡전, AI 추천 젤리 퍼즐'
+    detail='친구와 '+topic+' 퍼즐을 한 판씩 풀고 덜 누른 사람이 다음 곡을 골라요. 두 판 모두 최소 '+page.level.par+'번이에요.'
   } else {
     title=kind==='home'?'AI 추천 젤리 퍼즐':label+' AI 추천 퍼즐'
     detail=(kind==='home'?'이번 측정의 ':label+' 주제의 ')+questions.length+'개 질문에 나온 추천 순서를 이용해 같은 이름을 한 번에 터뜨려 보세요.'

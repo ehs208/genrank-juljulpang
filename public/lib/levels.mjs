@@ -56,6 +56,7 @@ function analyze(topic, rows, excerpt=false) {
   return {
     key, topic, rows, total, par, bonus, ceiling: (total - par) * 100 + bonus * 10,
     opening:choices.map(({count,moves})=>({count,moves})),
+    fastStarts:choices.filter(c=>c.moves===par).map(c=>rows[c.lane].stops[0].id).sort(),
     decisions, traps, bursts, peak, bonusFork, starts: choices.length, first: choices[0].count,
     gap: choices.at(-1).moves - par
   }

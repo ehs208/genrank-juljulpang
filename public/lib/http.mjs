@@ -93,13 +93,22 @@ export async function getBoard(reference = '', fetcher = fetch, root = globalThi
       const path = root ? root+'data/'+(reference||'current')+'.json' :
         'api/game' + (reference ? '?ref=' + reference : '')
       response = await fetcher(path, { signal: abort.signal, cache: 'no-store', redirect: 'error' })
-      if (response.status !== 409 && (!root || response.ok)) data = await response.json()
+      if (response.status !== 409 && response.status !== 204 && (!root || response.ok)) data = await response.json()
     } catch {
       if (abort.signal.aborted) throw Error('timeout')
       throw Error(response ? 'invalid-data' : 'network')
     }
+    if (response.status===204 || (response.ok && data?.state==='cached' &&
+        Array.isArray(data.questions) && !data.questions.length)) throw Error('no-game')
     if (response.status === 409 || (root && reference && (response.status===404 ||
         (response.ok && reference!==data?.reference)))) throw Error('edition-changed')
+    if (root && response.status===429) {
+      const header=response.headers?.get('Retry-After')
+      const seconds=/^\d{1,7}$/.test(header) ? Number(header) : 0
+      const error=Error('rate-limit')
+      if (seconds>0 && seconds<=31*86400) error.retryAt=Date.now()+seconds*1000
+      throw error
+    }
     if (root && !response.ok) throw Error('upstream')
     if (!response.ok || data?.state === 'unavailable') {
       const delayed = response.status === 503 && data?.state === 'unavailable'

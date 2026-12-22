@@ -313,7 +313,7 @@ try {
   // Last week's board should stay open while the user consults the original source elsewhere.
   await page.evaluate(()=>localStorage.clear())
   failure = {...archive, state:'stale', reason:'pending'}
-  await page.goto(root+'?prior')
+  await page.goto(root+'?prior#solo')
   await visible('.front')
   await openBuilder()
   await el('.insights-topic select').selectOption({index:board.questions.findIndex(q=>q.topic==='cafe')})
@@ -331,7 +331,7 @@ try {
   assert.equal(await el('#content').evaluate(n=>n.scrollTop),offset)
   await el('#close').tap()
   failure=null
-  await page.goto(root+'?current')
+  await page.goto(root+'?current#solo')
   await visible('.front')
   assert.match(await text('.occasion'),/커피|영화|라면|주문|여행|음악|웹소설/)
   // Keep the comparison action and the measurement together as the phone rotates.
@@ -367,7 +367,7 @@ try {
   assert.equal(calls.at(-1),root+'api/game?ref='+archive.reference)
   await el('#close').tap()
   await page.emulateMedia({reducedMotion:'no-preference'})
-  await page.goto(root+'?rotate')
+  await page.goto(root+'?rotate#solo')
   await visible('.front')
   for (const digit of '1112') {
     await page.keyboard.press(digit)

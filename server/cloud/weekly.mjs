@@ -6,6 +6,7 @@ import { DAY, HOUR, SLUGS, SourceError, assemble, completedWeek, parsePart,
 import { request, reserve, validBudget, emptyBudget } from '../source/transport.mjs'
 import { makeBoard } from '../show.mjs'
 import { validBoard } from '../../public/lib/http.mjs'
+import { openingDuel } from '../../public/lib/duet.mjs'
 import { buildRun, candidates, canStart } from '../../public/lib/levels.mjs'
 
 import { openingStudy } from '../../public/lib/game.mjs'
@@ -38,14 +39,14 @@ export async function prepare(db,current,previous,budget=emptyBudget(startKST(cu
 // out of the browser payload. Old D1 records remain readable.
 function publication(board) {
   const pool=candidates(board)
-  const level=buildRun(board,0,pool)?.[0]
-  if (!level) throw new SourceError('no-game')
+  if (!buildRun(board,0,pool)) throw new SourceError('no-game')
+  const duel=openingDuel(pool)
   const study=openingStudy(pool)
   if (study.example) {
     study.exampleCode='m'+(1+pool.indexOf(study.example))
     study.example={topic:study.example.topic}
   }
-  return JSON.stringify({...board,opener:{level,study}})
+  return JSON.stringify({...board,opener:{duel,study}})
 }
 
 export async function read(db) {
