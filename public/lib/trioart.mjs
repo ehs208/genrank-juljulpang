@@ -89,9 +89,9 @@ export function trioPoster(board,group,before=null,previousWeek='') {
     '<strong>'+esc(bandName(board,r))+'</strong><span class="voice-picks">'+r.stops.map(s=>'<span class="pick-name">'+esc(s.name)+'</span>').join('<i aria-hidden="true"> › </i>')+'</span></button>').join('')
   const meter=Array.from({length:max},()=>'<i></i>').join('')
   return `<section id="trio" data-topic="${group.topic}" data-before="${together}" tabindex="-1" aria-labelledby="trio-title">
-  <header><strong>이번 주 미션</strong><a href="${esc(source(board,q.topic))}" target="_blank" rel="noopener noreferrer">${esc(topicsKO[q.topic])} 원문 ${icon('eject')}</a></header>
+  <header><button type="button" data-jump="game" aria-label="선곡전으로 돌아가기">${icon('next')}선곡전</button><strong>이번 주 미션</strong><a href="${esc(source(board,q.topic))}" target="_blank" rel="noopener noreferrer">${esc(topicsKO[q.topic])} 원문 ${icon('eject')}</a></header>
   <h2 id="trio-title">AI 세 곳으로 ${title} <em>${max}개</em> 모으기</h2>
-  <p class="trio-invite">세 줄의 1~3위를 모아요. 같은 이름은 한 번만!</p>
+  <p class="trio-invite">세 줄을 골라요. 1~3위에 겹친 이름은 한 번만!</p>
   <div class="club">${stage()}<div class="concert-bar">
     <button type="button" data-concert disabled>${icon('play')}<span>${hear}</span></button>
     <p class="concert-label">${then?'지난주와 이번 주':rows.length+'곳의 첫 세 추천'}</p>

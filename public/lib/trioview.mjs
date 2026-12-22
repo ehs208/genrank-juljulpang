@@ -195,7 +195,7 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
     if (swap.hidden) mine.focus({preventScroll:true})
     get('.trio-controls').scrollIntoView({block:'nearest'})
   })
-  listen(get('[data-jump="game"]'),stop)
+  for (const back of root.querySelectorAll('[data-jump="game"]')) listen(back,stop)
   document.getElementById('game').addEventListener('pointerdown',stop,{signal:events.signal})
   for (const [i,b] of keys.entries()) listen(b,()=>{
     stop()

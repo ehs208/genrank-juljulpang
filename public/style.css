@@ -1151,7 +1151,10 @@ html[data-site] body{display:block}
 .trio-proof p{margin:7px 0}
 #trio footer{flex-wrap:wrap;line-height:1.45;font-size:clamp(12px,3.7cqw,17px)}
 #trio .trio-current{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:12px}
-#trio [data-jump=game]{display:block;margin:8px auto 0;min-height:44px;text-decoration:underline}
+#trio > [data-jump=game]{display:block;margin:8px auto 0;min-height:44px;text-decoration:underline}
+#trio header [data-jump=game]{display:flex;align-items:center;gap:3px;flex:none;min-height:38px;padding:4px 9px 4px 6px;border-radius:12px;background:#dff4e8;font-size:inherit}
+#trio header button svg{transform:rotate(-90deg)}
+#trio header strong{white-space:nowrap}
 @container (max-width:325px){
   .voice{grid-template-columns:20px 22% minmax(0,1fr);padding-inline:5px;gap:5px}
   .voice-light{height:20px}

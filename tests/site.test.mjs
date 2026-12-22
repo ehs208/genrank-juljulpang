@@ -276,3 +276,14 @@ test('날짜를 붙인 앙코르만 지난 판을 읽고 다른 주, 임의 경�
   await assert.rejects(run(b.week,{...b,services:[]}),/invalid-data/)
   assert.equal(validBoard(b,b.reference),false)
 })
+
+test('지난 일요일에 만료된 온전한 도전장은 다시 시키지 않고 기본판으로 안내한다',async()=>{
+  const {getBoard}=await import('../public/lib/http.mjs')
+  const week=weekAt(Date.now()-14*86400000)
+  const old={...board(),week,state:'archive'}
+  const load=data=>getBoard(old.reference,async()=>Response.json(data),'/',{site:'/',issue:'b'.repeat(20)})
+  await assert.rejects(load(old),/edition-changed/)
+  await assert.rejects(load({...old,services:[]}),/invalid-data/)
+  await assert.rejects(load({...old,week:'bad'}),/invalid-data/)
+  await assert.rejects(load({...old,week:weekAt(Date.now()+7*86400000)}),/invalid-data/)
+})

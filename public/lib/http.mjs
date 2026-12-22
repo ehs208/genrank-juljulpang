@@ -141,6 +141,14 @@ async function loadGame(reference,fetcher,root,page,encore) {
       const time=Date.parse(page?.week+'T00:00:00+09:00')
       const pinned=root && root===page?.site && data?.state==='cached' && data.reference===page.issue &&
         data.week===page.week && Number.isFinite(time) && time<Date.now() && validBoard(data,reference,time)
+      // A Sunday can expire an invitation before the next Monday publication.
+      // The server still has that archive, but retrying it cannot extend its life.
+      if (!pinned && root && reference && data?.state==='archive') {
+        const start=Date.parse(data.week+'T00:00:00+09:00')
+        const week=7*86400000
+        if (Number.isFinite(start) && start+2*week<=Date.now() &&
+            validBoard(data,reference,start+week)) throw Error('edition-changed')
+      }
       if (!pinned) throw Error('invalid-data')
     }
     return data
