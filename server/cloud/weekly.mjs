@@ -6,7 +6,9 @@ import { DAY, HOUR, SLUGS, SourceError, assemble, completedWeek, parsePart,
 import { request, reserve, validBudget, emptyBudget } from '../source/transport.mjs'
 import { makeBoard } from '../show.mjs'
 import { validBoard } from '../../public/lib/http.mjs'
-import { canStart } from '../../public/lib/levels.mjs'
+import { buildRun, candidates, canStart } from '../../public/lib/levels.mjs'
+
+import { openingStudy } from '../../public/lib/game.mjs'
 
 // The source labels its run with Sunday. The game switches at 09:00 Monday KST.
 export function targetWeek(time) {
@@ -32,10 +34,27 @@ export async function prepare(db,current,previous,budget=emptyBudget(startKST(cu
     .bind(current.week,JSON.stringify(current),previous?JSON.stringify(previous):null,JSON.stringify(budget)).run()
 }
 
+// Calculate the weekly opener once, keeping the derived first-move counts
+// out of the browser payload. Old D1 records remain readable.
+function publication(board) {
+  const pool=candidates(board)
+  const level=buildRun(board,0,pool)?.[0]
+  if (!level) throw new SourceError('no-game')
+  const study=openingStudy(pool)
+  if (study.example) {
+    study.exampleCode='m'+(1+pool.indexOf(study.example))
+    study.example={topic:study.example.topic}
+  }
+  return JSON.stringify({...board,opener:{level,study}})
+}
+
 export async function read(db) {
   const row=await db.prepare('SELECT current_json,previous_json,retry FROM publication WHERE slot=?').bind(1).first()
   if (!row) throw Error('Missing publication')
-  return {current:JSON.parse(row.current_json),previous:JSON.parse(row.previous_json),retry:row.retry}
+  const {opener,...current}=JSON.parse(row.current_json)
+  const previous=JSON.parse(row.previous_json)
+  if (previous) delete previous.opener
+  return {current,previous,opener,retry:row.retry}
 }
 
 export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
@@ -81,10 +100,11 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
     WHERE slot=1 AND week=? AND retry=? AND budget=?`)
     .bind(time+HOUR,ticket,JSON.stringify(reserved),prior.week,prior.retry,prior.budget).run()
   if (!claim.meta.changes) return 'busy'
-  let next
+  let next,encoded
   try {
     next=await collect({key,budget,now,fetchImpl})
     if (next.week!==target) throw new SourceError('pending')
+    encoded=publication(next)
   } catch (error) {
     const pending=error.reason==='pending'
     const failures=pending?0:Math.min(4,prior.failures+1)
@@ -97,6 +117,6 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
   const published=await db.prepare(`UPDATE publication SET
     previous_json=CASE WHEN week=? THEN json_set(current_json,'$.state','archive','$.reason','previous') ELSE NULL END,
     week=?,current_json=?,retry=0,failures=0,ticket='',budget=? WHERE slot=1 AND ticket=?`)
-    .bind(sunday(time-7*DAY),target,JSON.stringify(next),JSON.stringify(budget),ticket).run()
+    .bind(sunday(time-7*DAY),target,encoded,JSON.stringify(budget),ticket).run()
   return published.meta.changes?'updated':'busy'
 }

@@ -83,7 +83,7 @@ npm run site:preview
 
 [Cloudflare Pages](https://developers.cloudflare.com/pages/functions/advanced-mode/)용 `site:cloud`는 루트 주소용 `_worker.js`와 `_routes.json`을 더합니다. 배포 대상은 완성된 디렉터리 하나입니다. 앱 코드는 [요청 처리](../server/cloud/pages.mjs), [집계 확인과 교체](../server/cloud/weekly.mjs), [새 주의 주소 목록](../server/cloud/routes.mjs)과 [공유 그림](../server/cloud/card.mjs)으로 나누었습니다.
 
-1. 운영용 [D1](https://developers.cloudflare.com/pages/functions/bindings/)을 `EDITION`에 연결하고 `nodejs_compat`를 켭니다. API 키는 해당 프로젝트의 운영 환경에서만 `GENRANK_API_KEY`라는 암호화된 비밀값으로 설정합니다. 브라우저와 정적 파일, 미리보기에는 넣지 않습니다.
+1. 운영용 [D1](https://developers.cloudflare.com/pages/functions/bindings/)을 `EDITION`에 연결합니다. 호환 날짜는 `2026-12-22`로 맞추고 `nodejs_compat`를 켭니다. 배포 전 `npm run test:cloud`로 이 날짜에서 API 리다이렉트를 차단하고 주간 자료를 가져올 수 있는지 확인합니다. API 키는 해당 프로젝트의 운영 환경에서만 `GENRANK_API_KEY`라는 암호화된 비밀값으로 설정합니다. 브라우저와 정적 파일, 미리보기에는 넣지 않습니다.
 2. [prepare](../server/cloud/weekly.mjs)에 D1 바인딩과 공개용 `data/current.json`, 있으면 직전 주 JSON을 넘겨 최초 한 번 초기화합니다. 같은 데이터베이스에 반복 실행해도 기존 행을 덮어쓰지 않습니다. [실행 예](../tests/cloud-browser.mjs)는 독립된 로컬 D1을 사용합니다. 같은 API 키로 별도 수집기를 동시에 돌리지 마세요.
 3. 한국어 측정 주는 한국시간 일요일 0시부터입니다. 공개판은 **월요일 오전 9시 이후 첫 접속**에서 새 주를 확인합니다. 그 시각에 방문이 없어도 동작하는 타이머는 포함하지 않습니다. 이전 판을 먼저 보내고 한 요청만 D1에 수집 권한과 호출 예산을 확보합니다. 집계 중에는 한 시간 뒤 접속부터 재확인합니다. 오류와 한도 초과에는 대기 시간을 늘립니다.
 4. 새 주가 완료되었고 세 주제 이상으로 일곱 판을 만들 수 있을 때만 현재 판과 직전 판을 한 번에 교체합니다. 코드 재배포 없이 새 주의 JSON과 검색용 HTML, 사이트맵, 공유 그림이 같은 자료를 읽습니다. 새 이름의 공유 그림에 사용할 글자가 준비되지 않았으면 그림에는 해당 주제와 측정일, 답변 수가 나오며 정확한 이름은 제목과 본문에 표시됩니다. 배포 시점의 판은 미리 만든 화면을 사용합니다.

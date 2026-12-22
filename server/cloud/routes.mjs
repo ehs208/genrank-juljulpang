@@ -1,8 +1,9 @@
 // Search engines get dated evidence even before the player solves a board.
 // A refresh changes the directory, every page and all card URLs in one operation.
 import { candidates, comparisonQuestion } from '../../public/lib/insights.mjs'
+import { decision } from '../../public/lib/game.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
-import { categories, home, group, question, brand, encounters, featuredPair } from '../site/model.mjs'
+import { categories, home, group, question, brand, encounters, featuredPair } from '../../public/lib/article.mjs'
 
 export function directory(board) {
   const topics=board.questions
@@ -27,7 +28,12 @@ export function directory(board) {
 }
 
 export const artKey=path=>path.slice(0,-1).replaceAll('/','-')||'home'
-export function routePage(board,data) {
+export function routePage(board,data,opener) {
+  if (data.kind==='home' && opener) {
+    const {level,study}=opener
+    const question=board.questions.find(q=>q.topic===level.topic)
+    if (question) data={...data,level,question,study,fork:decision(level)}
+  }
   const {kind,label,question:q,questions,item,items,path}=data
   const page={...data,live:true}
   const topic=topicsKO[q.topic]

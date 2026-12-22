@@ -6,37 +6,9 @@ import { candidates, buildRun } from '../public/lib/levels.mjs'
 import { emptyBudget } from '../server/source/transport.mjs'
 import { validBoard } from '../public/lib/http.mjs'
 
-const now=Date.parse('2026-12-28T09:00:00+09:00')
-const current=sunday(now),prior=sunday(now-7*DAY)
-const token=['grk','cloud','synthetic'].join('_')
-const meta={api_version:'v2',language:'ko',scope:'national',region_id:null}
-const orders=['123456','214356','512346','215436','125436','236541']
-const models=orders.map((_,i)=>({model_id:'sample/'+i,name:'서비스 '+i}))
-const entities=Array.from({length:6},(_,i)=>({
-  id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),name:'항목 '+(i+1)
-}))
-const service=()=>import('../server/cloud/weekly.mjs')
+import { now, current, prior, token, meta, replies } from './cloud-fixture.mjs'
 
-function replies({calls=[],overrides,week=current}={}) {
-  return async (url,init)=>{
-    const u=new URL(url)
-    assert.equal(u.origin,'https://www.genrank.com')
-    assert.equal(init.redirect,'error')
-    assert.equal(init.headers.Authorization,'Bearer '+token)
-    const slug=u.pathname.split('/')[4]
-    calls.push(slug||'runs')
-    const override=overrides?.(slug)
-    if (override) return override
-    if (!slug) return Response.json({meta,runs:[{...meta,week_start:week,status:'completed'}]})
-    const responses=models.map(({model_id},i)=>({
-      model_id,status:'ok',search_location:null,week_start:week,citations:[],raw_answer:'DO_NOT_STORE',
-      entities:Array.from(orders[i],(id,n)=>({id:entities[+id-1].id,rank:n+1,role:'answer'}))
-    }))
-    return Response.json({meta:{...meta,week_start:week,methodology_version:'7.1'},
-      week_start:week,methodology_version:'7.1',models,entities,responses,
-      question:{slug,text:'가상 질문 '+SLUGS.indexOf(slug)+'에 대한 답은?',status:'active',region_id:null}})
-  }
-}
+const service=()=>import('../server/cloud/weekly.mjs')
 
 function database(t) {
   const db=new DatabaseSync(':memory:')
@@ -227,6 +199,12 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   assert.equal(calls.length,9)
   const b=await (await open('data/current.json')).json()
   assert.equal(b.week,current)
+  assert.equal('opener' in b,false)
+  const start=await (await open('')).text()
+  const first=buildRun(b)[0]
+  assert.ok(start.includes(b.questions.find(q=>q.topic===first.topic).question))
+  assert.match(start,/class="fork-paths"/)
+  assert.match(start,/기본판 후보/)
   const html=await (await open('question/pizza/')).text()
   assert.ok(html.includes(b.reference)&&html.includes('data-live="question"'))
   assert.equal((await open('question/pizza')).status,308)

@@ -51,14 +51,14 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
       if (!board) return missing()
       const row=directory(board).find(item=>artKey(item.path)===card[2])
       if (!row) return missing()
-      const png=drawCard(sheet,routePage(board,row),board.week)
+      const png=drawCard(sheet,routePage(board,row,board===current?state.opener:null),board.week)
       return respond(png,'image/png',200,'public, max-age=604800, immutable')
     }
     const all=directory(current)
     if (name==='sitemap.xml') return respond(sitemap(site,all),'application/xml; charset=utf-8')
     const found=all.find(item=>item.path===path)
     if (!found) return missing()
-    const page=routePage(current,found)
+    const page=routePage(current,found,state.opener)
     return respond(render(template,site,current,page))
   }}
 }

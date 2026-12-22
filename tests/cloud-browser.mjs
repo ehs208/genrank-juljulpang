@@ -7,9 +7,11 @@ import assert from 'node:assert/strict'
 import { exportSite } from '../server/site/build.mjs'
 import { preview } from '../server/site/preview.mjs'
 import { pack } from '../server/cloud/package.mjs'
-import { prepare } from '../server/cloud/weekly.mjs'
-import { catalog } from '../public/lib/catalog.mjs'
+import { prepare, read } from '../server/cloud/weekly.mjs'
+import { now as monday, current as nextWeek, prior, token, replies } from './cloud-fixture.mjs'
+import { SLUGS } from '../server/source/edition.mjs'
 import { weekAt } from '../public/lib/http.mjs'
+import { catalog } from '../public/lib/catalog.mjs'
 
 const require=createRequire(import.meta.url)
 const {Miniflare,convertV4MiniflareOptions}=require('miniflare')
@@ -33,14 +35,17 @@ try {
   const local=await preview(target,0)
   server=local.server
   const script=await readFile(join(target,'_worker.js'),'utf8')
-  const out=[]
-  mf=new Miniflare(await convertV4MiniflareOptions({
-    host:'127.0.0.1',port:0,cf:false,workers:[{name:'juljulpang',compatibilityDate:'2026-12-17',compatibilityFlags:['nodejs_compat'],
-    modules:[{type:'ESModule',path:'worker.mjs',contents:script}],d1Databases:['EDITION'],
-    serviceBindings:{ASSETS:r=>fetch(local.url+new URL(r.url).pathname.slice(1))},
-    outboundService:async r=>{out.push(new URL(r.url).origin);return new Response('blocked',{status:403})}
+  const out=[], answer=replies({calls:out})
+  const runtime=contents=>convertV4MiniflareOptions({
+    host:'127.0.0.1',port:0,cf:false,workers:[{
+      name:'juljulpang',compatibilityDate:'2026-12-22',compatibilityFlags:['nodejs_compat'],
+      modules:[{type:'ESModule',path:'worker.mjs',contents}],
+      bindings:{GENRANK_API_KEY:token},d1Databases:['EDITION'],
+      serviceBindings:{ASSETS:r=>fetch(local.url+new URL(r.url).pathname.slice(1))},
+      outboundService:async r=>answer(r.url,{headers:{Authorization:r.headers.get('authorization')}})
     }]
-  }))
+  })
+  mf=new Miniflare(await runtime(script))
   const url=(await mf.ready).href
   const db=await mf.getD1Database('EDITION')
   await prepare(db,current,null)
@@ -63,6 +68,9 @@ try {
   await p.goto(url+'question/pizza/')
   await p.waitForSelector('#game:not([inert]) .front')
   assert.match(await p.locator('#journal').innerText(),/새 측정 순서는/)
+  assert.equal(await p.locator('#journal .fork-paths').count(),1)
+  assert.match(await p.locator('#journal').innerText(),/기본판 후보/)
+  assert.equal(await p.locator('#journal .journal-action[href*="~"]').count(),1)
   assert.equal(await p.locator('html').getAttribute('data-live'),'question')
   const brandPath=await p.locator('#journal a',{hasText:'새로운 이름'}).first().getAttribute('href')
   const res=await p.goto(new URL(brandPath,url).href)
@@ -80,6 +88,30 @@ try {
   assert.equal((await fetch(url+'data/'+'9'.repeat(20)+'.json')).status,404)
   assert.deepEqual(errors,[])
   assert.deepEqual(out,[])
+  // Replay Monday in a fresh runtime. Use the actual HTTP adapter with local responses.
+  await mf.dispose()
+  mf=new Miniflare(await runtime('Date.now=()=>'+monday+';\n'+script))
+  await mf.ready
+  const liveDb=await mf.getD1Database('EDITION')
+  await prepare(liveDb,{...current,week:prior},null)
+  await Promise.all(Array.from({length:8},async()=>{
+    const r=await mf.dispatchFetch(site+'data/current.json')
+    assert.equal(r.status,200)
+    await r.json()
+  }))
+  let state=await read(liveDb)
+  const limit=Date.now()+6000
+  while (state.current.week!==nextWeek && Date.now()<limit) {
+    await new Promise(resolve=>setTimeout(resolve,30))
+    state=await read(liveDb)
+  }
+  assert.equal(out[0],'runs')
+  assert.deepEqual(out.slice(1).sort(),[...SLUGS].sort())
+  assert.equal(state.current.week,nextWeek)
+  assert.equal(state.previous.week,prior)
+  const updated=await mf.dispatchFetch(site)
+  assert.ok((await updated.text()).includes(nextWeek))
+  assert.equal(out.length,9)
   console.log(engine.name(),'Cloudflare runtime, D1, weekly player, new name, sitemap and cover OK')
 } finally {
   await browser?.close()
