@@ -1,0 +1,241 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { SLUGS, HOUR, DAY, sunday } from '../server/source/edition.mjs'
+import { candidates, buildRun } from '../public/lib/levels.mjs'
+import { emptyBudget } from '../server/source/transport.mjs'
+import { validBoard } from '../public/lib/http.mjs'
+
+const now=Date.parse('2026-12-28T09:00:00+09:00')
+const current=sunday(now),prior=sunday(now-7*DAY)
+const token=['grk','cloud','synthetic'].join('_')
+const meta={api_version:'v2',language:'ko',scope:'national',region_id:null}
+const orders=['123456','214356','512346','215436','125436','236541']
+const models=orders.map((_,i)=>({model_id:'sample/'+i,name:'서비스 '+i}))
+const entities=Array.from({length:6},(_,i)=>({
+  id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),name:'항목 '+(i+1)
+}))
+const service=()=>import('../server/cloud/weekly.mjs')
+
+function replies({calls=[],overrides,week=current}={}) {
+  return async (url,init)=>{
+    const u=new URL(url)
+    assert.equal(u.origin,'https://www.genrank.com')
+    assert.equal(init.redirect,'error')
+    assert.equal(init.headers.Authorization,'Bearer '+token)
+    const slug=u.pathname.split('/')[4]
+    calls.push(slug||'runs')
+    const override=overrides?.(slug)
+    if (override) return override
+    if (!slug) return Response.json({meta,runs:[{...meta,week_start:week,status:'completed'}]})
+    const responses=models.map(({model_id},i)=>({
+      model_id,status:'ok',search_location:null,week_start:week,citations:[],raw_answer:'DO_NOT_STORE',
+      entities:Array.from(orders[i],(id,n)=>({id:entities[+id-1].id,rank:n+1,role:'answer'}))
+    }))
+    return Response.json({meta:{...meta,week_start:week,methodology_version:'7.1'},
+      week_start:week,methodology_version:'7.1',models,entities,responses,
+      question:{slug,text:'가상 질문 '+SLUGS.indexOf(slug)+'에 대한 답은?',status:'active',region_id:null}})
+  }
+}
+
+function database(t) {
+  const db=new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  return {prepare(sql){
+    const s=db.prepare(sql)
+    return {bind(...args){return {first:async()=>s.get(...args),run:async()=>({meta:{changes:s.run(...args).changes}})}}}
+  }}
+}
+
+async function setup(t){
+  const {prepare,collect}=await service()
+  const db=database(t)
+  const base=await collect({key:token,budget:emptyBudget(now-7*DAY),now:()=>now-7*DAY,fetchImpl:replies({week:prior})})
+  await prepare(db,base,null)
+  return {db,base}
+}
+
+test('새 한 주는 한국시간 월요일 오전 아홉 시부터 확인한다',async()=>{
+  const {targetWeek}=await service()
+  assert.equal(targetWeek(now-1),prior)
+  assert.equal(targetWeek(now),current)
+  assert.equal(targetWeek(now+6*DAY),current)
+  assert.equal(targetWeek(now+7*DAY),sunday(now+7*DAY))
+  assert.equal(targetWeek(Date.parse('2027-01-04T08:59:59+09:00')),'2026-12-27')
+  assert.equal(targetWeek(Date.parse('2027-01-04T09:00:00+09:00')),'2027-01-03')
+})
+
+test('전국판이 바뀔 때 동시 접속 20명은 한 번의 수집과 단일 공개본을 공유한다',async t=>{
+  const {refresh,read}=await service()
+  const {db,base}=await setup(t)
+  let clock=now-1
+  const calls=[]
+  const update=()=>refresh({db,key:token,now:()=>clock,fetchImpl:replies({calls})})
+  await update()
+  assert.deepEqual(calls,[])
+  clock=now
+  await Promise.all(Array.from({length:20},update))
+  await update()
+  assert.deepEqual(calls,['runs',...SLUGS])
+  const row=await read(db)
+  assert.equal(row.current.week,current)
+  assert.equal(row.previous.week,prior)
+  assert.equal(row.previous.state,'archive')
+  assert.equal(row.previous.reference,base.reference)
+  assert.ok(validBoard(row.current,'',now))
+  assert.ok(buildRun(row.current,0,candidates(row.current)))
+  assert.ok(!JSON.stringify(row).includes(token))
+  assert.doesNotMatch(JSON.stringify(row),/DO_NOT_STORE|model_id|00000000-0000-4000/)
+})
+
+test('집계 중에는 기존 판을 남기고 한 시간 뒤 이어서 갱신한다',async t=>{
+  const {refresh,read}=await service()
+  const {db,base}=await setup(t)
+  let clock=now
+  const calls=[]
+  let pending=true
+  const update=()=>refresh({db,key:token,now:()=>clock,fetchImpl:replies({calls,overrides:slug=>
+    pending&&!slug?Response.json({meta,runs:[{...meta,week_start:current,status:'running'}]}):null})})
+  await update()
+  assert.equal((await read(db)).current.reference,base.reference)
+  pending=false
+  clock+=HOUR-1
+  await update()
+  assert.deepEqual(calls,['runs'])
+  clock++
+  await update()
+  assert.equal(calls.length,10)
+  assert.equal((await read(db)).current.week,current)
+})
+
+test('오류, 순위 부족, 응답 주 불일치와 요청 제한은 일부만 공개하지 않는다',async t=>{
+  const {refresh,read}=await service()
+  for(const override of [
+    ()=>new Response(null,{status:403}),
+    slug=>slug===SLUGS.at(-1)?Response.json({}):null,
+    slug=>slug?Response.json({code:'NOT_FOUND'},{status:404}):null,
+    slug=>slug===SLUGS[1]?new Response(null,{status:429,headers:{'Retry-After':'14400'}}):null,
+    ()=>Response.json({meta,runs:[{...meta,week_start:prior,status:'completed'}]})
+  ]) {
+    const {db,base}=await setup(t)
+    const calls=[]
+    const invoke=()=>refresh({db,key:token,now:()=>now,fetchImpl:replies({calls,overrides:override})})
+    await invoke()
+    const before=calls.length
+    assert.ok(before>=1&&before<=9)
+    await invoke()
+    const row=await read(db)
+    assert.equal(calls.length,before)
+    assert.equal(row.current.reference,base.reference)
+    assert.equal(row.previous,null)
+    assert.ok(row.retry>=now+HOUR)
+  }
+})
+
+test('다음 주의 모든 새 주소는 실측 이름과 날짜, 질문, 원문과 공유 이미지가 있는 HTML이다',async t=>{
+  const {db,base}=await setup(t)
+  const {refresh,read}=await service()
+  await refresh({db,key:token,now:()=>now,fetchImpl:replies()})
+  const b=(await read(db)).current
+  const {directory,routePage}=await import('../server/cloud/routes.mjs')
+  const {render}=await import('../server/site/html.mjs')
+  const {readFile}=await import('node:fs/promises')
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const pages=directory(b)
+  assert.equal(pages.length,60)
+  const titles=new Set(),images=new Set()
+  for (const p of pages) {
+    const page=routePage(b,p)
+    const html=render(template,'https://example.org/',b,page)
+    assert.match(html,/가상 질문/)
+    assert.match(html,/서비스 0/)
+    assert.match(html,/항목 /)
+    assert.ok(html.includes(current)&&html.includes(b.reference))
+    assert.ok(!html.includes(base.reference))
+    assert.ok(html.includes('href="https://www.genrank.com/ko-kr/q/'+page.question.slug+'"'))
+    assert.ok(html.includes('href="https://example.org/'+p.path+'"'))
+    assert.ok(html.includes('content="https://example.org/'+page.image+'"'))
+    assert.doesNotMatch(html,/noindex|data-record="yes"|DO_NOT_STORE/)
+    if (page.item) assert.ok(html.includes('data-focus="'+page.item.id+'"'))
+    titles.add(page.title)
+    images.add(page.image)
+  }
+  assert.equal(titles.size,pages.length)
+  assert.equal(images.size,pages.length)
+})
+
+test('오래된 판은 공개 HTML에서 주와 식별자가 일치할 때만 기록으로 읽는다',async t=>{
+  const {base}=await setup(t)
+  const {getBoard}=await import('../public/lib/http.mjs')
+  const old={...base,week:sunday(Date.now()-35*DAY)}
+  const page={issue:old.reference,week:old.week,site:'/'}
+  const respond=async()=>Response.json(old)
+  await assert.rejects(getBoard('',respond,''),/invalid-data/)
+  await assert.rejects(getBoard('',respond,'/',{...page,issue:'d'.repeat(20)}),/invalid-data/)
+  await assert.rejects(getBoard('',respond,'/',{...page,week:current}),/invalid-data/)
+  assert.equal((await getBoard('',respond,'/',page)).week,old.week)
+  await assert.rejects(getBoard('',async()=>Response.json({...old,services:[]}), '/',page),/invalid-data/)
+  await assert.rejects(getBoard('',async()=>Response.json({...old,state:'archive'}),'/',page),/invalid-data/)
+})
+
+test('주간 공유 그림은 1200 x 630 PNG이고 날짜와 답변별 순번에 따라 바뀐다',async()=>{
+  const {deflateSync,inflateSync,crc32}=await import('node:zlib')
+  const {drawCard}=await import('../server/cloud/card.mjs')
+  const sheet={background:deflateSync(new Uint8Array(1201*630)).toString('base64'),
+    palette:Buffer.alloc(768).toString('base64'),labels:{}}
+  const page={kind:'brand',label:'새 이름',question:{topic:'pizza'},visits:[
+    {lane:0,stop:{rank:2}},{lane:3,stop:{rank:4}}]}
+  const a=drawCard(sheet,page,current)
+  const b=drawCard(sheet,page,prior)
+  const c=drawCard(sheet,{...page,visits:[]},current)
+  assert.notDeepEqual(a,b)
+  assert.notDeepEqual(a,c)
+  assert.equal(a.toString('hex',0,8),'89504e470d0a1a0a')
+  assert.equal(a.readUInt32BE(16),1200)
+  assert.equal(a.readUInt32BE(20),630)
+  let index=8
+  while(index<a.length) {
+    const bytes=a.readUInt32BE(index)
+    const body=a.subarray(index+4,index+8+bytes)
+    assert.equal(crc32(body),a.readUInt32BE(index+8+bytes))
+    if (body.toString('ascii',0,4)==='IDAT') assert.equal(inflateSync(body.subarray(4)).length,1201*630)
+    index+=12+bytes
+  }
+  assert.equal(index,a.length)
+})
+
+test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 출처가 한꺼번에 바뀐다',async t=>{
+  const {db,base}=await setup(t)
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const {readFile}=await import('node:fs/promises')
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const site='https://example.org/'
+  const env={EDITION:db,GENRANK_API_KEY:token,ASSETS:{fetch:async()=>new Response('original')}}
+  const jobs=[],calls=[]
+  let clock=now-1
+  const ctx={waitUntil(work){jobs.push(work)}}
+  const handler=pages({site,template,baseline:base.reference,now:()=>clock,fetchImpl:replies({calls})})
+  const open=(path,method='GET')=>handler.fetch(new Request(site+path,{method}),env,ctx)
+  assert.equal(await (await open('')).text(),'original')
+  assert.equal(calls.length,0)
+  clock=now
+  assert.equal((await open('', 'POST')).status,405)
+  assert.equal((await open('not-here/')).status,404)
+  assert.equal(jobs.length,0)
+  assert.equal(await (await open('question/pizza/')).text(),'original')
+  await Promise.all(jobs)
+  assert.equal(calls.length,9)
+  const b=await (await open('data/current.json')).json()
+  assert.equal(b.week,current)
+  const html=await (await open('question/pizza/')).text()
+  assert.ok(html.includes(b.reference)&&html.includes('data-live="question"'))
+  assert.equal((await open('question/pizza')).status,308)
+  assert.equal((await open('question/pizza/','HEAD')).headers.get('content-type'),'text/html; charset=utf-8')
+  const old=await (await open('data/'+base.reference+'.json')).json()
+  assert.equal(old.week,prior)
+  assert.equal(old.state,'archive')
+  assert.equal((await open('data/'+'d'.repeat(20)+'.json')).status,404)
+  const map=await (await open('sitemap.xml')).text()
+  assert.ok(map.includes(site+'question/pizza/')&&map.includes(site+'brand/pizza/'))
+  assert.equal(calls.length,9)
+})

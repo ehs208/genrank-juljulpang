@@ -1,0 +1,188 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { catalog } from '../public/lib/catalog.mjs'
+import { validBoard, weekAt } from '../public/lib/http.mjs'
+import { buildRun, candidates } from '../public/lib/levels.mjs'
+
+const now=Date.parse('2026-12-23T07:23:00+09:00')
+const site='https://play.example.org/puzzle/'
+function board() {
+  return {
+    state:'live',reason:'',week:weekAt(now),version:'1.4',reference:'e'.repeat(20),
+    services:['One','Two','Three','Four'], questions:Object.entries(catalog).map(([topic,slug],k)=>({
+      topic,slug,question:topic+' "다른" A & B의 선택?',
+      lines:['ABC','BCA','BCD','CBDA'].map((order,lane)=>({
+        lane,domains:['source.test'],stops:[...order].map((n,r)=>({
+          rank:r+1,id:(k*10+n.charCodeAt(0)).toString(16).padStart(12,'0'),name:n==='A'?'감자 & 콩':n
+        }))
+      }))
+    }))
+  }
+}
+const model = ()=>import('../server/site/model.mjs')
+
+test('정적 자료는 검증된 이번 주와 요청할 수 있는 전주만 노출하고 알 수 없는 필드를 버린다', async()=>{
+  const {release,siteUrl}=await model()
+  const data=board()
+  assert.ok(validBoard(data,'',now))
+  const past={...board(),week:weekAt(now-7*86400000),reference:'f'.repeat(20),state:'archive'}
+  data.debug='hidden-debug'
+  data.questions[0].raw='hidden-raw'
+  data.questions[0].lines[0].stops[0].tag='hidden-tag'
+  data.reason='hidden-reason'
+  const result=release(data,past,now)
+  assert.doesNotMatch(JSON.stringify(result),/hidden-/)
+  assert.equal(result.current.state,'cached')
+  assert.equal(result.previous.reference,past.reference)
+  assert.equal(result.previous.reason,'previous')
+  assert.throws(()=>release(past,null,now))
+  assert.throws(()=>release({...data,questions:[]},null,now))
+  assert.throws(()=>release(data,{...past,reference:data.reference},now))
+  assert.throws(()=>release({...data,state:'stale'},null,now))
+  assert.equal(siteUrl('https://play.example.org/puzzle'),site)
+  assert.equal(siteUrl('https://play.example.org'),'https://play.example.org/')
+  for(const url of ['','file:///tmp/config','http://example.org','https://x:p@host.test','https://host/?token=1','https://host/#test','https://host/abc%20secret','https://host/../','https://host//evil'])
+    assert.throws(()=>siteUrl(url),url)
+})
+
+test('모든 질문, 주제 묶음과 이름에 진입 경로가 있고 이름에 맞는 첫 판이 열린다', async()=>{
+  const {pagePlan,release}=await model()
+  const b=release(board(),null,now).current
+  const pages=pagePlan(b)
+  const pool=candidates(b)
+  assert.equal(pages.length,1+3+8+32)
+  for (const k of ['path','title','description','image']) assert.equal(new Set(pages.map(p=>p[k])).size,pages.length,k)
+  const all=new Set(pages.map(p=>p.path))
+  const seen=new Set([''])
+  for (const path of seen) for(const link of pages.find(p=>p.path===path).links) {
+    assert.ok(all.has(link.path),link.path)
+    seen.add(link.path)
+  }
+  assert.deepEqual(seen,all)
+  const home=pages[0]
+  assert.equal(home.path,'')
+  assert.equal(home.code,0)
+  assert.equal(home.study.playable,pool.length)
+  for(const page of pages) {
+    assert.ok(!page.path.startsWith('/') && !page.path.includes('#') && !page.path.includes('..'))
+    const start=buildRun(b,page.code,pool)[0]
+    assert.equal(start.topic,page.question.topic)
+    assert.ok(page.description.includes(b.week))
+    assert.ok(page.title.includes('줄줄팡'))
+    if(page.kind==='brand') {
+      assert.ok(page.path.startsWith('brand/'))
+      assert.ok(start.rows.some(r=>r.stops.some(s=>s.id===page.item.id)))
+      assert.ok(page.description.includes(page.item.name))
+    }
+  }
+})
+
+test('첫 HTML에서 출처와 주차, 직접 풀 질문과 경로의 차이를 읽고 같은 주소로 공유한다', async()=>{
+  const {pagePlan,release}=await model()
+  const {render,robots,sitemap}=await import('../server/site/html.mjs')
+  const {readFile}=await import('node:fs/promises')
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const b=release(board(),null,now).current
+  const pages=pagePlan(b)
+  const map=sitemap(site,pages)
+  assert.ok(robots(site).includes('Sitemap: '+site+'sitemap.xml'))
+  assert.equal(map.match(/<loc>/g)?.length,pages.length)
+  for (const page of pages) {
+    const html=render(template,site,b,page)
+    const url=site+page.path
+    assert.ok(map.includes('<loc>'+url+'</loc>'))
+    assert.ok(html.includes('<link rel="canonical" href="'+url+'">'))
+    assert.ok(html.includes('<meta property="og:image" content="'+site+page.image+'">'))
+    assert.ok(html.includes('<meta property="og:url" content="'+url+'">'))
+    assert.ok(html.includes('src="/puzzle/app.mjs"'))
+    assert.doesNotMatch(html,/noindex|젤리 채우는 중|hidden-debug/i)
+    assert.match(html,/&amp;/)
+    assert.doesNotMatch(html,/감자 & 콩/)
+    const body=html.split('<body')[1]
+    assert.ok(body.includes('https://www.genrank.com/ko-kr/q/'+page.question.slug))
+    assert.ok(body.includes(b.week) && body.includes('출처: GenRank.com'))
+    assert.ok(body.includes('최소') && body.includes('번'))
+    assert.ok(body.includes('&quot;다른&quot; A &amp; B의 선택?'))
+    for(const link of page.links) assert.ok(body.includes('href="/puzzle/'+link.path+'"'),link.path)
+  }
+})
+
+test('정적 모드는 검증한 판 ID만 정적 파일로 조회하고 새 게임에 임의 주소를 쓰지 않는다',async()=>{
+  const {getBoard}=await import('../public/lib/http.mjs')
+  const b=board()
+  b.week=weekAt(Date.now())
+  const archive={...b,week:weekAt(Date.now()-7*86400000),state:'archive',reference:'d'.repeat(20)}
+  const files=[]
+  const run=(ref='',status=200)=>getBoard(ref,async(href,config)=>{
+    files.push(href)
+    assert.equal(config.redirect,'error')
+    return {status,ok:status===200,json:async()=>ref===archive.reference?archive:b}
+  },'/puzzle/')
+  assert.equal((await run()).week,b.week)
+  assert.equal((await run(b.reference)).week,b.week)
+  assert.equal((await run(archive.reference)).week,archive.week)
+  await assert.rejects(run('../config'),/edition-changed/)
+  await assert.rejects(run('1'.repeat(20),404),/edition-changed/)
+  await assert.rejects(run('2'.repeat(20)),/edition-changed/)
+  await assert.rejects(run('',503),/upstream/)
+  assert.deepEqual(files.slice(0,3),['/puzzle/data/current.json','/puzzle/data/'+b.reference+'.json','/puzzle/data/'+archive.reference+'.json'])
+  assert.equal(files.length,6)
+})
+
+test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더를 교체하지 않는다',async t=>{
+  const {exportSite}=await import('../server/site/build.mjs')
+  const fs=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const root=await fs.mkdtemp(join(tmpdir(),'juljulpang-test-'))
+  t.after(()=>fs.rm(root,{recursive:true,force:true}))
+  const target=join(root,'dist')
+  const b=board()
+  b.privateKey='hidden-debug'
+  const fake=async()=>({draw:async()=>({frame:'<section>Play</section>',png:Buffer.from('test')}),close:async()=>{}})
+  const args={target,site,board:b,now,renderer:fake}
+  const built=await exportSite(args)
+  assert.equal(built.pages,44)
+  const files=await fs.readdir(target,{recursive:true})
+  assert.ok(files.includes('404.html')&&files.includes('robots.txt')&&files.includes('sitemap.xml'))
+  assert.equal(files.filter(x=>x.endsWith('index.html')).length,built.pages)
+  assert.equal(files.filter(x=>x.endsWith('.png')).length,built.pages)
+  assert.ok(files.every(x=>!/(server|tests|\.env|cache|sqlite|README|genrank\.json)/i.test(x)))
+  const html=await fs.readFile(join(target,'index.html'),'utf8')
+  assert.ok(html.includes('data-site="/puzzle/"')&&html.includes('data-issue="'+b.reference+'"'))
+  assert.ok(html.includes('Play'))
+  const body=await fs.readFile(join(target,'data/current.json'),'utf8')
+  assert.doesNotMatch(body,/hidden-debug|privateKey/)
+  await assert.rejects(exportSite(args))
+  assert.equal(await fs.readFile(join(target,'index.html'),'utf8'),html)
+  const broken=async()=>({draw:async()=>{throw Error('broken')},close:async()=>{}})
+  await assert.rejects(exportSite({...args,target:join(root,'fail'),renderer:broken}),/broken/)
+  assert.deepEqual(await fs.readdir(root),['dist'])
+})
+
+test('로컬 미리보기는 하위 경로와 robots 및 진짜 404를 구분하고 다른 파일을 내보내지 않는다',async t=>{
+  const {preview}=await import('../server/site/preview.mjs')
+  const fs=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const dir=await fs.mkdtemp(join(tmpdir(),'juljulpang-local-'))
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}))
+  await fs.writeFile(join(dir,'index.html'),'<html lang="ko" data-site="/game/">')
+  await fs.writeFile(join(dir,'404.html'),'missing page')
+  await fs.writeFile(join(dir,'robots.txt'),'User-agent: *')
+  await fs.writeFile(join(dir,'secret.md'),'not public')
+  await fs.symlink('secret.md',join(dir,'app.mjs'))
+  const {server,url}=await preview(dir,0)
+  t.after(()=>server.close())
+  assert.ok(url.endsWith('/game/'))
+  const page=await fetch(url)
+  assert.equal(page.status,200)
+  assert.ok(page.headers.get('content-type').startsWith('text/html'))
+  assert.doesNotMatch(page.headers.get('x-robots-tag')||'',/noindex/)
+  assert.match(await (await fetch(url+'robots.txt')).text(),/User-agent/)
+  for(const path of ['secret.md','app.mjs','other/','%2e%2e/secret.md','_headers','data/private.json','unknown.html']) {
+    const response=await fetch(url+path)
+    assert.equal(response.status,404)
+    assert.doesNotMatch(await response.text(),/not public/)
+  }
+})

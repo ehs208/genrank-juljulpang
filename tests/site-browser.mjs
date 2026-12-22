@@ -1,0 +1,87 @@
+// Offline production journey. Build from synthetic records, then open the exported files.
+import { createRequire } from 'node:module'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { exportSite } from '../server/site/build.mjs'
+import { preview } from '../server/site/preview.mjs'
+import { catalog } from '../public/lib/catalog.mjs'
+import { weekAt } from '../public/lib/http.mjs'
+import { courseHash } from '../public/lib/share.mjs'
+
+const {chromium,webkit}=createRequire(import.meta.url)('playwright')
+const current={
+  state:'cached',reason:'',week:weekAt(Date.now()),reference:'3'.repeat(20),version:'1.2',
+  services:['One','Two','Three','Four'],
+  questions:Object.entries(catalog).slice(0,4).map(([topic,slug])=>({
+    topic,slug,question:topic+' 어디로 갈까요?',
+    lines:['ABCD','BCDA','BCDA','CDAB'].map((order,lane)=>({lane,domains:[],
+      stops:[...order].map((name,i)=>({name,id:name.charCodeAt(0).toString(16).padStart(12,'0'),rank:i+1}))}))
+  }))
+}
+const previous={...current,state:'archive',week:weekAt(Date.now()-7*86400000),reference:'2'.repeat(20)}
+const tmp=await mkdtemp(join(tmpdir(),'jjp-preview-'))
+const target=join(tmp,'dist')
+let browser,server
+try {
+  const report=await exportSite({target,site:'https://example.org/fun/',board:current,previous})
+  const local=await preview(target,0)
+  server=local.server
+  const url=local.url
+  const engine=process.env.ENGINE==='webkit' ? webkit : chromium
+  browser=await engine.launch(engine===chromium ? {args:['--mute-audio'],executablePath:process.env.CHROMIUM_PATH}:{})
+  const viewport={width:390,height:844}
+  const errors=[]
+  const p=await browser.newPage({viewport,isMobile:true,hasTouch:true,reducedMotion:'reduce',locale:'ko-KR'})
+  p.on('request',r=>{ if(!r.url().startsWith(url) || r.url().includes('/api/')) errors.push(r.url()) })
+  p.on('pageerror',e=>errors.push(e.message))
+  p.setDefaultTimeout(5000)
+  const open=async path=>{
+    await p.goto(url+path)
+    await p.waitForSelector('.front')
+    await p.waitForSelector('#game:not([inert]) .front')
+    assert.equal(await p.locator('#game').getAttribute('inert'),null)
+  }
+  await open('question/ramen/')
+  assert.match(await p.locator('main .subject').innerText(),/라면/)
+  await p.locator('button[data-jump="journal"]').tap()
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'journal')
+  const href=await p.locator('#journal a[href*="/brand/"]').first().getAttribute('href')
+  await p.goto(new URL(href,url).href)
+  await p.waitForSelector('#game:not([inert]) .tile.chosen')
+  const focus=await p.locator('html').getAttribute('data-focus')
+  assert.equal(focus,href.split('/').at(-2))
+  await p.locator('.front').first().tap()
+  assert.match(await p.locator('.turns').innerText(),/1번/)
+  await p.locator('#foot [data-action=home]').tap()
+  await p.waitForURL(url)
+  await p.waitForSelector('#game:not([inert]) .front')
+  await open(courseHash(previous.reference,0))
+  assert.match(await p.locator('#week').innerText(),/지난 측정/)
+  await p.goto(url+courseHash('1'.repeat(20),0))
+  await p.waitForSelector('.notice [data-action=home]')
+  await p.locator('.notice [data-action=home]').tap()
+  await p.waitForSelector('#game:not([inert]) .front')
+  assert.deepEqual(errors,[])
+  const plain=await browser.newPage({viewport,javaScriptEnabled:false})
+  await plain.goto(url+'question/ramen/')
+  assert.ok(await plain.locator('#game .tile').count()>=9)
+  assert.match(await plain.locator('#journal').innerText(),/라면|ramen/)
+  assert.ok(await plain.locator('#journal a[href*="/brand/"]').count()>=1)
+  for (const size of [viewport,{width:568,height:320}]) {
+    await plain.setViewportSize(size)
+    assert.equal(await plain.locator('#sound').isVisible(),false)
+    assert.equal(await plain.locator('[data-jump=journal]').isVisible(),false)
+    assert.equal(await plain.locator('.noscript').isVisible(),true)
+    const top=await plain.locator('.noscript').boundingBox()
+    const bottom=await plain.locator('#foot').boundingBox()
+    assert.ok(top.y>=bottom.y+bottom.height)
+    assert.ok(await plain.locator('#foot .source').isVisible())
+  }
+  console.log(engine.name(),'static game, direct entry, 2 editions, offline HTML and source links OK',report)
+} finally {
+  await browser?.close()
+  server?.close()
+  await rm(tmp,{recursive:true,force:true})
+}
