@@ -442,7 +442,7 @@ function outcome(board,duo) {
   answer.rel='noopener noreferrer'
   answer.target='_blank'
   answer.setAttribute('aria-label',answer.textContent+' 추천 원문, GenRank.com 새 탭')
-  answer.append(symbol('eject'))
+  answer.append(' 원문',symbol('eject'))
   const heading=el('p','',title)
   heading.append(answer)
   const turn=practiceTurn(duo.match,duo.paths)
@@ -658,7 +658,23 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
           message.textContent='주소를 길게 눌러 직접 복사해 주세요.'
         }
       }
-      body.append(note,field,copy,message)
+      const actions=el('div','mix-actions')
+      if (typeof navigator.share==='function') {
+        const send=button('친구에게 합주 보내기','share-mix','','primary')
+        send.onclick=async()=>{
+          send.disabled=true
+          try {
+            await navigator.share({title:'줄줄팡! 우리 합주',url:url.href})
+            message.textContent='합주 링크를 공유했어요.'
+          } catch (error) {
+            if (error.name!=='AbortError') message.textContent='공유 창을 열지 못했어요. 링크 복사를 눌러 주세요.'
+          } finally {send.disabled=false}
+        }
+        copy.className='soft'
+        actions.append(send)
+      }
+      actions.append(copy)
+      body.append(note,field,actions,message)
       dialog('우리 합주 링크',body)
     },
     wav(){

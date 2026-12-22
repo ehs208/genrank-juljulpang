@@ -1029,6 +1029,15 @@ html[data-site] body{display:block}
 
 /* The printed board is visible before the game can accept the first tap. */
 .board-loading{display:none}
+.board-loading.boot-retry{
+  display:grid;place-items:center;position:absolute;z-index:4;inset:0;pointer-events:none
+}
+.boot-retry span{
+  display:grid;gap:12px;justify-items:center;padding:16px;background:#482943;
+  color:#ffefc4;border-radius:20px;font-weight:800;text-align:center
+}
+.boot-retry button{pointer-events:auto;min-height:44px;width:100%}
+#shell:has(.boot-retry) .mast .tools{visibility:hidden}
 @media (scripting:enabled){
   #game[inert]:has(.play)+.board-loading{
     display:grid;place-items:center;position:absolute;z-index:4;inset:0;
@@ -1119,8 +1128,15 @@ html[data-site] body{display:block}
 .mix-sheet{line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
 .mix-sheet input{border:2px solid #814750;border-radius:11px;width:100%;margin-block:16px 13px;padding:12px;
   background:#fffefa;color:#412941;font-size:16px}
-.mix-sheet .primary{width:100%;font-size:17px}
+.mix-actions{display:flex;gap:10px}
+#content .mix-actions button{flex:1;width:auto;min-height:46px;margin:0;font-size:clamp(14px,4.2vw,17px)}
+#content .mix-actions .primary{flex:1.85}
 .mix-sheet .explain{margin-top:15px;font-size:14px;color:#624156}
+@media(max-height:390px) and (min-aspect-ratio:5/4){
+  #content:has(.mix-sheet){padding:8px 14px 10px}
+  .mix-sheet input{margin-block:7px 10px;padding:8px}
+  .mix-sheet .explain{margin-top:10px}
+}
 .album-note{font-size:clamp(15px,4cqw,19px);font-weight:800;line-height:1.4;letter-spacing:-.03em}
 @media(max-height:600px){.duet .origin{min-height:30px}}
 @media(max-height:390px) and (min-aspect-ratio:5/4){

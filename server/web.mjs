@@ -14,7 +14,7 @@ const types = {
 const root = fileURLToPath(new URL('../public/', import.meta.url))
 const publicNames = new Set([
   'index.html', 'style.css', 'app.mjs', 'icon.svg',
-  ...['article', 'catalog', 'game', 'draw', 'sound', 'music', 'view', 'http', 'art', 'share', 'insights',
+  ...['start', 'article', 'catalog', 'game', 'draw', 'sound', 'music', 'view', 'http', 'art', 'share', 'insights',
     'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview'].map(name => 'lib/' + name + '.mjs')
 ])
 

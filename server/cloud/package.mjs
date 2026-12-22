@@ -1,7 +1,7 @@
 // A release contains public files only. The D1 binding and API key are configured
 // on the production project separately, never passed as bundler definitions.
 import { createRequire } from 'node:module'
-import { readFile, writeFile, readdir } from 'node:fs/promises'
+import { readFile, writeFile, readdir, rename } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 import { siteUrl } from '../site/model.mjs'
@@ -26,6 +26,19 @@ export async function compile({site,template,baseline,sheet}) {
   return result.outputFiles[0].text
 }
 
+// A deployment switch must not mix different versions of imported game modules.
+async function browserCode(assets) {
+  const {build}=createRequire(import.meta.url)('esbuild')
+  const result=await build({
+    absWorkingDir:fileURLToPath(new URL('../../public/',import.meta.url)),
+    entryPoints:['app.mjs'],platform:'browser',format:'esm',bundle:true,target:'es2022',
+    minify:true,charset:'utf8',write:false,legalComments:'none',logLevel:'silent',metafile:true
+  })
+  if (result.outputFiles.length!==1 || Object.keys(result.metafile.inputs).some(path=>!assets.has(path)) ||
+    Object.values(result.metafile.outputs).some(file=>file.imports.length)) throw Error('Unexpected game import')
+  return result.outputFiles[0].contents
+}
+
 export async function pack(dir,site) {
   site=siteUrl(site)
   if (new URL(site).pathname!=='/') throw Error('Cloudflare Pages needs a root site')
@@ -39,6 +52,9 @@ export async function pack(dir,site) {
     throw Error('Mismatched publication')
   }
   const assets=await publicFiles()
+  const entry=join(dir,'app.mjs')
+  if (!(await readFile(entry)).equals(assets.get('app.mjs'))) throw Error('Mismatched game')
+  const app=await browserCode(assets)
   const painter=await renderer(assets)
   let sheet
   try { sheet=await painter.covers([main,previous]) } finally {await painter.close()}
@@ -52,6 +68,9 @@ export async function pack(dir,site) {
   const opts={flag:'wx',mode:0o600}
   await writeFile(join(dir,'_worker.js'),worker,opts)
   await writeFile(join(dir,'_routes.json'),JSON.stringify(rules),opts)
+  const staged=join(dir,'.app.tmp')
+  await writeFile(staged,app,opts)
+  await rename(staged,entry)
   return {week:main.week,bytes:Buffer.byteLength(worker)}
 }
 

@@ -137,6 +137,7 @@ try {
   assert.match(await node('.duet-result').innerText(),/13번/)
   assert.match(await node('.duet-result').innerText(),/12번/)
   assert.match(await node('.song-proof p').innerText(),/1위만 같아요/)
+  assert.match(await node('.song-proof a').innerText(),/원문/)
   assert.match(await node('.listen-board').innerText(),/한 수에 한 박/)
   assert.equal(await node('.score-beats i').count(),25)
   await node('[data-action=listen]').tap()
@@ -203,10 +204,45 @@ try {
   const links=await node('.picked a').evaluateAll(nodes=>nodes.map(a=>a.href))
   assert.equal(links.length,2)
   assert.equal(new URL(links[1]).searchParams.get('search_query'),song)
+  await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:undefined}))
   await node('[data-action=mix]').tap()
   const shared=await node('#mix-url').inputValue()
   assert.ok(shared.startsWith(root+'#mix/'+board.reference+'/0/'))
   assert.ok(!decodeURI(shared).includes('우리 첫 곡'))
+  const send=node('[data-action=share-mix]')
+  assert.equal(await send.count(),0)
+  assert.ok(await node('[data-action=copy-mix]').isVisible())
+  await node('#close').tap()
+  await page.evaluate(()=>{
+    window.sent=[]
+    Object.defineProperty(navigator,'share',{value:async data=>{
+      window.sent.push(data)
+      if(window.sent.length===1) throw new DOMException('cancel','AbortError')
+      if(window.sent.length===2) throw new DOMException('denied','NotAllowedError')
+    }})
+  })
+  await node('[data-action=mix]').tap()
+  assert.ok(await send.isVisible())
+  const status=node('.mix-sheet [role=status]')
+  const before=await status.innerText()
+  await send.tap()
+  assert.equal(await status.innerText(),before)
+  await send.tap()
+  assert.match(await status.innerText(),/링크 복사/)
+  assert.equal(await node('#mix-url').inputValue(),shared)
+  await send.tap()
+  assert.deepEqual(await page.evaluate(()=>window.sent),Array(3).fill({title:'줄줄팡! 우리 합주',url:shared}))
+  for (const [width,height] of [[320,568],[568,320],[390,844]]) {
+    await page.setViewportSize({width,height})
+    assert.ok(await node('.mix-sheet').evaluate(n=>n.scrollWidth<=n.clientWidth+1))
+    assert.ok(await send.isEnabled())
+    for(const action of [send,node('[data-action=copy-mix]')]) {
+      assert.ok(await action.evaluate(n=>{
+        const r=n.getBoundingClientRect()
+        return n.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-4))
+      }),width+'x'+height+' 합주 보내기와 복사')
+    }
+  }
   await node('#close').tap()
   await page.goto(shared)
   await see('.duet-result.album')

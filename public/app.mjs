@@ -924,4 +924,5 @@ document.addEventListener('visibilitychange',()=>{
   } else if (refreshNeeded(board.week,checkedAt,idle)) load()
   else footer()
 })
+document.dispatchEvent(new Event('game-ready'))
 load()

@@ -110,6 +110,22 @@ test('선곡전의 첫 HTML에 서로 다른 실제 두 판, 순위와 출처를
   assert.ok(rest.every(p=>!p.duel))
 })
 
+test('첫 수 통계 안에서 그 범위의 질문 원문과 측정 주를 바로 확인한다',async()=>{
+  const {pagePlan,release}=await model()
+  const {journal}=await import('../public/lib/article.mjs')
+  const b=release(board(),null,now).current
+  for(const page of pagePlan(b).filter(p=>p.study)) {
+    const html=journal('/puzzle/',b,page.duel?{...page,duel:{...page.duel,finished:true}}:page)
+    const study=html.match(/<section class="study">([^]*?)<\/section>/)?.[1]
+    assert.ok(study?.includes('datetime="'+b.week+'"'),page.path)
+    assert.ok(study.includes('출처: GenRank.com'))
+    for(const q of b.questions) {
+      const inScope=(page.questions||[page.question]).some(t=>t.topic===q.topic)
+      assert.equal(study.includes('/q/'+q.slug+'"'),inScope,page.path+' '+q.topic)
+    }
+  }
+})
+
 test('첫 HTML에서 출처와 주차, 직접 풀 질문과 경로의 차이를 읽고 같은 주소로 공유한다', async()=>{
   const {pagePlan,release}=await model()
   const {render,robots,sitemap}=await import('../server/site/html.mjs')
@@ -128,6 +144,7 @@ test('첫 HTML에서 출처와 주차, 직접 풀 질문과 경로의 차이를 
     assert.ok(html.includes('<meta property="og:image" content="'+site+page.image+'">'))
     assert.ok(html.includes('<meta property="og:url" content="'+url+'">'))
     assert.ok(html.includes('src="/puzzle/app.mjs"'))
+    assert.ok(html.includes('src="/puzzle/lib/start.mjs"'))
     assert.doesNotMatch(html,/noindex|젤리 채우는 중|hidden-debug/i)
     assert.match(html,/&amp;/)
     assert.doesNotMatch(html,/감자 & 콩/)

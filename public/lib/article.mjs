@@ -61,10 +61,15 @@ function link(root,x,label=x.label) {
 function studyText(root,board,page) {
   const {study:s}=page
   if (!s) return ''
-  if (!s.comparable) return '<p>이 범위에는 첫 수의 묶음 크기를 비교할 기본판 후보가 없어요.</p>'
+  const originals=(page.questions||[page.question]).map(q=>
+    '<a href="'+source(board,q.topic)+'" target="_blank" rel="noopener noreferrer">'+esc(topicsKO[q.topic])+' 원문</a>').join(' ')
+  const sources='<p class="credit"><time datetime="'+board.week+'">측정 주 '+board.week+
+    '</time><span>출처: GenRank.com</span> '+originals+'</p>'
+  if (!s.comparable) return '<section class="study"><h3>첫 수의 묶음 크기</h3><p>이 범위에는 첫 수의 묶음 크기를 비교할 기본판 후보가 없어요.</p>'+sources+'</section>'
   return `<section class="study"><h3>눈앞에 큰 묶음, 먼저 누를까?</h3>
     <p>기본판 후보 ${s.playable}개 중 첫 수의 묶음 크기가 다른 ${s.comparable}개를 끝까지 풀었어요.</p>
     <p><b>작은 묶음이 빠른 판 ${s.smaller}개</b>, 큰 묶음이 빠른 판 ${s.larger}개, 동률은 ${s.equal}개예요.</p>
+    ${sources}
     ${s.exampleCode?'<a class="journal-action" href="'+root+courseHash(board.reference,s.exampleCode)+'">'+esc(topicsKO[s.example.topic])+'에서 작은 묶음부터, 이 판으로 도전</a>':''}
     <details><summary>어떻게 셌나요?</summary><p>각 판의 맨 아래에서 가장 큰 묶음을 누른 뒤의 최소 횟수와 그보다 작은 묶음부터 누른 경우의 최소 횟수를 비교했어요. 동률이면 보너스와 관계없이 동률로 세요.</p><p>한 질문에서 여러 판이 나올 수 있어요. 맞춤판에서만 나오는 일부 순위 조합은 제외했어요. 사람 수나 품질, 판매량을 뜻하지 않아요.</p></details></section>`
 }

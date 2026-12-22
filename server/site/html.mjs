@@ -63,7 +63,7 @@ export function render(template,site,board,page,frame='',previous=null) {
   const intro=`<noscript><p class="noscript">퍼즐 조작에는 자바스크립트가 필요해요. 아래에서 추천 순서와 풀이를 볼 수 있어요.</p></noscript>`
   return template.replace('<html lang="ko">',head)
     .replace(/  <meta name="description"[^>]*>[^]*?<\/title>/,()=> '  '+meta(page,site))
-    .replace(/(href|src)="(icon.svg|style.css|app.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
+    .replace(/(href|src)="(icon\.svg|style\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
     .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyDefs()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
     .replace('<div id="shell">','<div class="playground"><div id="shell">')
