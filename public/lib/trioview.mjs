@@ -2,7 +2,7 @@ import { arrange, renderTrioSong, trios, inspectTrio, fixedLength } from './trio
 import { bandButton, bandName, color, trioPoster } from './trioart.mjs'
 import { brand } from './article.mjs'
 import { courseHash } from './share.mjs'
-import { playRecording } from './sound.mjs'
+import { playRecording, recordingOn } from './sound.mjs'
 import { icon } from './art.mjs'
 
 function previous(group,value) {
@@ -118,6 +118,11 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   function play(button) {
     if (playing) { stop(); return }
     const all=button===official
+    if (recordingOn()) {
+      const status=all?label:line
+      status.textContent='먼저 위의 합주를 멈춰 주세요.'
+      return
+    }
     const section=all?rows:inspectTrio(group,choices).rows
     const plan=arrange(section,all?before:null)
     const clip=renderTrioSong(plan)
@@ -135,21 +140,26 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
       mine.disabled=choices.length!==3
     }
     const original=button.querySelector('span').textContent
+    // The score remains readable beat by beat on devices without Web Audio.
+    line.textContent=''
     playing=playRecording(clip,reset)
-    if (!playing) {
-      line.textContent='지금은 소리를 낼 수 없어요. 합주를 멈추고 다시 눌러 주세요.'
-      return
+    const silent=!playing
+    if (silent) {
+      const start=performance.now()
+      playing={elapsed:()=>(performance.now()-start)/1000,stop:reset}
     }
     button.setAttribute('aria-pressed','true')
     button.querySelector('svg').outerHTML=icon('stop')
-    button.querySelector('span').textContent='멈추기'
+    button.querySelector('span').textContent=silent?'무음 멈추기':'멈추기'
     if (all) mine.disabled=true
     else official.disabled=true
     const split=plan.indexOf(null)
     let at=-1,atBefore=split>=0
     const tick=()=>{
       if (!playing) return
-      const n=Math.floor(playing.elapsed()*clip.rate/clip.stride)
+      const sample=playing.elapsed()*clip.rate
+      if (silent && sample>=clip.samples.length) return reset()
+      const n=Math.floor(sample/clip.stride)
       if (n!==at) {
         at=n
         const step=plan[n]
@@ -172,6 +182,7 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
     }
     tick()
   }
+  document.addEventListener('visibilitychange',()=>{if (document.hidden) stop()},{signal:events.signal})
   listen(official,()=>play(official))
   listen(mine,()=>play(mine))
   listen(clear,()=>{stop();choices.length=0;show()})

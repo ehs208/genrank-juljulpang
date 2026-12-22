@@ -224,6 +224,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     })) return null
     return {index:item.index,paths:item.paths,picks:saved}
   }
+  let temporary=false
   try {
     const x=JSON.parse(storage().getItem(key))
     if (x && Number.isInteger(x.index) && x.index>=0 && x.index<book.games.length &&
@@ -246,16 +247,19 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
         if (!stage&&!paths[0].length) previous=lastResult(x.previous)
       }
     }
-  } catch { /* A new round also works with disabled or damaged storage. */ }
+  } catch { temporary=true }
   let state=replay(match.boards[stage%2],paths[stage])
   function save() {
-    try { storage().setItem(key,JSON.stringify({index,stage,paths,past,picks,previous})) }
-    catch { /* Continue in memory for this page. */ }
+    try {
+      storage().setItem(key,JSON.stringify({index,stage,paths,past,picks,previous}))
+      temporary=false
+    } catch { temporary=true }
   }
   function additions() {
     return picks.flatMap((title,i)=>title?[{player:i+1,title}]:[])
   }
   return {
+    get temporary(){return temporary},
     get match(){return match},
     get index(){return index},
     get player(){return players[stage]},

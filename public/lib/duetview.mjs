@@ -69,7 +69,7 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1) {
   if (stage>0 && match.changed>=0) {
     view.nodes[match.changed].rail.classList.add('switch-lane')
   }
-  function update(state,motion=false) {
+  function update(state,motion=false,temporary=false) {
     view.update(state,'',-1,motion)
     caption.hidden=false
     if (state.removed===level.total) {
@@ -78,8 +78,9 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1) {
       caption.hidden=true
     } else if (state.path.length) {
       title.replaceChildren(player+'P, ',el('em','',(level.total-state.removed)+'개'),' 남았어!')
-      tip.textContent=rule
-      caption.textContent=['이 판을 비우고 폰을 넘겨요.','이 판 다음엔 1P가 푼 판에 도전해요.',
+      tip.textContent=temporary?'새로고침하면 이 수가 사라져요.':rule
+      caption.textContent=stage===0 && state.path.length===1?'한 수에 한 박! 끝나면 둘의 합주를 들어요.':
+        ['이 판을 비우고 폰을 넘겨요.','이 판 다음엔 1P가 푼 판에 도전해요.',
         '이 판을 비우면 1P 차례예요.','다 비우면 두 판 합계로 승부해요.'][stage]
     } else {
       title.replaceChildren(['다음 곡은 ','이번엔 ','판 바꿔서 ','마지막은 '][stage],
@@ -262,7 +263,9 @@ function trackList(duo,update) {
       row.append(findTrack(track),erase)
       list.append(row)
     }
-    list.append(el('p','explain','이 탭에서 이전 대결의 최근 30곡과 이번 선곡을 보관해요. 검색은 직접 누른 사이트에서 열려요.'),
+    const keep=duo.temporary?'기록을 저장할 수 없어요. 새로고침하거나 이 화면을 나가면 최근 선택이 사라져요.':
+      '이 탭에서 이전 대결의 최근 30곡과 이번 선곡을 보관해요.'
+    list.append(el('p','explain',keep+' 검색은 직접 누른 사이트에서 열려요.'),
       button('돌아가기','dismiss','','primary'))
   }
   fill()
@@ -369,7 +372,7 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   const body=el('div','match-picker')
   const topics=new Set(book.games.map(g=>g.a.topic))
   const active=duo.phase!=='done' && (duo.stage||duo.state.path.length)
-  body.append(el('p','',topics.size+'가지 주제, AI 조합 '+book.games.length+'쌍이에요. 같은 두 판을 둘 다 풀어요.'))
+  body.append(el('p','',topics.size+'가지 주제, AI 조합 '+book.games.length+'쌍이에요. 최소 횟수가 같은 두 판을 번갈아 풀어요.'))
   if (book.variety<book.games.length) body.append(el('p','variety','줄의 위치와 AI 이름을 빼면 '+book.variety+'가지 배열이에요.'))
   const field=(name,id)=>{
     const label=el('label','',name)
@@ -495,7 +498,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
         const home=button('기본 대결로','duet','replay')
         view.root.querySelector('[data-action=solo]').replaceWith(home)
       }
-      view.update(duo.state)
+      view.update(duo.state,false,duo.temporary)
       main.replaceChildren(view.root)
     } else {
       view=null
@@ -518,7 +521,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     view.pop(step,burst)
     step.ranks.forEach((rank,i)=>ring('hit',i+1,size,rank))
     if (size>1) ring('clear',size,size)
-    view.update(state,true)
+    view.update(state,true,duo.temporary)
     nudge(step.item.name+' '+size+'개. '+(level().total-state.removed)+'개 남음')
     if (duo.phase!=='play') {
       timer=setTimeout(()=>{

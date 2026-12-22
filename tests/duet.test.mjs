@@ -376,3 +376,23 @@ test('합주 주소는 네 판 조작만 복원하고 선곡표나 입력한 곡
   }
   assert.equal(mixHash(b,session(book,'xx',()=>null)),null)
 })
+
+test('저장소가 막힌 대결과 용량이 다시 생겨 저장한 대결을 구분한다',()=>{
+  const book=duetBook(pool)
+  const locked=session(book,'blocked',()=>{throw Error('blocked')})
+  assert.equal(locked.temporary,true)
+  let blocked=true, data
+  const open=()=>session(book,'quota',()=>({
+    getItem(){return data??null},
+    setItem(key,value){if (blocked) throw Error('quota');data=value}
+  }))
+  const s=open()
+  assert.equal(s.temporary,false)
+  s.tap(0)
+  assert.equal(s.temporary,true)
+  assert.equal(open().state.path.length,0)
+  blocked=false
+  s.tap(1)
+  assert.equal(s.temporary,false)
+  assert.deepEqual(open().state.path,s.state.path)
+})

@@ -195,7 +195,8 @@ globalThis.addEventListener?.('pagehide', disable);
 
 export function musicOn() { return Boolean(session?.music); }
 export function effectsOn() { return Boolean(session?.effects); }
-export function soundOn() { return musicOn() || effectsOn() || Boolean(session?.recording); }
+export function recordingOn() { return Boolean(session?.recording); }
+export function soundOn() { return musicOn() || effectsOn() || recordingOn(); }
 
 function device() {
   if (!session) {

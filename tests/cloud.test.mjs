@@ -361,3 +361,33 @@ test('새 판 발행 뒤 저장소가 잠시 닫히면 예비판임을 밝히고
   assert.equal(restored.reference,active.reference)
   assert.equal(restored.update,undefined)
 })
+
+test('구문만 맞는 손상된 D1 행은 페이지와 판 데이터를 모두 예비판으로 돌린다',async t=>{
+  const {db,base}=await setup(t)
+  const {refresh,read}=await service()
+  await refresh({db,key:token,now:()=>now,fetchImpl:replies()})
+  const {current:live,previous,opener}=await read(db)
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const site='https://example.org/'
+  const handler=pages({site,baseline:base.reference,now:()=>now})
+  const env={EDITION:db,ASSETS:{fetch:async req=>new URL(req.url).pathname==='/'?
+    new Response('<html><body>예비</body></html>'):Response.json(base)}}
+  for(const [next,past] of [
+    [{...live,questions:[]},previous],
+    [{...live,week:base.week},previous],
+    [live,{...previous,questions:[{}]}],
+    [{...live,opener:{duel:{}}},previous]
+  ]){
+    await db.prepare('UPDATE publication SET current_json=?,previous_json=? WHERE slot=?')
+      .bind(JSON.stringify(next),JSON.stringify(past),1).run()
+    await assert.rejects(read(db))
+    const page=await handler.fetch(new Request(site),env)
+    assert.equal(page.status,200)
+    assert.match(await page.text(),/예비판/)
+    const data=await handler.fetch(new Request(site+'data/current.json'),env)
+    assert.deepEqual(await data.json(),{...base,update:{state:'backup'}})
+  }
+  await db.prepare('UPDATE publication SET current_json=?,previous_json=? WHERE slot=?')
+    .bind(JSON.stringify({...live,opener}),JSON.stringify(previous),1).run()
+  assert.deepEqual((await read(db)).current,live)
+})

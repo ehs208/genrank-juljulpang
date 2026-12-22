@@ -51,11 +51,35 @@ function publication(board,previous) {
   return JSON.stringify({...board,opener:{duel,study,weekly}})
 }
 
+// Check the cached opening rows against the published answers without
+// solving the game on each HTML or data request.
+function openingMatches(board,duel) {
+  const pair=duel?.match?.boards
+  if (!Array.isArray(pair) || pair.length!==2) return false
+  return pair.every(level=>{
+    const topic=board.questions.find(q=>q.topic===level?.topic)
+    if (!topic || !Array.isArray(level.rows) || ![3,4].includes(level.rows.length)) return false
+    return level.rows.every(row=>{
+      const line=topic.lines.find(l=>l.lane===row?.lane)
+      if (!line || !Array.isArray(row.stops) || ![3,4].includes(row.stops.length)) return false
+      return row.stops.every((s,i)=>s?.id && line.stops[i]?.id===s.id &&
+        line.stops[i].rank===s.rank && line.stops[i].name===s.name)
+    })
+  })
+}
+
 export async function read(db) {
-  const row=await db.prepare('SELECT current_json,previous_json,retry,failures,ticket,budget FROM publication WHERE slot=?').bind(1).first()
+  const row=await db.prepare('SELECT week,current_json,previous_json,retry,failures,ticket,budget FROM publication WHERE slot=?').bind(1).first()
   if (!row) throw Error('Missing publication')
   const {opener,...current}=JSON.parse(row.current_json)
   const previous=JSON.parse(row.previous_json)
+  // Validate against the stored Sunday. An older intact issue must still be
+  // readable while the upstream API is behind or a new release is pending.
+  const time=startKST(row.week)
+  if (current.week!==row.week || !validBoard(current,'',time) ||
+      (previous!==null && (!isPreviousWeek(previous.week,row.week) ||
+        !validBoard(previous,previous.reference,time)))) throw Error('Invalid saved edition')
+  if (opener?.duel && !openingMatches(current,opener.duel)) throw Error('Invalid saved duet')
   if (previous) delete previous.opener
   const limited=row.retry>0 && !row.ticket && JSON.parse(row.budget).retryAt===row.retry
   return {current,previous,opener,retry:row.retry,failed:row.failures>0,checking:!!row.ticket,limited}

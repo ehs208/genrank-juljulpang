@@ -32,7 +32,7 @@ export function routePage(board,data,opener) {
   if (data.kind==='home' && opener) {
     const {duel,study,weekly}=opener
     const level=duel?.match.boards[0] ?? opener.level
-    const question=board.questions.find(q=>q.topic===level.topic)
+    const question=level && board.questions.find(q=>q.topic===level.topic)
     if (question) data={...data,level,question,study,duel,weekly,fork:decision(level)}
   }
   const {kind,label,question:q,questions,item,items,path}=data
