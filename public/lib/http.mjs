@@ -81,8 +81,19 @@ export function validBoard(b, requested = '', now = Date.now()) {
     new Set(questions.map(q => q.topic)).size === questions.length
 }
 
-export async function getBoard(reference = '', fetcher = fetch, root = globalThis.document?.documentElement?.dataset?.site,
+export function getEncore(week,fetcher=fetch,root=globalThis.document?.documentElement?.dataset?.site) {
+  const time=Date.parse(week+'T00:00:00+09:00')
+  if (!root || !/^\d{4}-\d\d-\d\d$/.test(week) || !Number.isFinite(time) ||
+      time>Date.now() || weekAt(time)!==week) return Promise.reject(Error('edition-changed'))
+  return loadGame('',fetcher,root,undefined,week)
+}
+
+export function getBoard(reference = '', fetcher = fetch, root = globalThis.document?.documentElement?.dataset?.site,
   page = globalThis.document?.documentElement?.dataset) {
+  return loadGame(reference,fetcher,root,page)
+}
+
+async function loadGame(reference,fetcher,root,page,encore) {
   if (root && !/^\/(?:[a-z0-9_-]+\/)*$/i.test(root)) throw Error('invalid-data')
   if (reference && !validRef(reference)) throw Error('edition-changed')
   const abort = new AbortController()
@@ -90,7 +101,7 @@ export async function getBoard(reference = '', fetcher = fetch, root = globalThi
   try {
     let response, data
     try {
-      const path = root ? root+'data/'+(reference||'current')+'.json' :
+      const path = encore ? root+'encore/'+encore+'.json' : root ? root+'data/'+(reference||'current')+'.json' :
         'api/game' + (reference ? '?ref=' + reference : '')
       response = await fetcher(path, { signal: abort.signal, cache: 'no-store', redirect: 'error' })
       if (response.status !== 409 && response.status !== 204 && (!root || response.ok)) data = await response.json()
@@ -100,8 +111,10 @@ export async function getBoard(reference = '', fetcher = fetch, root = globalThi
     }
     if (response.status===204 || (response.ok && data?.state==='cached' &&
         Array.isArray(data.questions) && !data.questions.length)) throw Error('no-game')
-    if (response.status === 409 || (root && reference && (response.status===404 ||
-        (response.ok && reference!==data?.reference)))) throw Error('edition-changed')
+    if (response.status === 409 || (encore && response.status===404)) throw Error('edition-changed')
+    if (root && reference && (response.status===404 || (response.ok && reference!==data?.reference))) {
+      throw Error(reference===page?.issue && root===page.site?'invalid-data':'edition-changed')
+    }
     if (root && response.status===429) {
       const header=response.headers?.get('Retry-After')
       const seconds=/^\d{1,7}$/.test(header) ? Number(header) : 0
@@ -116,6 +129,11 @@ export async function getBoard(reference = '', fetcher = fetch, root = globalThi
       const error = Error(failure.reason)
       if (failure.retryAt !== undefined) error.retryAt = failure.retryAt
       throw error
+    }
+    if (encore) {
+      const start=Date.parse(encore+'T00:00:00+09:00')
+      if (data?.state!=='cached' || data.week!==encore || !validBoard(data,'',start)) throw Error('invalid-data')
+      return data
     }
     if (!validBoard(data, reference)) {
       // A dated publication can survive a delayed collection. Do not reopen arbitrary

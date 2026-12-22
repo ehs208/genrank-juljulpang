@@ -22,7 +22,7 @@ const chromium=async assets=>(await import('./renderer.mjs')).renderer(assets)
 
 // No network collection or deployment takes place here. Only a fully rendered
 // directory is returned. Never replace files in an existing publication.
-export async function exportSite({target,site,board,previous,now=Date.now(),renderer=chromium}) {
+export async function exportSite({target,site,board,previous,encore,now=Date.now(),renderer=chromium}) {
   const url=siteUrl(site)
   const root=new URL(url).pathname
   target=resolve(target)
@@ -31,9 +31,13 @@ export async function exportSite({target,site,board,previous,now=Date.now(),rend
     throw Error('Choose a new output directory')
   } catch (error) { if (error.code!=='ENOENT') throw error }
   const {current,previous:past}=release(board,previous,now)
+  // Keep one dated, playable snapshot outside the rotating invitation cache.
+  const date=encore && Date.parse(encore.week+'T00:00:00+09:00')
+  if (encore && (!Number.isFinite(date) || date>now)) throw Error('Invalid snapshot date')
+  const replay=encore ? release(encore,null,date).current : current
   const pages=pagePlan(current)
   const assets=await publicFiles()
-  const template=assets.get('index.html').toString('utf8')
+  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+replay.week+'">')
   assets.delete('index.html')
   await mkdir(dirname(target),{recursive:true,mode:0o700})
   const temp=await mkdtemp(join(dirname(target),'.building-'))
@@ -49,6 +53,7 @@ export async function exportSite({target,site,board,previous,now=Date.now(),rend
   try {
     for (const [name,content] of assets) await put(name,content)
     await put('data/current.json',JSON.stringify(current))
+    await put('encore/'+replay.week+'.json',JSON.stringify(replay))
     for (const edition of [current,past].filter(Boolean)) {
       await put('data/'+edition.reference+'.json',JSON.stringify(edition))
     }

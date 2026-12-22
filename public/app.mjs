@@ -3,7 +3,7 @@ import { duetBook } from './lib/duet.mjs'
 import { duetGame } from './lib/duetview.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
-import { getBoard, weekAt, refreshNeeded } from './lib/http.mjs'
+import { getBoard, getEncore, weekAt, refreshNeeded } from './lib/http.mjs'
 import { buildRun, candidates, topicsKO, remix, entryFor } from './lib/levels.mjs'
 import { decision, heads, initial, play, replay, take } from './lib/game.mjs'
 import { el, button, stageView, source, symbol, skins, bestMoment, missed, citedBy, liveBonuses, breakdown, forkButton } from './lib/view.mjs'
@@ -38,6 +38,8 @@ const currentLevel = () => levels?.[game?.index]
 const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
   (game && levels && game.index === levels.length ? courseFact()?.topic : undefined)
 const prior = () => board && board.week !== weekAt(Date.now())
+const encoreDate = () => edition.site && location.pathname===homePath &&
+  /^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
 const nudge = message => { $('announce').textContent = message }
 
 function audioButton() {
@@ -86,7 +88,7 @@ function footerAction() {
 }
 function footer() {
   const week = $('week')
-  week.textContent = board ? (prior() ? '지난 측정 ' : '측정 주 ') + board.week.replaceAll('-','.') : '한국어 전국'
+  week.textContent = board ? (encoreDate() ? '앙코르 ' : prior() ? '지난 측정 ' : '측정 주 ') + board.week.replaceAll('-','.') : '한국어 전국'
   const link = document.querySelector('#foot a')
   link.href = source(board,sourceTopic())
   footerAction()
@@ -274,7 +276,8 @@ async function load() {
   earlier = []
   const retained = main.inert && !!edition.site && !location.hash
   if (!retained) footer()
-  const link = parseLink(location.hash==='#solo'?'':location.hash)
+  const encore=encoreDate()
+  const link = parseLink(encore || location.hash==='#solo'?'':location.hash)
   if (!link) return showError('edition-changed')
   if (!location.hash && edition.record) {
     main.inert=false
@@ -287,25 +290,30 @@ async function load() {
   dots.append(el('i'),el('i'),el('i'))
   const desc = el('p','','AI의 추천 순서대로 줄을 세우고 있어요.')
   loading.append(dots,el('h2','','젤리 채우는 중'),desc)
-  if (!retained) main.replaceChildren(loading)
+  if (!retained) {
+    main.inert=false
+    main.replaceChildren(loading)
+  }
   const delay = setTimeout(()=>{
     if (id !== loadId) return
     if (retained) main.replaceChildren(loading)
-    desc.textContent = '이번 주 추천을 확인 중이에요. 첫 접속은 조금 더 걸릴 수 있어요.'
+    desc.textContent = '추천 순서를 확인 중이에요. 첫 접속은 조금 더 걸릴 수 있어요.'
     nudge(desc.textContent)
   },3600)
   try {
-    const data = await getBoard(link.ref || (!location.hash && edition.issue) || '')
+    const data = encore ? await getEncore(encore) :
+      await getBoard(link.ref || (!location.hash && edition.issue) || '')
     if (id !== loadId) return
     if (edition.issue && !location.hash && edition.issue!==data.reference) return showError('edition-changed')
     board = data
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)
-    if (!location.hash && location.pathname===homePath && buildRun(board,0,pool)) {
-      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle})
+    if ((encore || !location.hash) && location.pathname===homePath && buildRun(board,0,pool)) {
+      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore})
       if (duo) return duo.show()
     }
+    if (encore) return showError('no-game')
     if (edition.live && edition.live!=='home' && !location.hash) {
       const ids=edition.focus?[edition.focus]:[]
       const entry=edition.topics.split(',').map(topic=>entryFor(board,pool,topic,ids)).find(Boolean)
@@ -345,13 +353,13 @@ function init(number,challenge = '',restart = false,focus = '') {
   if (restart) store.save(game)
   render()
 }
-function duetArticle(match,{counts,byTopic},finished) {
+function duetArticle(match,{counts,byTopic,flipShapes},finished) {
   if (!$('journal') || !edition.site) return
   const template=document.createElement('template')
   template.innerHTML=playingArticle(homePath,board,pool,match.boards[0],
-    {path:'',index:0,inCourse:false,duel:{match,counts,byTopic,finished}})
+    {path:'',index:0,inCourse:false,duel:{match,counts,byTopic,flipShapes,finished}})
   $('journal').replaceWith(template.content)
-  document.querySelector('.read-journal').firstChild.textContent=finished?'두 판의 풀이와 이번 주 질문':'AI 추천 원문과 이번 주 질문'
+  document.querySelector('.read-journal').firstChild.textContent=finished?'두 판의 풀이와 다른 질문':'AI 추천 원문과 다른 질문'
 }
 function syncArticle() {
   const article=$('journal')
@@ -711,6 +719,7 @@ function latest() {
   if (location.pathname!==homePath) return location.assign(homePath)
   if (edition.site && !location.hash && !board) return location.reload()
   history.replaceState(null,'',homePath)
+  window.scrollTo(0,0)
   load()
 }
 const actions = {
@@ -781,7 +790,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',()=>{ window.scrollTo(0,0); load() })
 window.addEventListener('pageshow',audioButton)
 document.addEventListener('visibilitychange',()=>{
-  if (document.hidden || !board) return
+  if (document.hidden || !board || encoreDate()) return
   const idle = !sheet.open && (duo ? duo.idle() : fresh && !invite && !seed)
   if (edition.site && prior()) {
     if (idle && (weekAt(checkedAt)!==weekAt(Date.now()) || Date.now()-checkedAt>=3600000)) location.reload()

@@ -1,6 +1,6 @@
 # 줄줄팡!
 
-**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 음악 앱](https://juljulpang.pages.dev/question/music/)
+**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [음악 앱 추천](https://juljulpang.pages.dev/question/music/)
 
 스피커는 하나고 각자 듣고 싶은 곡이 있을 때, 다음 곡을 누가 틀지 폰 하나로 정하는 퍼즐이에요.
 
@@ -16,9 +16,12 @@
 
 - **우리 합주 듣기**를 누르면 각자 누른 순서가 짧은 음악이 돼요. 한 번에 한 박, 함께 터진 젤리는 동시에 울립니다. 두 사람의 연주가 차례로 나온 뒤 함께 들려요.
 - 이긴 사람은 **선곡표**에 곡을 담고 멜론이나 YouTube에서 찾아볼 수 있어요. 선곡표는 현재 탭에만 남아요.
+- 방금 만든 합주를 다시 듣고 싶다면 다음 판의 첫 수를 두기 전에 **선곡표**에서 직전 결과로 돌아가세요.
 - **대결 고르기**에서 다른 질문을 골라 보세요. 두 판의 최소 횟수는 같게 맞췄어요. **한 판 더**를 누르면 다른 주제와 다른 배열이 먼저 나옵니다.
 
 ## 맨 아래가 똑같은데 첫 수는 반대예요
+
+**[사진 속 두 판으로 겨루기](https://juljulpang.pages.dev/#encore-2026-12-20)**
 
 젤리 한 줄은 AI 한 곳이 추천한 순서예요. 1위는 아래, 그 위는 2위입니다. 위 사진에서 왼쪽 한 줄만 바뀌었어요.
 
@@ -33,7 +36,7 @@
 
 [음악 앱 질문 원문](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2)에서 1위가 같은 AI 일곱 쌍을 비교했더니 네 쌍은 2위와 3위에 공통으로 꼽은 앱이 하나도 없었어요. 첫 추천이 마음에 안 들 때 다른 AI에게 물어볼 만한 이유죠.
 
-[출처: GenRank.com](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2) 한국어 전국 측정, 2026년 12월 20일. 매주 판과 풀이가 달라질 수 있어요.
+[출처: GenRank.com](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2) 한국어 전국 측정, 2026년 12월 20일. 매주 기본판과 풀이가 달라져도 위 앙코르 주소에서는 이때의 두 판을 다시 풀 수 있어요.
 
 ## 혼자 풀거나 다른 추천이 궁금하다면
 

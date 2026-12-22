@@ -199,6 +199,11 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   assert.ok(html.includes('Play'))
   const body=await fs.readFile(join(target,'data/current.json'),'utf8')
   assert.doesNotMatch(body,/hidden-debug|privateKey/)
+  assert.equal(await fs.readFile(join(target,'encore',b.week+'.json'),'utf8'),body)
+  assert.ok(html.includes('data-encore="'+b.week+'"'))
+  for (const encore of [{...b,week:'2031-03-02'}, {...b,questions:[]}]) {
+    await assert.rejects(exportSite({...args,target:join(root,'bad'),encore}))
+  }
   await assert.rejects(exportSite(args))
   assert.equal(await fs.readFile(join(target,'index.html'),'utf8'),html)
   const broken=async()=>({draw:async()=>{throw Error('broken')},close:async()=>{}})
@@ -246,4 +251,27 @@ test('진행한 판의 질문과 풀이를 만들고 작은 묶음이 빠른 판
   const main=playingArticle('/',b,pool,levels[0],{index:0,path:'',inCourse:false})
   assert.ok(main.includes('기본판 후보'))
   assert.ok(main.includes('이 판으로 도전')||main.includes('작은 묶음이 빠른 판 0개'))
+})
+
+test('기본판의 식별자 누락은 끝난 도전 링크로 안내하지 않는다',async()=>{
+  const {getBoard}=await import('../public/lib/http.mjs')
+  const b={...board(),week:weekAt(Date.now()),state:'cached'}
+  const read=async()=>({ok:true,status:200,json:async()=>({...b,reference:undefined})})
+  await assert.rejects(getBoard(b.reference,read,'/',{site:'/',issue:b.reference,week:b.week}),/invalid-data/)
+  await assert.rejects(getBoard('d'.repeat(20),read,'/',{site:'/',issue:b.reference,week:b.week}),/edition-changed/)
+})
+
+test('날짜를 붙인 앙코르만 지난 판을 읽고 다른 주, 임의 경로와 손상된 자료를 거절한다',async()=>{
+  const {getEncore}=await import('../public/lib/http.mjs')
+  const b={...board(),state:'cached',week:'2025-06-22'}
+  const run=(week,x=b)=>getEncore(week,async(href,options)=>{
+    assert.equal(href,'/puzzle/encore/2025-06-22.json')
+    assert.equal(options.redirect,'error')
+    return {ok:true,status:200,json:async()=>x}
+  },'/puzzle/')
+  assert.deepEqual(await run(b.week),b)
+  await assert.rejects(run('2025/../../22'),/edition-changed/)
+  await assert.rejects(run(b.week,{...b,week:'2025-06-29'}),/invalid-data/)
+  await assert.rejects(run(b.week,{...b,services:[]}),/invalid-data/)
+  assert.equal(validBoard(b,b.reference),false)
 })

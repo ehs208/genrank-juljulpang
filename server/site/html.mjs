@@ -47,10 +47,11 @@ export function render(template,site,board,page,frame='') {
     .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyDefs()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
     .replace('<div id="shell">','<div class="playground"><div id="shell">')
-    .replace(/<main id="game"[^]*?<\/main>/,()=>'<main id="game" tabindex="-1" inert>'+still+'</main>')
+    .replace(/<main id="game"[^]*?<\/main>/,()=>'<main id="game" tabindex="-1" inert>'+still+'</main>'+
+      '<div class="board-loading" role="status"><span>젤리 준비 중</span></div>')
     .replace('한국어 전국','측정 주 '+board.week.replaceAll('-','.'))
     .replace('href="https://www.genrank.com/ko-kr"',()=> 'href="'+source(board,q.topic)+'"')
-    .replace('  <canvas id="spark"',()=> `  <button class="read-journal" type="button" data-jump="journal">${page.duel?'AI 추천 원문과 이번 주 질문':page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button>
+    .replace('  <canvas id="spark"',()=> `  <button class="read-journal" type="button" data-jump="journal">${page.duel?'AI 추천 원문과 다른 질문':page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button>
   </div>
   ${intro}
   ${journal(root,board,page)}

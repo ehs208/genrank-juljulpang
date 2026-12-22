@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { load, digest } from '../source/store.mjs'
 import { makeBoard } from '../show.mjs'
@@ -16,7 +17,9 @@ try {
       data.rejected===data.edition.week || data.checked>now) throw Error('Complete collection first')
   const board={state:'cached',...makeBoard(data.edition)}
   const previous=data.previous && {state:'archive',...makeBoard(data.previous)}
-  const result=await exportSite({site,board,previous,now,target:SITE_DIR || 'dist'})
+  const pathToEncore=process.env.SITE_ENCORE_FILE
+  const encore=pathToEncore ? JSON.parse(await readFile(resolve(pathToEncore),'utf8')) : undefined
+  const result=await exportSite({site,board,previous,encore,now,target:SITE_DIR || 'dist'})
   console.log('줄줄팡',result.week,result.pages+'개 주소',result.files+'개 파일',result.bytes+' bytes')
 } catch (error) {
   const safe=['Complete collection first','No current issue','Choose a new output directory',

@@ -94,7 +94,7 @@ function duelText(root,board,page) {
     esc(topicsKO[topic])+' 원문</a> '+part.total+'쌍 중 반전 '+part.flip+'쌍</li>').join('')
   const sources=refs?'<details class="topic-counts"><summary>질문별 비교와 원문</summary>'+
     '<p>측정 주 '+board.week+'　출처: GenRank.com</p><ul>'+refs+'</ul></details>':''
-  const detail=counts.total?'<p>이번 주 기본판의 질문, 가로와 세로 칸 수, 맨 아래 이름과 개수를 고정하고 AI 한 곳만 바꿀 수 있는 '+counts.total+'쌍을 모두 풀었어요. <b>최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍</b>이에요. '+counts.partial+'쌍은 일부가 겹쳤고 '+counts.same+'쌍은 가능한 최선의 첫 수가 같았어요.</p>'+
+  const detail=counts.total?'<p>'+board.week+' 측정에서 기본판의 질문, 가로와 세로 칸 수, 맨 아래 이름과 개수를 고정하고 AI 한 곳만 바꿀 수 있는 '+counts.total+'쌍을 모두 풀었어요. <b>최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍</b>이에요. '+counts.partial+'쌍은 일부가 겹쳤고 '+counts.same+'쌍은 가능한 최선의 첫 수가 같았어요.</p>'+
     '<details><summary>어떤 판을 비교했나요?</summary><p>첫 수를 두 이름 이상에서 고를 수 있는 기본판 후보를 비교했어요. 같은 두 판은 순서를 바꿔도 한 번만 셉니다. 모든 첫 수에서 남은 순서를 끝까지 계산해 최소 횟수를 만드는 이름이 하나도 겹치지 않을 때만 뒤집힌 것으로 셌어요. 사람이 실제로 성공한 비율이나 음악 앱의 품질을 뜻하지 않아요.</p></details>':''
   return '<section class="duet-story"><h3>'+lead+'</h3><p>'+intro+'</p>'+
     '<p>'+(identical?'두 판 모두':'첫 판은')+' 맨 아래에 '+begins+'. 두 판 모두 최소 '+boards[0].par+'번이에요.</p>'+

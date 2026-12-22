@@ -81,8 +81,8 @@ h2 em{font-style:normal;color:var(--red)}
 }
 .four-deep{--depth:4}
 .machine.four-deep.trio .label{font-size:clamp(11px,3.2cqw,17px)}
-.machine.four-deep.trio .label.small{font-size:clamp(10px,min(3.2cqw,.17 * var(--cell)),17px)}
-.machine.four-deep.trio .label.long{font-size:clamp(10px,min(2.5cqw,.17 * var(--cell)),14px)}
+.machine.four-deep.trio .label.small{font-size:clamp(11px,min(3.2cqw,.17 * var(--cell)),17px)}
+.machine.four-deep.trio .label.long{font-size:clamp(11px,min(2.5cqw,.17 * var(--cell)),14px)}
 .four-deep .tile .label.long,.four-deep .tile .label.small{height:40%;bottom:5%}
 .lanes{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:6px;height:100%}
 .rail{position:relative;min-width:0;display:flex;flex-direction:column}
@@ -101,8 +101,8 @@ h2 em{font-style:normal;color:var(--red)}
   color:#301f36;text-shadow:0 1px 2px #ffffff94;overflow:hidden;
 }
 .quartet .label,.tile .label.small{font-size:clamp(11px,3.34cqw,18px)}
-.quartet .label.small,.tile .label.long{font-size:clamp(10.5px,2.87cqw,16px)}
-.quartet .label.long,.tile .label.very-long{font-size:clamp(10px,2.6cqw,14px);line-height:1.03}
+.quartet .label.small,.tile .label.long{font-size:clamp(11px,2.87cqw,16px)}
+.quartet .label.long,.tile .label.very-long{font-size:clamp(11px,2.6cqw,14px);line-height:1.03}
 .tile.chosen .label{text-decoration:underline .12em #553552;text-underline-offset:.09em}
 .tile .rank{position:absolute;right:7%;top:16%;font-size:clamp(10px,2.5cqw,14px);opacity:.8;line-height:1}
 .tile:not(.lead){filter:saturate(.87) brightness(.96)}
@@ -223,13 +223,14 @@ h2 em{font-style:normal;color:var(--red)}
 }
 .subject{font-size:clamp(14px,3.95cqw,21px);text-align:center;word-break:keep-all}
 .tile .label{margin-bottom:0;bottom:9%;height:34%}
+.tile .label.small{min-height:2.18em;text-wrap:balance;line-height:1.03;bottom:5%}
 @media(max-height:780px){
   .play{gap:7px}
   #shell{padding-top:4px}
   .goal{padding:8px 5px}
   .step{font-size:clamp(13px,3.6cqw,18px);padding:5px 9px}
   .controls{gap:10px}
-  .tile .label.long{font-size:clamp(10px,2.6cqw,14px)}
+  .tile .label.long{font-size:clamp(11px,2.6cqw,14px)}
   .machine{--well:clamp(248px,min(44 * var(--vh),100cqw),375px)}
   .tally{padding:1px 3px}
   .soft,.primary{gap:4px}
@@ -250,7 +251,7 @@ h2 em{font-style:normal;color:var(--red)}
   .step{padding:4px 7px}
   .machine{padding:4px 6px 8px;border-radius:18px;--top:24px;--cell:calc((var(--well) - var(--top) - 15px) / var(--depth))}
   .shaft{padding:0 1px 3px}
-  .tile .rank{top:9%;padding:0 3px;font-size:9px}
+  .tile .rank{top:9%;padding:0 3px;font-size:10px}
   .controls{gap:9px;padding:0 2px}
   .controls .soft{font-size:12.5px;gap:4px;min-height:41px;border-radius:13px}
   .front::after{border-radius:13px}
@@ -282,8 +283,8 @@ h2 em{font-style:normal;color:var(--red)}
   .meter i{background:#3c9c9c}
   .tile .label{font-size:clamp(12px,2.4cqw,18px)}
   .tile .label.small,.quartet .label{font-size:clamp(11px,1.9cqw,16px)}
-  .quartet .label.small,.tile .label.long{font-size:clamp(10px,1.68cqw,14px)}
-  .quartet .label.long,.tile .label.very-long{font-size:clamp(9.5px,1.45cqw,13px)}
+  .quartet .label.small,.tile .label.long{font-size:clamp(11px,1.68cqw,14px)}
+  .quartet .label.long,.tile .label.very-long{font-size:clamp(11px,1.45cqw,13px)}
   .model,.quartet .model{font-size:clamp(11px,1.98cqw,16px)}
   .tile .rank{font-size:10px}
   #foot{grid-row:3;grid-column:1;align-self:end;padding:0}
@@ -318,7 +319,7 @@ h2 em{font-style:normal;color:var(--red)}
   .goal{padding-block:3px}
   .goal h2{font-size:20px}
   .machine{--well:clamp(200px,100 * var(--vh) - 285px,248px);--top:21px}
-  .four-deep .tile .label.small{min-height:2.1em;line-height:1.02;bottom:3%;font-size:10px}
+  .machine .tile .label.small{min-height:2.18em;line-height:1.02;bottom:3%;font-size:11px}
 }
 @media(max-height:315px) and (min-aspect-ratio:5/4){
   .play{row-gap:7px}
@@ -938,3 +939,27 @@ html[data-site] body{display:block}
   .pick-song:has(.picked+.picked) .search-links a{font-size:13px;min-height:32px}
   .pick-song:has(.picked+.picked) .search-links .pict{display:none}
 }
+
+/* The printed board is visible before the game can accept the first tap. */
+.board-loading{display:none}
+@media (scripting:enabled){
+  #game[inert]:has(.play)+.board-loading{
+    display:grid;place-items:center;position:absolute;z-index:4;inset:0;
+    text-align:center;background:#3716323d;border-radius:30px;pointer-events:none
+  }
+  .board-loading span{
+    color:#ffefc4;background:#482943;border:2px solid #ffe18e;padding:12px 21px;border-radius:26px;
+    font-size:18px;font-weight:900;box-shadow:0 3px 8px #30112d44
+  }
+  #game[inert] .front::after{box-shadow:none}
+}
+.switch-proof .sample{color:#7b3450;font-size:15px;margin:2px 0 9px}
+.playlist [data-action=previous-duet]{width:100%;font-size:16px}
+.playlist [data-action=previous-duet]+p{margin-bottom:14px}
+@media (max-width:360px),(max-height:600px) {
+  .pick-song:has(.picked+.picked) .picked:has(.wide-name){display:block}
+  .pick-song:has(.picked+.picked) .wide-name{text-align:center}
+  .picked:has(.wide-name) .search-links{justify-content:center}
+}
+
+.encore-link{display:block;text-align:center;font-size:15px;padding:16px 0 4px;color:#7b2d4c;text-underline-offset:3px}

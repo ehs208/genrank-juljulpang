@@ -3,7 +3,7 @@ import { jelly } from './art.mjs'
 import { initial } from './game.mjs'
 import { topicsKO } from './levels.mjs'
 import { serviceName } from './insights.mjs'
-import { firstMoves, searches, session, matchup, alternatives, lostTurn, finding } from './duet.mjs'
+import { firstMoves, searches, session, matchup, alternatives, lostTurn, finding, changedRank, openingChange } from './duet.mjs'
 import { ring, setStage, playRecording } from './sound.mjs'
 import { scoreNotes, synthesize, encodeWav } from './chorus.mjs'
 
@@ -136,7 +136,7 @@ function lineSummary(board,match) {
   return match.boards.map(l=>artist(board,l.rows[match.changed])).join(' → ')
 }
 
-export function proofView(board,duo,{counts,byTopic}) {
+export function proofView(board,duo,{counts,byTopic,flipShapes}) {
   const box=el('div','switch-proof')
   const {match,paths}=duo
   const {boards,kind}=match
@@ -145,6 +145,9 @@ export function proofView(board,duo,{counts,byTopic}) {
     kind==='same'?'한 줄을 바꿔도 첫 수는 그대로!' : '두 판을 처음부터 풀어 보면'
   box.append(el('h3','',headline))
   if (match.changed>=0) box.append(el('p','switch-label',lineSummary(board,match)))
+  const topic=byTopic[boards[0].topic]
+  if (topic && (kind==='flip'||kind==='partial')) box.append(el('p','sample',
+    topicsKO[boards[0].topic]+' '+topic.total+'쌍 중 '+(kind==='flip'?'완전 반전 '+topic.flip:'일부 겹침 '+topic.partial)+'쌍'))
   const proof=boards.map(firstMoves)
   for (const [i,level] of boards.entries()) {
     const block=el('section','move-proof')
@@ -192,7 +195,7 @@ export function proofView(board,duo,{counts,byTopic}) {
     box.append(panel)
   }
   if (counts.total) {
-    box.append(el('p','study-result','이번 주 '+counts.total+'쌍 중 최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍. '+finding({counts,byTopic})),
+    box.append(el('p','study-result',board.week+' 측정 '+counts.total+'쌍 중 최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍. '+finding({counts,byTopic,flipShapes})),
       el('p','explain','전체 질문에서 판 크기와 맨 아래 이름별 개수가 같고, AI 하나만 다르며, 둘 이상을 고를 수 있는 기본판끼리 비교했어요. 최소 횟수를 만드는 첫 이름이 하나도 겹치지 않을 때만 뒤집힌 걸로 세요.'))
     const table=el('section','topic-counts')
     table.append(el('h3','','질문별 비교와 원문'),el('p','order','측정 주 '+board.week+'  출처: GenRank.com'))
@@ -212,7 +215,7 @@ export function proofView(board,duo,{counts,byTopic}) {
 function findTrack(track) {
   const picked=el('div','picked')
   picked.dataset.player=track.player
-  picked.append(el('b','',track.player+'P  '+track.title))
+  picked.append(el('b',track.title.length>9?'wide-name':'',track.player+'P  '+track.title))
   const links=el('div','search-links')
   for (const {label,href} of searches(track.title)) {
     const a=el('a','',label+'에서 찾기')
@@ -230,6 +233,8 @@ function trackList(duo,update) {
   const list=el('section','playlist')
   const fill=()=>{
     list.replaceChildren()
+    if (duo.canReturn) list.append(button('직전 결과와 합주로 돌아가기','previous-duet','replay','soft'),
+      el('p','explain','새 대결의 첫 수를 두거나 곡을 빼기 전까지 돌아갈 수 있어요.'))
     if (!duo.tracks.length) list.append(el('h3','','아직 고른 곡이 없어요'),
       el('p','','대결에서 이긴 사람이 다음 곡을 담아요. 비기면 한 곡씩!'))
     for(const [i,track] of duo.tracks.entries()) {
@@ -309,12 +314,18 @@ function outcome(board,duo) {
     controls.append(input,save)
     panel.append(title,controls,el('p','track-note','선곡표에 담아 멜론이나 YouTube에서 찾아요.'))
   } else panel.append(...duo.currentTracks.map(findTrack))
-  const proof=button(duo.match.kind==='flip'?'왜 최선의 첫 수가 반대일까?':'첫 수별 최소 횟수 비교','proof','next','open-proof')
   const compare=el('div','song-proof')
-  const [p1,p2]=duo.match.boards.map(l=>firstMoves(l)[0])
-  compare.append(el('p','',(duo.match.kind==='flip'?'최선의 첫 수  ':'')+lineSummary(board,duo.match)),
-    el('strong','',duo.match.kind==='flip'?p1.item.name+' 먼저 → '+p2.item.name+' 먼저':
-      '두 판 모두 최소 '+duo.match.boards[0].par+'번'),proof)
+  const routes=duo.match.boards.map(firstMoves)
+  const difference=openingChange(duo.match,routes)
+  const flip=duo.match.kind==='flip'
+  const split=duo.match.kind==='partial'
+  const title=flip ? '최선의 첫 수  ' : split ? '최선의 첫 수 '+routes.map((r,i)=>r.filter(o=>o.moves===duo.match.boards[i].par).length+'개').join(' → ')+'  ' : ''
+  const choice=flip ? routes.map(r=>r[0].item.name+' 먼저').join(' → ') :
+    split ? difference.name+'부터 '+difference.moves.join('번 → ')+'번' :
+    '두 판 모두 최소 '+duo.match.boards[0].par+'번'
+  const explain=flip ? difference.name+'부터 '+difference.moves.join('번 → ')+'번, 왜?' : '첫 수별 최소 횟수 비교'
+  compare.append(el('p','',title+lineSummary(board,duo.match)),el('strong','',choice),
+    button(explain,'proof','next','open-proof'))
   const actions=el('div','duet-actions')
   actions.append(trackButton(duo.tracks.length),button('한 판 더','round','replay'))
   box.append(intro,line,recordingStrip(duo),panel,compare,actions)
@@ -346,12 +357,19 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   const start=button('이 두 판으로 시작','match','next','primary')
   start.onclick=()=>onStart(Number(variant.value))
   body.append(start)
+  const date=document.body.dataset.encore
+  if (date && !location.hash) {
+    const open=el('a','encore-link',date.replaceAll('-','.')+' 앙코르 대결 열기')
+    open.href='#encore-'+date
+    body.append(open)
+  }
   function check() {
     const q=board.questions.find(q=>q.topic===topic.value)
     const selected=matchup(book,Number(variant.value))
     const rows=selected.boards[0].rows
-    const description=selected.kind==='repeat'?'똑같은 판의 좌우를 바꿔요.':
-      selected.kind==='swap'?'AI 하나가 달라져 첫 추천도 달라요.':'첫 추천은 같고, 2위부터 순서가 달라요.'
+    const rank=changedRank(selected)
+    const description=!rank?'똑같은 판의 좌우를 바꿔요.':
+      rank===1?'AI 하나가 달라져 첫 추천도 달라요.':(rank-1)+'위까지 같고 '+rank+'위가 달라요.'
     preview.replaceChildren(el('b','','두 판 모두 최소 '+selected.boards[0].par+'번'),el('p','',description),
       el('p','','첫 판의 맨 아래  '+rows.map(r=>r.stops[0].name).join(' / ')))
     const link=el('a','insights-link',q.question+' 원문')
@@ -377,8 +395,8 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   return body
 }
 
-export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article}) {
-  const duo=session(book,board.reference)
+export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore}) {
+  const duo=session(book,(encore?'encore:':'')+board.reference)
   if (!duo) return null
   let view,lock=0,timer=0,clip,playing,frame=0
   function recording() {
@@ -436,6 +454,10 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     const phase=duo.phase
     if (phase==='play') {
       view=duelStage(board,duo.match,duo.player,duo.tracks.length,duo.stage)
+      if (encore) {
+        const home=button('기본 대결로','duet','replay')
+        view.root.querySelector('[data-action=solo]').replaceWith(home)
+      }
       view.update(duo.state)
       main.replaceChildren(view.root)
     } else {
@@ -444,6 +466,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     }
     article(duo.match,book,phase==='done')
     if (focus) {
+      if (phase==='play'||phase==='pass') window.scrollTo(0,0)
       main.focus({preventScroll:true})
       nudge((phase==='play'?duo.player+'P 차례. ':'')+main.querySelector('h2').textContent)
     }
@@ -471,7 +494,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
   const actions={
     pickmatch(){
       playing?.stop()
-      dialog('이번 주 대결 고르기',chooseMatch(board,book,duo,syncSource,index=>{
+      dialog('대결 고르기',chooseMatch(board,book,duo,syncSource,index=>{
         if (!duo.next(index)) return
         sheet.close()
         clip=null
@@ -492,6 +515,13 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       setTimeout(()=>URL.revokeObjectURL(url),60000)
     },
     pass(){if (duo.pass()) { show(); ring('start') }},
+    'previous-duet'(){
+      if (!duo.back()) return
+      sheet.close()
+      clip=null
+      show()
+      window.scrollTo(0,0)
+    },
     round(){duo.next();clip=null;show();ring('start')},
     tracks(){dialog('두 사람의 선곡표',trackList(duo,()=>show(false)))},
     proof(){if (duo.phase==='done') dialog('첫 수를 바꿔 보면',proofView(board,duo,book))},

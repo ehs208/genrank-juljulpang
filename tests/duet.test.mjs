@@ -277,3 +277,68 @@ test('한 주 반전이 한 질문에 모일 때와 하나도 없을 때를 구�
   assert.match(finding({counts:{total:6,flip:0,partial:3,same:3},byTopic:{}}),/3쌍.*일부/)
   assert.equal(finding({counts:{total:0},byTopic:{}}),'')
 })
+
+test('교체한 두 줄에서 실제로 달라지는 첫 순위를 찾고 같을 때도 구별한다',async()=>{
+  const {changedRank}=await import('../public/lib/duet.mjs')
+  for(const [a,b,n] of [['ABC','BAC',1],['ABC','ACB',2],['ABC','ABD',3],['ABCD','ABCE',4],['ABC','ABC',0]]) {
+    const boards=lines([a,b]).map(row=>({rows:[row]}))
+    assert.equal(changedRank({boards,changed:0}),n)
+    assert.equal(changedRank({boards,changed:-1}),0)
+  }
+})
+
+test('반전 조합에 같은 배열이 여러 번 들어가도 배열 수는 한 번만 센다',()=>{
+  const book=duetBook(puzzles(['ABC','ADE','AEF','BCA','ABC']))
+  assert.ok(book.counts.flip>0)
+  assert.ok(book.flipShapes>0 && book.flipShapes<book.counts.flip)
+  assert.equal(duetBook([]).flipShapes,0)
+  assert.equal(duetBook(pool).flipShapes,2)
+})
+
+test('새 판의 첫 수 전에는 직전 선곡권과 네 번의 연주를 그대로 되살린다',()=>{
+  const book=duetBook(pool)
+  let data
+  const storage=()=>({getItem:()=>data,setItem:(_,s)=>{data=s}})
+  const open=()=>session(book,'show',storage)
+  let duo=open()
+  assert.equal(duo.canReturn,false)
+  const [a,b]=duo.match.boards.map(firstMoves)
+  const paths=[a[1].path,b[0].path,a[0].path,b[0].path]
+  for (const [i,path] of paths.entries()) {
+    if (i) assert.ok(duo.pass())
+    for(const k of path) assert.ok(duo.tap(k))
+  }
+  assert.equal(duo.result.winner,2)
+  assert.ok(duo.next())
+  duo=open()
+  assert.equal(duo.canReturn,true)
+  assert.ok(duo.back())
+  assert.deepEqual(duo.paths,paths)
+  assert.deepEqual(duo.remaining,[2])
+  assert.ok(duo.record('한 곡'))
+  assert.ok(duo.next())
+  assert.ok(open().back())
+  duo=open()
+  assert.deepEqual(duo.tracks,[{player:2,title:'한 곡'}])
+  assert.ok(duo.next())
+  assert.ok(duo.erase(0))
+  assert.equal(duo.back(),false)
+  assert.equal(duo.tracks.length,0)
+  assert.ok(duo.tap(0))
+  assert.equal(open().back(),false)
+})
+
+test('첫 수의 최선이 일부만 겹쳐도 같은 이름으로 시작한 두 수를 직접 비교한다',async()=>{
+  const {openingChange}=await import('../public/lib/duet.mjs')
+  const flip=openingChange(matchup(duetBook(pool)))
+  assert.equal(flip.name,'A')
+  assert.deepEqual(flip.moves,[6,7])
+  const book=duetBook(puzzles(['ABC','ACB','ADE','BCA','AEF','BDE']))
+  const cases=book.games.map((g,k)=>matchup(book,k)).filter(x=>x.kind==='partial')
+  assert.ok(cases.length>0)
+  for (const match of cases) {
+    const change=openingChange(match)
+    assert.ok(change.moves[0]!==change.moves[1])
+    assert.equal(Math.min(...change.moves),match.boards[0].par)
+  }
+})

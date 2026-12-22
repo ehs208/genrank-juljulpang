@@ -1,23 +1,26 @@
 import { finishFrom, initial, solver, summarize, play, replay } from './game.mjs'
 import { topicsKO } from './levels.mjs'
 
-export function finding({counts,byTopic={}}) {
+export function finding({counts,byTopic={},flipShapes}) {
   const {flip,partial,total}=counts
   if (!total) return ''
   if (!flip) return partial ? '완전히 뒤집힌 쌍은 없지만 '+partial+'쌍은 최선의 첫 수가 일부만 겹쳐요.' :
     '이번에는 AI를 한 곳 바꿔도 가장 빠른 첫 이름이 전부 같았어요.'
   const topics=Object.keys(byTopic).filter(k=>byTopic[k].flip)
-  if (topics.length===1) return '첫 수가 뒤집힌 '+flip+'쌍 모두 '+topicsKO[topics[0]]+' 질문에서 나왔어요.'
-  return topics.length ? '반전 '+flip+'쌍은 '+topics.length+'가지 질문에서 나왔어요.' : ''
+  const note=flipShapes && flipShapes<flip?' AI 이름과 줄 위치를 빼면 '+flipShapes+'가지 배열이에요.':''
+  if (topics.length===1) return '첫 수가 뒤집힌 '+flip+'쌍 모두 '+topicsKO[topics[0]]+' 질문에서 나왔어요.'+note
+  return topics.length ? '반전 '+flip+'쌍은 '+topics.length+'가지 질문에서 나왔어요.'+note : ''
 }
+
+const pattern=b=>b.rows.map(r=>r.stops.map(t=>t.id).join(',')).sort().join('/')
+const shape=(a,b)=>a.topic+':'+[pattern(a),pattern(b)].sort().join('|')
 
 // Keep every selectable AI pairing. In automatic play exhaust different
 // puzzles before using the same sequences from another combination of AIs.
 function rotation(games) {
   const seen=new Set(), groups=[new Map(),new Map()]
-  const pattern=b=>b.rows.map(r=>r.stops.map(t=>t.id).join(',')).sort().join('/')
   for (const [i,{a,b}] of games.entries()) {
-    const id=a.topic+':'+[pattern(a),pattern(b)].sort().join('|')
+    const id=shape(a,b)
     const group=groups[Number(seen.has(id))]
     seen.add(id)
     if (!group.has(a.topic)) group.set(a.topic,[])
@@ -46,6 +49,7 @@ function rotation(games) {
 export function duetBook(pool) {
   const groups=new Map()
   const counts={total:0,flip:0,partial:0,same:0}
+  const flips=new Set()
   const byTopic=Object.create(null)
   const priority={flip:0,partial:1,same:2,swap:3,repeat:4}
   const games=[]
@@ -66,6 +70,7 @@ export function duetBook(pool) {
           x.some(id=>y.includes(id)) ? 'partial' : 'flip'
         counts.total++
         counts[kind]++
+        if (kind==='flip') flips.add(shape(a,b))
         const topic=byTopic[a.topic]??={total:0,flip:0,partial:0,same:0}
         topic.total++
         topic[kind]++
@@ -80,7 +85,7 @@ export function duetBook(pool) {
   games.sort((x,y)=>priority[x.kind]-priority[y.kind] ||
     Number(y.a.topic==='music')-Number(x.a.topic==='music') || x.a.total-y.a.total ||
     x.a.par-y.a.par)
-  return {counts,byTopic,games,...rotation(games)}
+  return {counts,byTopic,flipShapes:flips.size,games,...rotation(games)}
 }
 
 export function matchup(book, index=0) {
@@ -97,7 +102,13 @@ export function matchup(book, index=0) {
 export function openingDuel(pool) {
   const book=duetBook(pool)
   const match=matchup(book)
-  return match ? {match,counts:book.counts,byTopic:book.byTopic} : null
+  return match ? {match,counts:book.counts,byTopic:book.byTopic,flipShapes:book.flipShapes} : null
+}
+
+export function changedRank({boards,changed}) {
+  if (changed<0) return 0
+  const [a,b]=boards.map(level=>level.rows[changed].stops)
+  return a.find((stop,i)=>stop.id!==b[i].id)?.rank??0
 }
 
 export function firstMoves(level) {
@@ -105,6 +116,17 @@ export function firstMoves(level) {
   return solve().choices.map(({lane,count})=>({
     count,...finishFrom(level,solve,initial(level),lane)
   }))
+}
+
+// Compare the same first tap on both boards, even when another tap ties it.
+export function openingChange({boards,kind},proof=boards.map(firstMoves)) {
+  if (kind!=='partial' && kind!=='flip') return null
+  for (const option of proof[0]) {
+    const other=proof[1].find(x=>x.item.id===option.item.id)
+    if (!other || (option.moves===boards[0].par)===(other.moves===boards[1].par)) continue
+    return {name:option.item.name,moves:[option.moves,other.moves]}
+  }
+  return null
 }
 
 // Compare real answers once per service pair, independently of how many
@@ -185,8 +207,23 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
   const key='juljulpang:duet:2:'+reference
   const empty=()=>players.map(()=>[])
   let index=0, stage=0, paths=empty(), past=[], picks=['','']
-  let match=matchup(book)
+  let match=matchup(book), previous=null
   if (!match) return null
+  const validPicks=(result,values)=>[1,2].map(n=>result.winner && n!==result.winner ?
+    '' : trackName(values?.[n-1]))
+  function lastResult(item) {
+    if (!Number.isInteger(item?.index)) return null
+    const pair=matchup(book,item.index)
+    const result=pair && finalScore(pair,item.paths)
+    if (!result) return null
+    const saved=validPicks(result,item.picks)
+    const tracks=saved.flatMap((title,i)=>title?[{player:i+1,title}]:[])
+    if (tracks.some(({player,title},i)=>{
+      const last=past.at(i-tracks.length)
+      return last?.player!==player||last.title!==title
+    })) return null
+    return {index:item.index,paths:item.paths,picks:saved}
+  }
   try {
     const x=JSON.parse(storage().getItem(key))
     if (x && Number.isInteger(x.index) && x.index>=0 && x.index<book.games.length &&
@@ -205,14 +242,14 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
         if (Array.isArray(x.past)) past=x.past.filter(t=>[1,2].includes(t?.player)&&trackName(t.title))
           .slice(-30).map(t=>({player:t.player,title:trackName(t.title)}))
         const result=finalScore(match,paths)
-        if (result) picks=[1,2].map(player=>result.winner && player!==result.winner ?
-          '' : trackName(x.picks?.[player-1]))
+        if (result) picks=validPicks(result,x.picks)
+        if (!stage&&!paths[0].length) previous=lastResult(x.previous)
       }
     }
   } catch { /* A new round also works with disabled or damaged storage. */ }
   let state=replay(match.boards[stage%2],paths[stage])
   function save() {
-    try { storage().setItem(key,JSON.stringify({index,stage,paths,past,picks})) }
+    try { storage().setItem(key,JSON.stringify({index,stage,paths,past,picks,previous})) }
     catch { /* Continue in memory for this page. */ }
   }
   function additions() {
@@ -230,6 +267,20 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     get paths(){return paths.map(path=>path.slice())},
     get tracks(){return [...past,...additions()]},
     get currentTracks(){return additions()},
+    get canReturn(){return !!previous},
+    back(){
+      if (!previous) return false
+      index=previous.index
+      paths=previous.paths
+      picks=previous.picks
+      past=past.slice(0,past.length-additions().length)
+      previous=null
+      stage=players.length-1
+      match=matchup(book,index)
+      state=replay(this.level,paths[stage])
+      save()
+      return true
+    },
     get remaining(){
       const r=this.result
       return r?(r.winner?[r.winner]:[1,2]).filter(n=>!picks[n-1]):[]
@@ -238,6 +289,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
       if (this.phase!=='play') return null
       const turn=play(this.level,state,lane)
       if (turn) {
+        previous=null
         state=turn.state
         paths[stage]=state.path
         save()
@@ -260,6 +312,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     },
     erase(i){
       if (!Number.isInteger(i) || i<0 || i>=this.tracks.length) return false
+      previous=null
       if (i<past.length) past.splice(i,1)
       else picks[this.tracks[i].player-1]=''
       save()
@@ -267,6 +320,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     },
     next(target=book.next[index]){
       if (!Number.isInteger(target) || target<0 || target>=book.games.length) return false
+      if (this.phase==='done') previous={index,paths,picks}
       past=this.tracks.slice(-30)
       picks=['','']
       stage=0
