@@ -134,12 +134,17 @@ try {
   await p.locator('#foot [data-action=choose]').tap()
   assert.match(await p.locator('#content').textContent(),/기본판은 1위부터.*맞춤판은 6위/)
   await p.locator('#close').tap()
-  for (let i=0;i<22 && !await p.locator('.win').count();i++) {
-    const front=p.locator('.front:enabled:visible').first()
-    if (!await front.count()) break
-    await front.tap()
-    await p.waitForTimeout(170)
+  async function clearStage() {
+    await p.waitForSelector('.front:enabled:visible')
+    for (let i=0;i<22;i++) {
+      const front=p.locator('.front:enabled:visible').first()
+      if (!await front.count()) break
+      await front.tap()
+      await p.waitForTimeout(170)
+    }
+    await p.waitForSelector('.win [data-action=next]')
   }
+  await clearStage()
   await p.locator('.win [data-action=next]').tap()
   await p.waitForSelector('#game .play .front')
   const source=await p.locator('#foot .source').getAttribute('href')
@@ -148,6 +153,20 @@ try {
   assert.equal(await p.locator('#journal header a').getAttribute('href'),source)
   assert.ok((await p.locator('#journal header').innerText()).includes(q.question))
   assert.ok(await p.locator('#journal .fork-paths').count())
+  await p.setViewportSize({width:320,height:568})
+  for (let stage=2;stage<=7;stage++) {
+    await clearStage()
+    const next=p.locator('.win [data-action=next]')
+    if (stage===7) {
+      assert.equal(await next.innerText(),'최종 기록 보기')
+      await p.evaluate(()=>window.scrollTo(0,87))
+      assert.ok(await p.evaluate(()=>scrollY>=85))
+    }
+    await next.tap()
+  }
+  await p.waitForSelector('.end h2')
+  assert.ok((await p.locator('.end h2').boundingBox()).y>=0,'Final score heading above viewport')
+  await p.setViewportSize(viewport)
   await open(courseHash(previous.reference,0))
   assert.match(await p.locator('#week').innerText(),/지난 측정/)
   assert.equal(await p.locator('#journal header time').getAttribute('datetime'),previous.week)

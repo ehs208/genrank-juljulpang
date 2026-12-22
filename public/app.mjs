@@ -715,6 +715,7 @@ function next() {
   ring(currentLevel() ? 'start' : 'finish')
   store.save(game)
   render()
+  window.scrollTo(0,0)
 }
 
 function showEnd() {
