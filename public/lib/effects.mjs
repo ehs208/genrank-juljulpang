@@ -83,5 +83,11 @@ export function effects(canvas) {
     if (particles.length > 360) particles.splice(0,particles.length-360)
     if (!raf) raf = requestAnimationFrame(tick)
   }
+  burst.clear=()=>{
+    if (raf) cancelAnimationFrame(raf)
+    raf=0
+    particles.length=0
+    ctx.clearRect(0,0,width,height)
+  }
   return burst
 }

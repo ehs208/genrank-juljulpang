@@ -54,10 +54,10 @@ h1{width:43%;transform:rotate(-4deg)}
   margin:0 7px 8px
 }
 .play{display:grid;gap:clamp(6px,1.16vh,12px);padding:1px 0 8px}
-.strip{padding:1px 4px;display:grid;grid-template-columns:1fr auto 1fr;line-height:1.2;gap:4px}
+.strip{padding:1px 4px;display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);line-height:1.2;gap:4px}
 .step,.money{font-size:clamp(14px,3.8cqw,20px);font-variant-numeric:tabular-nums;font-weight:900}
 .step{justify-self:start;background:#573548;color:#fff7de;padding:5px 12px;border-radius:16px;white-space:nowrap}
-.money{justify-self:end;gap:5px}
+.money{justify-self:end;gap:5px;white-space:nowrap}
 .money.retry-score{display:grid;justify-items:end;gap:1px;font-size:clamp(12px,3.3cqw,17px);line-height:1.12;white-space:nowrap}
 .retry-score small{font-size:max(11px,.9em);color:#653640}
 .money .pict,.total-score .pict{color:#fff188}

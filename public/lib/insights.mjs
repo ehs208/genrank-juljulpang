@@ -507,7 +507,7 @@ function comparison(body, lines, names, saved, onPick, courseFor, {omitted,note,
   const scope = element('details',null,'detail')
   scope.append(element('summary','어떤 답변을 세나요?'),
     element('p','AI마다 최대 6위까지 보고 두 이름이 함께 나온 답변만 세요. 중간에 빠진 순번이 있어도 뒤에 나온 이름은 원래 순위로 비교해요.','scope'),
-    element('p','퍼즐은 1위부터 이어지는 추천만 최대 4위까지 쌓아요. 비슷한 이름도 따로 등록된 경우 구분해요. 품질이나 판매 순위와는 달라요.','note'))
+    element('p','기본판은 1위부터 최대 4위까지 이어서 쌓아요. 맞춤판은 6위 안에서 일부를 골라 원래 순번을 표시하기도 해요. 비슷한 이름도 따로 등록되면 구분해요. 품질이나 판매 순위와는 달라요.','note'))
   if (omitted.length) scope.append(element('p',omitted.join(', ')+'의 비교 가능한 순위를 확인하지 못했어요. 원문에는 두 이름이 나올 수 있어요.','note'))
   body.append(scope)
   return updateProgress

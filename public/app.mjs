@@ -1,3 +1,4 @@
+import { playingArticle } from './lib/article.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
 import { getBoard, weekAt, refreshNeeded } from './lib/http.mjs'
@@ -15,13 +16,13 @@ const main = $('game'), sheet = $('sheet')
 const edition = document.documentElement.dataset
 const homePath = edition.site || location.pathname
 const entryCode = edition.course && edition.course!=='0' ? edition.course : 0
-for (const link of document.querySelectorAll('[data-jump]')) {
-  link.onclick = ()=>{
-    const target = $(link.dataset.jump)
-    target.focus({preventScroll:true})
-    target.scrollIntoView({block:link.dataset.jump==='game'?'center':'start'})
-  }
-}
+document.addEventListener('click',event=>{
+  const link=event.target.closest('[data-jump]')
+  if (!link) return
+  const target=$(link.dataset.jump)
+  target.focus({preventScroll:true})
+  target.scrollIntoView({block:link.dataset.jump==='game'?'center':'start'})
+})
 $('factory').innerHTML = jellyDefs() + factory()
 $('mark').innerHTML = wordmark()
 $('help').innerHTML = icon('help')
@@ -325,12 +326,30 @@ function init(number,challenge = '',restart = false,focus = '') {
   if (restart) store.save(game)
   render()
 }
+function syncArticle() {
+  const article=$('journal')
+  if (!article || !edition.site) return
+  const index=Math.min(game.index,levels.length-1)
+  const level=levels[index]
+  const inCourse=index>0 || !!location.hash
+  const path=location.pathname.slice(homePath.length)
+  const html=playingArticle(homePath,board,pool,level,{path,index,inCourse})
+  const template=document.createElement('template')
+  template.innerHTML=html
+  article.replaceWith(template.content)
+  const read=document.querySelector('.read-journal')
+  read.firstChild.textContent=(!inCourse && edition.focus ?
+    $('journal-title').textContent.replace(/ 추천 순서$/,'')+' 추천 근거' :
+    (index+1)+'판 '+topicsKO[level.topic]+' 풀이와 다른 질문')
+}
 function render() {
+  burst.clear()
   main.inert=false
   setStage(game.index)
   clearTimeout(finishTimer)
   lockUntil = 0
   footer()
+  syncArticle()
   if (!currentLevel()) return showEnd()
   const quick = game.index + 1
   const past = game.from ? {kept:game.from.done.records[game.index].score} : game.done
@@ -721,7 +740,7 @@ document.addEventListener('keydown',e=>{
   if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
   if (e.key.toLowerCase()==='z') undo()
 })
-window.addEventListener('hashchange',load)
+window.addEventListener('hashchange',()=>{ window.scrollTo(0,0); load() })
 window.addEventListener('pageshow',audioButton)
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden || !board) return

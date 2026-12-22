@@ -1,5 +1,6 @@
-import { decision, openingStudy } from '../../public/lib/game.mjs'
-import { candidates as names, comparisonQuestion, serviceName, compareCandidates } from '../../public/lib/insights.mjs'
+import { decision } from '../../public/lib/game.mjs'
+import { candidates as names, comparisonQuestion } from '../../public/lib/insights.mjs'
+import { categories, home, group, question, brand, featuredPair, encounters, studyOf } from '../../public/lib/article.mjs'
 import { validBoard, weekAt } from '../../public/lib/http.mjs'
 import { buildRun, candidates, entryFor, topicsKO } from '../../public/lib/levels.mjs'
 import { host, label, DAY } from '../source/edition.mjs'
@@ -44,47 +45,6 @@ export function release(board, previous, now=Date.now()) {
   return {current:project(board,false,now),previous:previous ? project(previous,true,now) : null}
 }
 
-export const categories=[
-  {slug:'food',label:'먹거리와 커피',topics:['pizza','ramen','cafe']},
-  {slug:'leisure',label:'영화와 음악, 웹소설',topics:['movie','music','novel']},
-  {slug:'travel',label:'도시와 섬 여행',topics:['city','island']}
-]
-export const home={path:'',label:'기본 7판'}
-export const group=g=>({path:'category/'+g.slug+'/',label:g.label})
-export const question=q=>({path:'question/'+q.topic+'/',label:topicsKO[q.topic]})
-export const brand=(q,item)=>({path:'brand/'+q.topic+'/'+item.id+'/',label:item.name})
-
-export function encounters(board, q, id) {
-  const {lines} = comparisonQuestion(q)
-  return lines.flatMap(row=>{
-    const hit=row.stops.findIndex(s=>s.id===id)
-    if (hit<0) return []
-    const name=serviceName(board.services[row.lane],board.services)
-    const stop=row.stops[hit]
-    const neighbor=row.stops[hit===0?1:hit-1]
-    return [{name,stop,neighbor,lane:row.lane}]
-  })
-}
-
-// Prefer a comparison that can be seen in both directions on the opening board.
-export function featuredPair(board, pool, q, items, item) {
-  const {lines}=comparisonQuestion(q)
-  let best, max=-1
-  for (const [i,a] of (item?[item]:items).entries()) for (const b of (item?items:items.slice(i+1))) {
-    if (a.id===b.id) continue
-    const ids=[a.id,b.id]
-    const {earlier:[x,y]}=compareCandidates(lines,ids)
-    if (!x && !y) continue
-    const weight=x+y+(x&&y?10:0)
-    if (weight<=max) continue
-    max=weight
-    best={items:[a,b], ids, earlier:[x,y]}
-  }
-  if (!best) return
-  const entry=pool && entryFor(board,pool,q.topic,best.ids)
-  return {...best,entry}
-}
-
 function summary(page,board) {
   const {kind,label,question:q,item,study,visits,level}=page
   const name=topicsKO[q.topic]
@@ -121,12 +81,12 @@ export function pagePlan(board) {
     page.fork=level && decision(level)
     pages.push(page)
   }
-  add({...home,kind:'home',entry:{level:run[0],code:0},study:openingStudy(pool),questions,
+  add({...home,kind:'home',entry:{level:run[0],code:0},study:studyOf(pool,pool),questions,
     links:[...groups.map(group),...questions.map(question)]})
   for (const g of groups) {
     const subset=questions.filter(q=>g.topics.includes(q.topic))
     const groupPool=pool.filter(l=>g.topics.includes(l.topic))
-    const study=openingStudy(groupPool)
+    const study=studyOf(pool,groupPool)
     const entry=study.example ? {level:study.example,code:'m'+(pool.indexOf(study.example)+1)} :
       subset.map(q=>entryFor(board,pool,q.topic)).find(Boolean)
     add({...group(g),kind:'category',entry,question:entry?forLevel(entry.level):subset[0],study,
@@ -134,7 +94,7 @@ export function pagePlan(board) {
     for (const q of subset) {
       const items=names(comparisonQuestion(q).lines)
       const pair=featuredPair(board,pool,q,items)
-      const study=openingStudy(pool.filter(l=>l.topic===q.topic))
+      const study=studyOf(pool,pool.filter(l=>l.topic===q.topic))
       add({...question(q),kind:'question',entry:entryFor(board,pool,q.topic),question:q,pair,study,
         links:[home,group(g),...items.map(item=>brand(q,item))]})
       for (const item of items) {

@@ -186,3 +186,18 @@ test('로컬 미리보기는 하위 경로와 robots 및 진짜 404를 구분하
     assert.doesNotMatch(await response.text(),/not public/)
   }
 })
+
+test('진행한 판의 질문과 풀이를 만들고 작은 묶음이 빠른 판을 다시 연다',async()=>{
+  const {playingArticle}=await import('../public/lib/article.mjs')
+  const b=board(),pool=candidates(b)
+  const levels=buildRun(b,0,pool)
+  const level=levels[1]
+  const html=playingArticle('/',b,pool,level,{index:1,path:'',inCourse:true})
+  const q=b.questions.find(x=>x.topic===level.topic)
+  assert.ok(html.includes('/q/'+q.slug))
+  assert.match(html,/2판/)
+  assert.match(html,/누르는 순서 보기/)
+  const main=playingArticle('/',b,pool,levels[0],{index:0,path:'',inCourse:false})
+  assert.ok(main.includes('기본판 후보'))
+  assert.ok(main.includes('이 판으로 도전')||main.includes('작은 묶음이 빠른 판 0개'))
+})
