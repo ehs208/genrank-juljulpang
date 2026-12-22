@@ -1,5 +1,5 @@
 import { decision, openingStudy } from './game.mjs'
-import { firstMoves, alternatives } from './duet.mjs'
+import { firstMoves, alternatives, finding } from './duet.mjs'
 import { entryFor, topicsKO } from './levels.mjs'
 import { candidates as names, comparisonQuestion, serviceName, compareCandidates } from './insights.mjs'
 import { courseHash, pairMarker } from './share.mjs'
@@ -71,14 +71,14 @@ function studyText(root,board,page) {
 
 function duelText(root,board,page) {
   if (!page.duel) return ''
-  const {match,counts}=page.duel
+  const {match,counts,byTopic={},finished=false}=page.duel
   const {boards,changed,kind}=match
   const q=page.question
   const names=boards.map(level=>changed<0?'':serviceName(board.services[level.rows[changed].lane],board.services))
   const proof=boards.map(firstMoves)
-  const begins=proof[0].map(o=>link(root,brand(q,o.item))+' '+o.count+'개').join(', ')
+  const begins=[...proof[0]].sort((a,b)=>a.lanes[0]-b.lanes[0]).map(o=>link(root,brand(q,o.item))+' '+o.count+'개').join(', ')
   const identical=kind!=='swap' && kind!=='repeat'
-  const lead=kind==='flip'?'맨 아래는 같은데 첫 수가 뒤집혀요' :
+  const lead=!finished?'같은 두 판, 순서를 바꿔서 한 번씩':kind==='flip'?'맨 아래는 같은데 첫 수가 뒤집혀요' :
     kind==='partial'?'같은 맨 아래, 달라진 최선의 첫 수' :
     kind==='same'?'한 줄이 달라도 최선의 첫 수는 같아요':'같은 횟수로 푸는 두 판'
   const intro=changed<0 ? '두 번째 판은 같은 퍼즐을 좌우로 뒤집었어요.' :
@@ -87,14 +87,21 @@ function duelText(root,board,page) {
     const moves=options.map(o=>esc(o.item.name)+'부터 최소 '+o.moves+'번').join(', ')
     const route=options[0].sequence.map(step=>esc(step.item.name)+(step.lanes.length>1?' ×'+step.lanes.length:'')).join(' → ')
     const row=changed<0?'':boards[i].rows[changed].stops.map(t=>t.rank+'위 '+esc(t.name)).join(' → ')
-    return '<li><b>'+(i+1)+'P '+esc(names[i])+'</b><div>'+row+'<p>'+moves+'.</p><details><summary>가장 짧은 경로 한 가지</summary><p>'+route+'</p></details></div></li>'
+    return '<li><b>'+(i+1)+'번 판 '+esc(names[i])+'</b><div>'+row+'<p>'+moves+'.</p><details><summary>가장 짧은 경로 한 가지</summary><p>'+route+'</p></details></div></li>'
   }).join('')
+  const refs=Object.entries(byTopic).map(([topic,part])=>
+    '<li><a target="_blank" rel="noopener noreferrer" href="'+source(board,topic)+'">'+
+    esc(topicsKO[topic])+' 원문</a> '+part.total+'쌍 중 반전 '+part.flip+'쌍</li>').join('')
+  const sources=refs?'<details class="topic-counts"><summary>질문별 비교와 원문</summary>'+
+    '<p>측정 주 '+board.week+'　출처: GenRank.com</p><ul>'+refs+'</ul></details>':''
   const detail=counts.total?'<p>이번 주 기본판의 질문, 가로와 세로 칸 수, 맨 아래 이름과 개수를 고정하고 AI 한 곳만 바꿀 수 있는 '+counts.total+'쌍을 모두 풀었어요. <b>최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍</b>이에요. '+counts.partial+'쌍은 일부가 겹쳤고 '+counts.same+'쌍은 가능한 최선의 첫 수가 같았어요.</p>'+
     '<details><summary>어떤 판을 비교했나요?</summary><p>첫 수를 두 이름 이상에서 고를 수 있는 기본판 후보를 비교했어요. 같은 두 판은 순서를 바꿔도 한 번만 셉니다. 모든 첫 수에서 남은 순서를 끝까지 계산해 최소 횟수를 만드는 이름이 하나도 겹치지 않을 때만 뒤집힌 것으로 셌어요. 사람이 실제로 성공한 비율이나 음악 앱의 품질을 뜻하지 않아요.</p></details>':''
   return '<section class="duet-story"><h3>'+lead+'</h3><p>'+intro+'</p>'+
     '<p>'+(identical?'두 판 모두':'첫 판은')+' 맨 아래에 '+begins+'. 두 판 모두 최소 '+boards[0].par+'번이에요.</p>'+
-    '<ul class="visits">'+roads+'</ul>'+credit(board,q)+detail+
-    '<p>친구 둘이 스피커 하나로 음악을 듣다가 다음 곡을 서로 고르고 싶을 때, 폰 하나로 한 판씩 겨뤄 보세요. 덜 누른 쪽이 곡을 고르고 비기면 한 곡씩 담아요. 결과 화면에서 선곡표에 담고 멜론이나 YouTube에서 바로 찾을 수 있어요.</p>'+
+    (finished?'<ul class="visits">'+roads+'</ul>':
+      '<p>대결을 마치면 두 사람의 최단 경로와 한 번을 아낄 수 있었던 수가 열려요.</p>')+
+    credit(board,q)+detail+(counts.total?'<p>'+esc(finding(page.duel))+'</p>':'')+sources+
+    '<p>친구 둘이 스피커 하나로 음악을 듣다가 다음 곡을 서로 고르고 싶을 때, 폰 하나로 두 판씩 풀어 보세요. 판을 맞바꿔서 같은 두 판의 합계로 겨뤄요. 덜 누른 쪽이 곡을 고르고 비기면 한 곡씩 담아요. 결과 화면에서 선곡표에 담고 멜론이나 YouTube에서 바로 찾을 수 있어요.</p>'+
     '<p>둘이 누른 순서가 악보가 돼요. 한 번 누르면 한 박, 젤리의 1위부터 4위가 레, 미, 파샵, 라가 돼요. 함께 터진 젤리는 동시에 울려요. 첫 사람의 연주와 둘째 사람의 연주, 둘을 포갠 합주를 이어 듣거나 WAV로 저장해 보세요.</p>'+
     '<p>매주 월요일 오전 9시부터 새 측정을 확인해요. 검산을 마치면 대결과 혼자 풀 일곱 판이 함께 바뀌어요.</p>'+
     '<a class="journal-action" href="'+root+'#solo">혼자 7판 풀기</a></section>'
@@ -196,9 +203,9 @@ export function journal(root,board,page) {
     ${duelText(root,board,page)}
     ${subject(board,page)}
     ${nextNames(root,board,page)}
-    ${forkText(board,page)}
+    ${page.duel?'':forkText(board,page)}
     ${pairText(root,board,page)}
-    ${studyText(root,board,page)}
+    ${page.duel && !page.duel.finished?'':studyText(root,board,page)}
     ${page.live?evidence(board,q):''}
     ${topics?'<section><h3>다른 질문으로 한 판</h3><ul class="questions">'+topics+'</ul></section>':''}
     ${brands.length?'<section><h3>이름으로 찾아보기</h3><nav>'+brands.map(x=>link(root,x)).join(' ')+'</nav></section>':''}

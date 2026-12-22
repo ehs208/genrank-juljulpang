@@ -55,7 +55,7 @@ export function routePage(board,data,opener) {
     }
   } else if(kind==='home' && page.duel) {
     title='친구와 폰 하나로 하는 선곡전, AI 추천 젤리 퍼즐'
-    detail='친구와 '+topic+' 퍼즐을 한 판씩 풀고 덜 누른 사람이 다음 곡을 골라요. 두 판 모두 최소 '+page.level.par+'번이에요.'
+    detail='친구와 '+topic+' 퍼즐을 두 판씩 풀고 합계가 적은 사람이 다음 곡을 골라요. 두 판 모두 최소 '+page.level.par+'번이에요.'
   } else {
     title=kind==='home'?'AI 추천 젤리 퍼즐':label+' AI 추천 퍼즐'
     detail=(kind==='home'?'이번 측정의 ':label+' 주제의 ')+questions.length+'개 질문에 나온 추천 순서를 이용해 같은 이름을 한 번에 터뜨려 보세요.'

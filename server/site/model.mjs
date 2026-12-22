@@ -62,7 +62,7 @@ function summary(page,board) {
     '실제 추천으로 만든 기본판 후보 '+study.playable+'개를 살펴보세요.'
   if (kind==='category') return [label+' AI 추천 퍼즐',week+' '+label+' 질문 '+page.questions.length+'개. '+text+' '+turn]
   return ['줄줄팡! | 친구와 폰 하나로 하는 선곡전, AI 추천 젤리 퍼즐',
-    week+' 친구와 '+name+' 퍼즐을 한 판씩 풀고 덜 누른 사람이 다음 곡을 골라요. '+turn]
+    week+' 친구와 '+name+' 퍼즐을 두 판씩 풀고 합계가 적은 사람이 다음 곡을 골라요. '+turn]
 }
 
 export function pagePlan(board) {

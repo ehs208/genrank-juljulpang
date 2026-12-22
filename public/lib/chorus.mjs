@@ -1,24 +1,26 @@
 import { initial, play } from './game.mjs'
-import { resultOf } from './duet.mjs'
+import { resultOf, finalScore } from './duet.mjs'
 
 // Each tap is a beat, and every jelly in that tap is one voice. A later
 // recommendation is a higher note. The two players use different octaves.
 const intervals=[0,2,4,7]
 export function scoreNotes(match,paths) {
-  const result=resultOf(match,paths)
+  const result=paths?.length===4 ? finalScore(match,paths) : resultOf(match,paths)
   if (!result) return null
-  const parts=match.boards.map((level,i)=>{
+  const parts=[[],[]]
+  for (const [step,path] of paths.entries()) {
+    const level=match.boards[step%2], i=step===0||step===3?0:1
     let state=initial(level)
-    return paths[i].map(col=>{
+    for (const col of path) {
       const turn=play(level,state,col)
       state=turn.state
-      return turn.step.lanes.map((lane,j)=>{
+      parts[i].push(turn.step.lanes.map((lane,j)=>{
         const rank=turn.step.ranks[j]
         return {name:turn.step.item.name,rank,service:level.rows[lane].lane,
           midi:(i===0?62:50)+intervals[rank-1]}
-      })
-    })
-  })
+      }))
+    }
+  }
   const beats=4*Math.ceil(Math.max(...result.taps)/4)
   return {beats,parts}
 }

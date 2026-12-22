@@ -345,13 +345,13 @@ function init(number,challenge = '',restart = false,focus = '') {
   if (restart) store.save(game)
   render()
 }
-function duetArticle(match,counts) {
+function duetArticle(match,{counts,byTopic},finished) {
   if (!$('journal') || !edition.site) return
   const template=document.createElement('template')
   template.innerHTML=playingArticle(homePath,board,pool,match.boards[0],
-    {path:'',index:0,inCourse:false,duel:{match,counts}})
+    {path:'',index:0,inCourse:false,duel:{match,counts,byTopic,finished}})
   $('journal').replaceWith(template.content)
-  document.querySelector('.read-journal').firstChild.textContent='두 판의 비밀과 이번 주 질문'
+  document.querySelector('.read-journal').firstChild.textContent=finished?'두 판의 풀이와 이번 주 질문':'AI 추천 원문과 이번 주 질문'
 }
 function syncArticle() {
   const article=$('journal')

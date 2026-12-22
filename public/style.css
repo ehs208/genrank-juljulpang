@@ -916,3 +916,25 @@ html[data-site] body{display:block}
 #content .match-picker .primary{margin-top:0}
 .switch-proof .next-names{padding-top:15px;margin:10px 0;border-top:2px dashed #e7c584;color:#155552}
 .switch-proof .next-names p{font-size:15px;margin-top:7px}
+
+.switch-proof .topic-counts{margin-top:14px;padding-top:14px;border-top:2px dashed #e7c584}
+.switch-proof .topic-counts a{color:#155552;display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.switch-proof .topic-counts a span{margin-left:auto;color:var(--ink);font-size:14px}
+.switch-proof .topic-counts .pict{width:16px;height:16px}
+.switch-proof .lost-move{color:#7c2145;line-height:1.4;font-size:15px;margin:6px 0 10px}
+#journal .topic-counts li{padding:4px 0}
+#journal .topic-counts a{display:inline-flex;align-items:center;min-height:40px;margin-right:.5em}
+.match-picker .variety{font-size:14px;margin-top:-12px;color:#684156}
+.score-line .addends{font-weight:700;font-size:.78em;color:#684156;letter-spacing:-.025em}
+.score-line b{gap:.25em;white-space:nowrap}
+.pick-song .picked+.picked{border-top:1px dashed #dcbb7f;margin-top:4px;padding-top:7px}
+.pick-song:has(.picked+.picked) b{font-size:16px}
+@media (max-width:360px),(max-height:600px) {
+  .score-line .vinyl{display:none}
+  .score-line b{font-size:14px}
+  .pick-song:has(.picked+.picked) .picked{display:flex;gap:4px;align-items:center;justify-content:space-between}
+  .pick-song:has(.picked+.picked) b{font-size:14px;text-align:left}
+  .pick-song:has(.picked+.picked) .search-links{flex-shrink:0;gap:7px}
+  .pick-song:has(.picked+.picked) .search-links a{font-size:13px;min-height:32px}
+  .pick-song:has(.picked+.picked) .search-links .pict{display:none}
+}

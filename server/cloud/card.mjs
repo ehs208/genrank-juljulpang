@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer'
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import { comparisonQuestion } from '../../public/lib/insights.mjs'
+import { writeLabel } from './lettering.mjs'
 
 const digits=['75557','26227','71747','71717','55711','74717','74757','71111','75757','75717']
 function stamp(pixels,value,x,y,unit) {
@@ -36,10 +37,14 @@ export function drawCard(sheet,page,week) {
   const pixels=inflateSync(Buffer.from(sheet.background,'base64'),{maxOutputLength:1201*630})
   const {label,kind,question,visits}=page
   const key=kind==='home'?'AI 추천 젤리 퍼즐':label
-  const strip=Object.hasOwn(sheet.labels,key)?sheet.labels[key]:sheet.labels[topicsKO[question.topic]]
+  const strip=Object.hasOwn(sheet.labels,key)?sheet.labels[key]:null
   if (strip) {
     const data=inflateSync(Buffer.from(strip,'base64'),{maxOutputLength:570*112})
     for (let n=0;n<112;n++) data.copy(pixels,1201*(n+235)+57,570*n,(n+1)*570)
+  } else if (!writeLabel(pixels,key)) {
+    // The URL uses this same item identifier. Never invent ranks or truncate names.
+    const suffix=page.item ? ' ID '+page.item.id : ''
+    writeLabel(pixels,topicsKO[question.topic]+suffix)
   }
   const count=visits?.length ?? comparisonQuestion(question).lines?.length ?? 0
   stamp(pixels,week,148,503,6)

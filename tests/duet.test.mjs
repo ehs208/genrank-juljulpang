@@ -127,8 +127,22 @@ test('넘기기 전에는 둘째가 누르지 못한다. 복귀하면 횟수를 
   assert.equal(s.player,2)
   for (const lane of b[0].path) assert.ok(s.tap(lane))
   s=load()
+  assert.equal(s.phase,'pass')
+  assert.equal(s.result,null)
+  assert.equal(s.record('아직 못 고름'),false)
+  assert.equal(s.pass(),true)
+  assert.equal(s.player,2)
+  assert.equal(s.level,s.match.boards[0])
+  for (const lane of a[0].path) assert.ok(s.tap(lane))
+  s=load()
+  assert.equal(s.phase,'pass')
+  assert.equal(s.pass(),true)
+  assert.equal(s.player,1)
+  assert.equal(s.level,s.match.boards[1])
+  for (const lane of b[0].path) assert.ok(s.tap(lane))
+  s=load()
   assert.equal(s.phase,'done')
-  assert.deepEqual(s.result,{winner:2,taps:[7,6]})
+  assert.deepEqual(s.result,{winner:2,taps:[13,12],rounds:[[7,6],[6,6]]})
   assert.equal(s.record('   '),false)
   assert.equal(s.record('  스무 살의   재즈  '),true)
   assert.equal(s.record('두 번째 차례'),false)
@@ -151,7 +165,7 @@ test('넘기기 전에는 둘째가 누르지 못한다. 복귀하면 횟수를 
 
 test('동률이면 한 곡씩 담는다. 저장이 막혀도 같은 탭에서 끝까지 겨룰 수 있다',()=>{
   const s=session(duetBook(pool),'xx',()=>{throw Error('blocked')})
-  for(const board of s.match.boards) {
+  for(const board of [...s.match.boards,...s.match.boards]) {
     for (const col of firstMoves(board)[0].path) s.tap(col)
     s.pass()
   }
@@ -187,4 +201,79 @@ test('추천의 전체 순서가 똑같은 두 줄은 비교에는 세고 한 �
     assert.notDeepEqual(...order)
   }
   assert.ok(book.counts.same>0)
+})
+
+test('두 사람이 같은 방식으로 풀면 순서나 AI와 무관하게 두 판 합계는 같다',()=>{
+  const s=session(duetBook(pool),'city',()=>null)
+  const played=[]
+  for (const player of [1,2,2,1]) {
+    assert.equal(s.player,player)
+    const l=s.level
+    assert.ok(l)
+    played.push(l.key)
+    const best=solver(l.rows)
+    while (s.phase==='play') {
+      const greedy=best(s.state.at).choices.sort((a,b)=>b.count-a.count||a.lane-b.lane)
+      assert.ok(s.tap(greedy[0].lane))
+    }
+    if (played.length<4) {
+      assert.equal(s.result,null)
+      assert.equal(s.pass(),true)
+    }
+  }
+  assert.deepEqual(played.slice(0,2),played.slice(2))
+  assert.equal(s.result.winner,0)
+  assert.deepEqual(s.result.rounds[0],[...s.result.rounds[1]].reverse())
+  assert.equal(s.pass(),false)
+})
+
+test('대결 순환은 실제로 다른 배열과 다른 주제를 우선하고 비교 수는 질문별로 합산된다',()=>{
+  const more=['music','city','movie'].flatMap(topic=>puzzles(['ABC','ADE','AEF','BCA','ABC'],topic))
+  const all=duetBook(more)
+  for (const k of ['total','same','flip','partial']) {
+    assert.equal(Object.values(all.byTopic).reduce((a,b)=>a+b[k],0),all.counts[k])
+  }
+  const s=session(all,'1',()=>null)
+  const order=new Set(),arrangements=new Set()
+  let last
+  const signature=b=>b.rows.map(row=>row.stops.map(t=>t.id).join('')).sort().join(',')
+  for (let n=0;n<all.games.length;n++) {
+    const m=s.match
+    const key=m.boards[0].topic
+    assert.notEqual(key,last)
+    assert.ok(!order.has(s.index))
+    order.add(s.index)
+    if(n<all.variety) {
+      const id=key+m.boards.map(signature).sort().join('/')
+      assert.ok(!arrangements.has(id))
+      arrangements.add(id)
+    }
+    last=key
+    s.next()
+  }
+  assert.equal(s.index,0)
+  assert.ok(all.variety>2 && all.variety<all.games.length)
+})
+
+test('같은 최단 경로는 실수로 세지 않고 처음 한 수를 잃은 지점만 찾는다',async()=>{
+  const {lostTurn}=await import('../public/lib/duet.mjs')
+  const [left,right]=matchup(duetBook(pool)).boards
+  for(const l of [left,right]) {
+    const [best,other]=firstMoves(l)
+    assert.equal(lostTurn(l,best.path),null)
+    assert.deepEqual(lostTurn(l,other.path),{i:0,lost:1,chosen:other.item.name,alternate:best.item.name})
+  }
+  const report=lostTurn(right,[2,0])
+  assert.equal(report.i,1)
+  assert.ok(report.lost>0)
+})
+
+test('한 주 반전이 한 질문에 모일 때와 하나도 없을 때를 구분한다',async()=>{
+  const {finding}=await import('../public/lib/duet.mjs')
+  const stats=duetBook(pool)
+  assert.match(finding(stats),/2쌍 모두 음악 앱/)
+  const multi=duetBook([...pool,...puzzles(['ABC','ADE','AEF','BCA'],'movie')])
+  assert.match(finding(multi),/4쌍.*2가지 질문/)
+  assert.match(finding({counts:{total:6,flip:0,partial:3,same:3},byTopic:{}}),/3쌍.*일부/)
+  assert.equal(finding({counts:{total:0},byTopic:{}}),'')
 })

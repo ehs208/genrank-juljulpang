@@ -43,3 +43,15 @@ test('두 독주와 합주로 만드는 소리는 수를 바꾸면 달라지고,
   assert.equal(bytes.getUint32(40,true),x.samples.length*2)
   assert.equal(wav.length,44+2*x.samples.length)
 })
+
+test('판을 맞바꾼 뒤에도 각자의 두 풀이를 같은 악기와 옥타브로 이어서 연주한다',()=>{
+  const score=scoreNotes(match,[a[1].path,b[0].path,a[0].path,b[0].path])
+  assert.ok(score)
+  assert.deepEqual(score.parts.map(p=>p.length),[13,12])
+  assert.equal(score.beats,16)
+  assert.ok(score.parts[0].flat().every(note=>note.midi>=62))
+  assert.ok(score.parts[1].flat().every(note=>note.midi<62))
+  assert.equal(score.parts[0][7][0].name,'B')
+  assert.equal(score.parts[1][6][0].name,'A')
+  assert.equal(scoreNotes(match,[a[1].path,b[0].path,[],b[0].path]),null)
+})

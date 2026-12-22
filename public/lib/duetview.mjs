@@ -3,12 +3,12 @@ import { jelly } from './art.mjs'
 import { initial } from './game.mjs'
 import { topicsKO } from './levels.mjs'
 import { serviceName } from './insights.mjs'
-import { firstMoves, searches, session, matchup, alternatives } from './duet.mjs'
+import { firstMoves, searches, session, matchup, alternatives, lostTurn, finding } from './duet.mjs'
 import { ring, setStage, playRecording } from './sound.mjs'
 import { scoreNotes, synthesize, encodeWav } from './chorus.mjs'
 
 const artist=(board,row)=>serviceName(board.services[row.lane],board.services)
-const prompt='친구와 한 판씩, 덜 누른 쪽이 다음 곡을 골라요.'
+const prompt='친구와 두 판씩, 덜 누른 쪽이 다음 곡을 골라요.'
 const rule='맨 아래에서 같은 이름을 한 번에 팡!'
 
 function label(player) {
@@ -41,15 +41,15 @@ function trackButton(count) {
 }
 
 // Render this same component for the first HTML, screenshots and live play.
-export function duelStage(board,match,player=1,trackCount=0) {
-  const level=match.boards[player-1]
+export function duelStage(board,match,player=1,trackCount=0,stage=player-1) {
+  const level=match.boards[stage%2]
   const colors=skins({rows:match.boards.flatMap(b=>b.rows)})
   const view=stageView(level,board,0,null,'duet',{score:0},[],colors)
   const {root,title,tip}=view
   root.classList.add('duet')
   root.dataset.player=player
   const playerTag=root.querySelector('.step')
-  playerTag.replaceChildren(label(player),player+'P 차례')
+  playerTag.replaceChildren(label(player),player+(stage<2?'P 첫 판':'P 끝판'))
   const subject=root.querySelector('.subject')
   subject.dataset.action='lines'
   subject.title='AI별 추천 순서와 측정 원문 보기'
@@ -60,7 +60,7 @@ export function duelStage(board,match,player=1,trackCount=0) {
   const caption=root.querySelector('.occasion')
   const controls=root.querySelector('.controls')
   controls.replaceChildren(button('혼자 7판','solo','star'),trackButton(trackCount))
-  if (player===2 && match.changed>=0) {
+  if (stage>0 && match.changed>=0) {
     view.nodes[match.changed].rail.classList.add('switch-lane')
   }
   function update(state,motion=false) {
@@ -68,16 +68,19 @@ export function duelStage(board,match,player=1,trackCount=0) {
     caption.hidden=false
     if (state.removed===level.total) {
       title.textContent=state.path.length+'번에 다 비웠어!'
-      tip.textContent=player===1?'친구에게 폰을 건네주세요.':'다음 곡을 고를 사람은?'
+      tip.textContent=['친구에게 폰을 건네주세요.','이제 두 판을 맞바꿔요.','1P에게 폰을 돌려주세요.','다음 곡을 고를 사람은?'][stage]
       caption.hidden=true
     } else if (state.path.length) {
       title.replaceChildren(player+'P, ',el('em','',(level.total-state.removed)+'개'),' 남았어!')
       tip.textContent=rule
-      caption.textContent=player===1?'한 판이 끝나면 폰을 넘겨요.':'둘 다 비우면 누른 횟수로 승부해요.'
+      caption.textContent=['이 판을 비우고 폰을 넘겨요.','이 판 다음엔 1P가 푼 판에 도전해요.',
+        '이 판을 비우면 1P 차례예요.','다 비우면 두 판 합계로 승부해요.'][stage]
     } else {
-      title.replaceChildren(player===1?'다음 곡은 ':'이번엔 ',el('em','',player===1?'누가 틀까?':'2P 차례!'))
+      title.replaceChildren(['다음 곡은 ','이번엔 ','판 바꿔서 ','마지막은 '][stage],
+        el('em','',!stage?'누가 틀까?':player+'P 차례!'))
       tip.textContent=rule
-      caption.textContent=player===1?prompt:match.changed<0 ? '같은 판을 좌우만 바꿨어요.' :
+      caption.textContent=!stage?prompt:stage>=2?'친구가 푼 판이에요. 두 판 합계로 승부해요.':
+        match.changed<0 ? '같은 판을 좌우만 바꿨어요.' :
         artist(board,match.boards[0].rows[match.changed])+' 대신 '+artist(board,level.rows[match.changed])+' 한 줄만 바뀌었어요.'
     }
   }
@@ -115,10 +118,16 @@ function passScreen(duo) {
   const art=el('div','handoff-art')
   art.append(mascot(1),symbol('next'),mascot(2))
   const same=duo.match.kind==='repeat'
-  box.append(art,el('h2','','2P에게 폰을 넘겨요'),
-    el('p','',same?'같은 줄을 좌우만 바꿨어요.':'AI 한 줄만 바뀌어요.'),
-    el('p','','두 판 모두 최소 '+duo.match.boards[0].par+'번. 결과는 끝나고 함께 봐요.'),
-    button('2P 시작','pass','next','primary'))
+  const i=duo.stage
+  const title=['2P에게 폰을 넘겨요','이제 판을 맞바꿔요','1P에게 폰을 넘겨요'][i]
+  const info=[same?'같은 판을 좌우만 바꿨어요.':'AI 한 줄만 바뀌어요.',
+    '2P가 그대로 1P의 첫 판을 풀어요.','이번에는 2P가 풀었던 판이에요.'][i]
+  const note=['두 판 모두 최소 '+duo.match.boards[0].par+'번. 기록은 잠시 비밀!',
+    '같은 두 판을 풀고 합계로 겨뤄요.','다 비우면 두 사람의 합주가 완성돼요.'][i]
+  if (i===1) art.replaceChildren(mascot(2),symbol('replay'),mascot(1))
+  if (i===2) art.replaceChildren(mascot(2),symbol('next'),mascot(1))
+  box.append(art,el('h2','',title),el('p','',info),el('p','',note),
+    button(['2P 시작','2P 한 판 더','1P 마지막 판'][i],'pass','next','primary'))
   return box
 }
 
@@ -127,7 +136,7 @@ function lineSummary(board,match) {
   return match.boards.map(l=>artist(board,l.rows[match.changed])).join(' → ')
 }
 
-export function proofView(board,duo,counts) {
+export function proofView(board,duo,{counts,byTopic}) {
   const box=el('div','switch-proof')
   const {match,paths}=duo
   const {boards,kind}=match
@@ -139,11 +148,19 @@ export function proofView(board,duo,counts) {
   const proof=boards.map(firstMoves)
   for (const [i,level] of boards.entries()) {
     const block=el('section','move-proof')
-    const chosen=level.rows[paths[i][0]].stops[0]
-    block.append(el('h3','', (i+1)+'P는 '+chosen.name+'부터 '+paths[i].length+'번'))
+    const name=match.changed<0?(i+1)+'번째 판':artist(board,level.rows[match.changed])+' 판'
+    const attempts=i===0?[paths[0],paths[2]]:[paths[3],paths[1]]
+    block.append(el('h3','',name+'  '+attempts.map((path,k)=>(k+1)+'P '+path.length+'번').join(' / ')))
     if (match.changed>=0) {
       const old=level.rows[match.changed]
-      block.append(el('p','order',artist(board,old)+'의 줄  '+old.stops.map(t=>t.name).join(' → ')))
+      block.append(el('p','order',old.stops.map(t=>t.name).join(' → ')))
+    }
+    for (const [k,path] of attempts.entries()) {
+      const miss=lostTurn(level,path)
+      if (!miss) continue
+      const when=miss.i===0?'첫 수':(miss.i+1)+'번째 수'
+      block.append(el('p','lost-move',(k+1)+'P의 '+when+'에서 '+miss.chosen+' 대신 '+miss.alternate+
+        '부터 누르면 최소 횟수가 '+miss.lost+'번 줄어요.'))
     }
     for (const option of proof[i]) {
       const row=el('details')
@@ -171,17 +188,30 @@ export function proofView(board,duo,counts) {
     panel.append(el('h3','',example[0].stops[0].name+' 다음엔 네 가지 선택'),
       el('p','','1위가 같은 AI '+pairs+'쌍 중 '+apart+'쌍은 2위와 3위가 하나도 겹치지 않아요.'))
     for (const row of example) panel.append(el('p','',artist(board,row)+'  '+row.stops.slice(1).map(s=>s.rank+'위 '+s.name).join(', ')))
+    panel.append(stamp(board,boards[0].topic))
     box.append(panel)
   }
   if (counts.total) {
-    box.append(el('p','study-result','이번 주 '+counts.total+'쌍 중 최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍.'),
+    box.append(el('p','study-result','이번 주 '+counts.total+'쌍 중 최선의 첫 수가 완전히 뒤집힌 건 '+counts.flip+'쌍. '+finding({counts,byTopic})),
       el('p','explain','전체 질문에서 판 크기와 맨 아래 이름별 개수가 같고, AI 하나만 다르며, 둘 이상을 고를 수 있는 기본판끼리 비교했어요. 최소 횟수를 만드는 첫 이름이 하나도 겹치지 않을 때만 뒤집힌 걸로 세요.'))
+    const table=el('section','topic-counts')
+    table.append(el('h3','','질문별 비교와 원문'),el('p','order','측정 주 '+board.week+'  출처: GenRank.com'))
+    for (const [topic,part] of Object.entries(byTopic)) {
+      const a=el('a','')
+      a.href=source(board,topic)
+      a.rel='noopener noreferrer'
+      a.target='_blank'
+      a.append(el('b','',topicsKO[topic]),el('span','',part.total+'쌍 중 반전 '+part.flip+'쌍'),symbol('eject'))
+      table.append(a)
+    }
+    box.append(table)
   }
   return box
 }
 
 function findTrack(track) {
   const picked=el('div','picked')
+  picked.dataset.player=track.player
   picked.append(el('b','',track.player+'P  '+track.title))
   const links=el('div','search-links')
   for (const {label,href} of searches(track.title)) {
@@ -248,14 +278,15 @@ function recordingStrip(duo) {
 }
 
 function outcome(board,duo) {
-  const {winner,taps}=duo.result
+  const {winner,taps,rounds}=duo.result
   const box=el('section','duet-result')
   const intro=el('div','result-title')
   intro.append(mascot(winner||1),el('h2','',winner?winner+'P가 선곡할 차례!':'비겼어! 한 곡씩 골라요'))
   const line=el('div','score-line')
   for (const [i,n] of taps.entries()) {
     const b=el('b',winner===i+1?'won':'')
-    b.append(label(i+1),el('span','',(i+1)+'P'),el('strong','',n+'번'))
+    const breakdown=el('span','addends',rounds[i].join('+')+'=')
+    b.append(label(i+1),el('span','',(i+1)+'P'),breakdown,el('strong','',n+'번'))
     line.append(b)
   }
   const panel=el('div','pick-song')
@@ -277,7 +308,7 @@ function outcome(board,duo) {
     }
     controls.append(input,save)
     panel.append(title,controls,el('p','track-note','선곡표에 담아 멜론이나 YouTube에서 찾아요.'))
-  } else panel.append(findTrack(duo.tracks.at(-1)))
+  } else panel.append(...duo.currentTracks.map(findTrack))
   const proof=button(duo.match.kind==='flip'?'왜 최선의 첫 수가 반대일까?':'첫 수별 최소 횟수 비교','proof','next','open-proof')
   const compare=el('div','song-proof')
   const [p1,p2]=duo.match.boards.map(l=>firstMoves(l)[0])
@@ -293,8 +324,9 @@ function outcome(board,duo) {
 function chooseMatch(board,book,duo,syncSource,onStart) {
   const body=el('div','match-picker')
   const topics=new Set(book.games.map(g=>g.a.topic))
-  const active=duo.phase!=='done' && (duo.player===2||duo.state.path.length)
-  body.append(el('p','',topics.size+'가지 주제, '+book.games.length+'쌍의 대결이 있어요. 월요일마다 새 측정을 확인해요.'))
+  const active=duo.phase!=='done' && (duo.stage||duo.state.path.length)
+  body.append(el('p','',topics.size+'가지 주제, AI 조합 '+book.games.length+'쌍이에요. 같은 두 판을 둘 다 풀어요.'))
+  if (book.variety<book.games.length) body.append(el('p','variety','줄의 위치와 AI 이름을 빼면 '+book.variety+'가지 배열이에요.'))
   const field=(name,id)=>{
     const label=el('label','',name)
     const select=el('select')
@@ -392,7 +424,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     }
     tick()
   }
-  const level=()=>duo.match.boards[duo.player-1]
+  const level=()=>duo.level
   function show(focus=true) {
     playing?.stop()
     clearTimeout(timer)
@@ -403,14 +435,14 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     footer()
     const phase=duo.phase
     if (phase==='play') {
-      view=duelStage(board,duo.match,duo.player,duo.tracks.length)
+      view=duelStage(board,duo.match,duo.player,duo.tracks.length,duo.stage)
       view.update(duo.state)
       main.replaceChildren(view.root)
     } else {
       view=null
       main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo))
     }
-    article(duo.match,book.counts)
+    article(duo.match,book,phase==='done')
     if (focus) {
       main.focus({preventScroll:true})
       nudge((phase==='play'?duo.player+'P 차례. ':'')+main.querySelector('h2').textContent)
@@ -462,17 +494,18 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     pass(){if (duo.pass()) { show(); ring('start') }},
     round(){duo.next();clip=null;show();ring('start')},
     tracks(){dialog('두 사람의 선곡표',trackList(duo,()=>show(false)))},
-    proof(){dialog('첫 수를 바꿔 보면',proofView(board,duo,book.counts))},
-    lines(){dialog('이 판의 AI 추천',answerLines(board,level(),duo.player===2?duo.match.changed:-1))},
+    proof(){if (duo.phase==='done') dialog('첫 수를 바꿔 보면',proofView(board,duo,book))},
+    lines(){dialog('이 판의 AI 추천',answerLines(board,level(),duo.stage?duo.match.changed:-1))},
     record(){
       const input=main.querySelector('#song')
       if (!input) return
+      const player=duo.remaining[0]
       if (duo.record(input.value)) {
         const name=input.value.trim()
         show()
         nudge('선곡표에 '+name+' 담았어요.')
         ring('tap')
-        main.querySelector('.picked a, #song')?.focus({preventScroll:true})
+        main.querySelector('.picked[data-player="'+player+'"] a, #song')?.focus({preventScroll:true})
       } else {
         const error='가수나 곡 제목을 입력해 주세요.'
         main.querySelector('.track-note').textContent=error
@@ -483,10 +516,10 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     }
   }
   return {show,tap,actions,level,stop(){clearTimeout(timer);playing?.stop()},
-    idle:()=>duo.phase==='play' && duo.player===1 && !duo.state.path.length,
+    idle:()=>duo.phase==='play' && !duo.stage && !duo.state.path.length,
     guide:()=>[el('h3','','스피커 하나, 친구 둘. 다음 곡은 누가?'),
       el('p','',prompt),el('p','','한 줄이 AI 한 곳의 추천이에요. '+rule),
-      el('p','','두 판의 최소 횟수는 같아요. 대결에선 힌트나 무르기 없이 누른 횟수만 비교해요. 숫자 키 1~4로도 눌러요.'),
+      el('p','','한 판씩 푼 뒤 판을 바꿔 한 번 더! 두 사람 모두 같은 두 판을 풀어요. 힌트나 무르기 없이 누른 횟수를 더해요. 숫자 키 1~4로도 눌러요.'),
       el('p','','끝나면 둘이 누른 순서가 합주가 돼요. 한 번에 한 박, 추천 1위부터 레, 미, 파샵, 라예요. 같이 터진 젤리는 동시에 울려요. 담은 노래는 녹음하지 않아요.'),
       el('p','','비기면 한 곡씩 담아요. 매주 월요일 새 측정이 준비되면 다음 대결이 열려요.'),
       button('혼자 7판 풀기','solo','star')]}

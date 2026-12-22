@@ -203,8 +203,8 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   const start=await (await open('')).text()
   const first=buildRun(b)[0]
   assert.ok(start.includes(b.questions.find(q=>q.topic===first.topic).question))
-  assert.match(start,/class="fork-paths"/)
-  assert.match(start,/기본판 후보/)
+  assert.doesNotMatch(start,/class="fork-paths"|누르는 순서 보기|부터 최소 [0-9]+번/)
+  assert.match(start,/질문별 비교와 원문|대결을 마치면/)
   assert.match(start,/선곡전/)
   assert.match(start,/두 판 모두 최소/)
   const html=await (await open('question/pizza/')).text()
@@ -218,4 +218,22 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   const map=await (await open('sitemap.xml')).text()
   assert.ok(map.includes(site+'question/pizza/')&&map.includes(site+'brand/pizza/'))
   assert.equal(calls.length,9)
+})
+
+test('지난주에 없던 이름도 같은 답변 수와 같은 주제에서 PNG 화소가 다르다',async()=>{
+  const {deflateSync,inflateSync}=await import('node:zlib')
+  const {drawCard}=await import('../server/cloud/card.mjs')
+  const sheet={background:deflateSync(new Uint8Array(1201*630)).toString('base64'),
+    palette:Buffer.alloc(768).toString('base64'),labels:{}}
+  const items=['새봄 음악','여름 소리','Hi-Fi Mix 01','Hi-Fi Mix 02','가을의 밤','가을의 봄','新曲','春春'].map((name,i)=>({name,id:String(i)}))
+  const samples=items.map(item=>{
+    const png=drawCard(sheet,{kind:'brand',label:item.name,item,items,question:{topic:'music'},visits:[{}]},current)
+    const pos=png.indexOf('IDAT'),n=png.readUInt32BE(pos-4)
+    const pixels=inflateSync(png.subarray(pos+4,pos+4+n))
+    for (let y=0;y<630;y++) assert.equal(pixels[1201*y],0)
+    const ink=pixels.subarray(1201*235,1201*347)
+    assert.ok(ink.includes(1))
+    return ink.toString('base64')
+  })
+  assert.equal(new Set(samples).size,items.length)
 })

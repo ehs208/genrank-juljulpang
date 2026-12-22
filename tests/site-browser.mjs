@@ -48,7 +48,11 @@ try {
   assert.match(await p.locator('#journal').innerText(),/선곡/)
   const pre=await (await fetch(url)).text()
   assert.match(pre,/class="play duet"/)
-  assert.match(pre,/친구와 한 판씩/)
+  assert.match(pre,/두 판씩/)
+  for(const html of [pre,await p.locator('#journal').innerHTML()]) {
+    assert.doesNotMatch(html,/가장 짧은 경로|부터 최소 [0-9]+번|누르는 순서 보기|첫 수가 뒤집혀요/)
+    assert.match(html,/대결을 마치면/)
+  }
   await p.locator('[data-action=solo]').tap()
   await p.waitForSelector('.play:not(.duet) .front')
   const dataURL=url+'data/**'
