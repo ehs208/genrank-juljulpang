@@ -125,9 +125,10 @@ function dialog(title,...nodes) {
   $('sheetTitle').textContent = title
   $('content').replaceChildren(...nodes)
   syncSource()
-  $('content').scrollTop = 0
   if (!sheet.open) sheet.showModal()
   $('close').focus({preventScroll:true})
+  // A closed dialog has no scroll box. Reset after opening and placing focus.
+  $('content').scrollTop = 0
 }
 $('close').onclick = () => sheet.close()
 sheet.addEventListener('click',e=>{

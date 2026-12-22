@@ -154,6 +154,13 @@ try {
   await see('.switch-proof')
   assert.equal(await node('.practice').count(),1)
   assert.match(await node('.practice').innerText(),/1P.*첫 수/)
+  const content=node('#content')
+  await content.evaluate(n=>{n.scrollTop=n.scrollHeight})
+  assert.ok(await content.evaluate(n=>n.scrollTop>0))
+  await node('#close').tap()
+  await node('[data-action="proof"]').tap()
+  await see('.switch-proof')
+  assert.equal(await content.evaluate(n=>n.scrollTop),0,'다시 연 풀이에서 연습판부터 표시')
   const column=i=>node('.practice [data-try="'+i+'"]')
   for (const [width,height] of [[320,480],[320,568],[568,320],[844,390],[390,844]]) {
     await page.setViewportSize({width,height})
