@@ -1,0 +1,735 @@
+import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
+import { factory } from './lib/draw.mjs'
+import { getBoard, weekAt, refreshNeeded } from './lib/http.mjs'
+import { buildRun, candidates, topicsKO, remix, entryFor } from './lib/levels.mjs'
+import { decision, heads, initial, play, replay, take } from './lib/game.mjs'
+import { el, button, stageView, source, symbol, skins, bestMoment, missed, citedBy, liveBonuses, breakdown, forkButton } from './lib/view.mjs'
+import { effects } from './lib/effects.mjs'
+import { bankStage, records, revisit, startRun } from './lib/storage.mjs'
+import { soundOn, musicOn, effectsOn, ring, toggleSound, toggleMusic, toggleEffects, setStage, onSoundChange } from './lib/sound.mjs'
+import { discovery, newRecommendation, comparisonQuestion, insights, selections, serviceName, spotlight, turningPoint, pairedFact, missingServices, exclusionNote } from './lib/insights.mjs'
+import { challengeUrl, courseHash, fmt, offerShare, parseLink, readChallenge, resultCard, pairMarker, markedPair } from './lib/share.mjs'
+
+const $ = id => document.getElementById(id)
+const main = $('game'), sheet = $('sheet')
+const edition = document.documentElement.dataset
+const homePath = edition.site || location.pathname
+const entryCode = edition.course && edition.course!=='0' ? edition.course : 0
+for (const link of document.querySelectorAll('[data-jump]')) {
+  link.onclick = ()=>{
+    const target = $(link.dataset.jump)
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:link.dataset.jump==='game'?'center':'start'})
+  }
+}
+$('factory').innerHTML = jellyDefs() + factory()
+$('mark').innerHTML = wordmark()
+$('help').innerHTML = icon('help')
+$('close').innerHTML = icon('close')
+const burst = effects($('spark'))
+let board, pool, levels, game, store, view, rival, invite, seed = 0
+let earlier = [], picks, checkedAt = 0, openerFact, marker = ''
+let lockUntil = 0, finishTimer, loadId = 0, fresh = false
+const currentLevel = () => levels?.[game?.index]
+const sourceTopic = () => currentLevel()?.topic ??
+  (game && levels && game.index === levels.length ? courseFact()?.topic : undefined)
+const prior = () => board && board.week !== weekAt(Date.now())
+const nudge = message => { $('announce').textContent = message }
+
+function audioButton() {
+  const active = soundOn()
+  const audio = $('sound')
+  audio.innerHTML = icon(active ? 'sound' : 'silent')
+  audio.append(el('span','',active ? '소리 끄기' : '음악 켜기'))
+  audio.setAttribute('aria-label',active ? '소리 끄기' : '음악 켜기 (배경음악과 효과음)')
+  audio.title = audio.getAttribute('aria-label')
+  audio.setAttribute('aria-pressed',String(active))
+  for (const control of $('content').querySelectorAll('[data-audio]')) {
+    const enabled = control.dataset.audio==='music' ? musicOn() : effectsOn()
+    control.setAttribute('aria-pressed',String(enabled))
+    control.lastChild.textContent = enabled ? '켬' : '끔'
+  }
+}
+function toggleAudio(toggle, check) {
+  const wasOn = check()
+  toggle()
+  audioButton()
+  if (!wasOn && !check()) nudge('이 브라우저에서 소리를 켤 수 없어요.')
+}
+$('sound').onclick = ()=>toggleAudio(toggleSound,soundOn)
+onSoundChange(audioButton)
+audioButton()
+
+function footerAction() {
+  const foot = $('foot')
+  const current = foot.querySelector('button')
+  const home = board && (seed || invite || board.state === 'archive')
+  const action = home ? 'home' : currentLevel() ? 'choose' : undefined
+  // The dialog returns focus to its opener even after switching tabs.
+  if (current?.dataset.action === action) return
+  current?.remove()
+  if (home) foot.prepend(button('기본판','home','','text-link'))
+  else if (action === 'choose') {
+    const choose = button('주제별 비교','choose','','text-link')
+    choose.title = '주제와 두 이름을 골라 비교하고 맞춤판 만들기'
+    choose.setAttribute('aria-haspopup','dialog')
+    foot.prepend(choose)
+  }
+}
+function footer() {
+  const week = $('week')
+  week.textContent = board ? (prior() ? '지난 측정 ' : '측정 주 ') + board.week.replaceAll('-','.') : '한국어 전국'
+  const link = document.querySelector('#foot a')
+  link.href = source(board,sourceTopic())
+  footerAction()
+  $('sheetFoot').replaceChildren(week.cloneNode(true),link.cloneNode(true))
+  $('sheetFoot').firstChild.removeAttribute('id')
+  if (sheet.open) syncSource()
+}
+function syncSource(href) {
+  const source = $('sheetFoot').querySelector('a')
+  const selected = $('content').querySelector('.insights-link')
+  if (source) source.href = href || selected?.href || document.querySelector('#foot a').href
+}
+
+function dialog(title,...nodes) {
+  $('sheetTitle').textContent = title
+  $('content').replaceChildren(...nodes)
+  syncSource()
+  $('content').scrollTop = 0
+  if (!sheet.open) sheet.showModal()
+  $('close').focus({preventScroll:true})
+}
+$('close').onclick = () => sheet.close()
+sheet.addEventListener('click',e=>{
+  if (e.target !== sheet) return
+  const box = sheet.getBoundingClientRect()
+  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) sheet.close()
+})
+function help() {
+  const list = el('div','guide')
+  list.append(el('h3','','맨 아래 젤리 하나를 눌러요.'),
+    el('p','','맨 아랫줄에서 같은 이름이 한꺼번에 터지고 위 젤리가 내려와요. 적게 눌러 다 비울수록 고득점!'))
+  const mixer = el('div','mixer')
+  for (const [key,label,toggle,check] of [['music','배경음악',toggleMusic,musicOn],['effects','효과음',toggleEffects,effectsOn]]) {
+    const control = el('button','mix')
+    control.type = 'button'
+    control.dataset.audio = key
+    control.setAttribute('aria-label',label)
+    control.append(el('strong','',label),el('span'))
+    control.onclick = ()=>toggleAudio(toggle,check)
+    mixer.append(control)
+  }
+  const more = el('details','how')
+  more.append(el('summary','','점수와 조작법'),
+    el('p','','젤리 2개를 함께 터뜨리면 100점, 3개는 200점, 4개는 300점이에요. 시간제한은 없어요.'),
+    el('p','','번개는 10점 보너스예요. 함께 터진 AI 중 둘 이상이 같은 도메인을 인용하면 받아요. 답변 전체의 출처라서 특정 상품과 무관할 수 있어요.'),
+    el('p','','한 수 전으로 돌아가면 점수도 돌아가요. 같은 판을 다시 풀어도 힌트 사용 표시는 남아요. 7판을 처음부터 시작하면 초기화돼요. 키보드는 왼쪽부터 1~4, 되돌리기는 Z예요.'),
+    el('p','','기본판은 AI 한 곳의 첫 추천부터 최대 4개씩 쌓아요. 맞춤판은 일부만 골라 원래 순위를 표시하기도 해요. 한국어 전국 측정 결과이며 품질 순위는 아니에요.'))
+  if (prior()) more.append(el('p','',edition.site ?
+    '지난 측정으로 만든 판이에요. 날짜를 확인해 주세요. 새 판은 월요일 오전 9시부터 집계가 끝나면 열려요.' :
+    '일요일부터 새 자료를 확인해요. 준비될 때까지 지난주 판으로 플레이할 수 있어요.'))
+  list.append(mixer,more)
+  if (board && game) {
+    if (currentLevel()) list.append(button('지금 판 처음부터','retry','replay'))
+    else list.append(button('같은 코스 처음부터','again','replay'))
+    list.append(button('주제 골라 맞춤판 만들기','builder','compare'))
+  }
+  dialog('게임 방법과 소리',list)
+  audioButton()
+}
+$('help').onclick = help
+function enlarge() {
+  const level = currentLevel()
+  if (!level) return
+  const body = el('div','enlarged')
+  body.append(el('p','insights-note',level.excerpt ? '한 답변에서 최대 세 이름만 골랐어요. 숫자는 원래 순위이고 굵은 글씨는 지금 누를 수 있는 젤리예요.' : '첫 추천부터 순서대로 읽어 보세요. 지금 누를 수 있는 젤리는 굵게 표시했어요.'))
+  const bonuses = liveBonuses(level,game.current.at)
+  if (bonuses.length) {
+    const preview = el('aside','available-bonus')
+    for (const step of bonuses) {
+      const names = citedBy(board,level,step,step.shared[0])
+      preview.append(el('b','',step.item.name+' '+step.lanes.length+'개를 터뜨리면 번개 +10점'),
+        el('p','',names.join(', ')+' 답변에 '+step.shared[0]+' 인용'))
+    }
+    preview.append(el('small','','답변 전체의 출처라 특정 상품과 무관할 수 있어요.'))
+    body.append(preview)
+  }
+  level.rows.forEach(({lane,stops},column)=>{
+    const section = el('section')
+    section.append(el('h3','',(column+1)+'열 / '+board.services[lane]))
+    for (const [i,stop] of stops.entries()) {
+      const index = game.current.at[column]
+      const row = el('p',i===index?'current':'')
+      row.append(el('span','',stop.rank+'위'),el('span','',stop.name))
+      if (i<=index) row.append(el('small','',i===index?'맨 아래':'완료'))
+      section.append(row)
+    }
+    body.append(section)
+  })
+  body.append(button('주제 골라 맞춤판 만들기','builder','compare'))
+  dialog(topicsKO[level.topic]+' 크게 보기',body)
+}
+function showFirsts() {
+  const level = currentLevel()
+  if (!level) return showData()
+  const {question} = board.questions.find(q=>q.topic===level.topic)
+  const body = el('div','first-picks')
+  const list = el('ul','first-list')
+  const colors = skins(level)
+  for (const {lane,stops} of level.rows) {
+    const {name,id} = stops[0]
+    const row = el('li')
+    const model = el('span','first-model',serviceName(board.services[lane],board.services))
+    model.title = board.services[lane]
+    const candy = el('span','first-candy')
+    candy.setAttribute('aria-hidden','true')
+    candy.innerHTML = jelly(colors.get(id))
+    row.append(model,symbol('next'),candy,el('strong','',name+(level.excerpt?' '+stops[0].rank+'위':'')))
+    list.append(row)
+  }
+  body.append(el('h3','',question), list,
+    el('p','',level.excerpt ? '추천 중 일부만 골랐어요. 맨 아래에도 2위 이하가 올 수 있어요.' : '각 AI가 처음 꼽은 이름을 맨 아래에 놓았어요.'),
+    button('게임으로 돌아가기','dismiss','','primary'),
+    button('주제 골라 맞춤판 만들기','builder','compare','custom-link'))
+  dialog(level.excerpt?'이 판 맨 아래의 추천':'이 판의 AI 첫 추천',body)
+}
+function showData(focus = null, title = '맞춤판 만들기') {
+  if (!board || !levels) return
+  const courseFor = (topic,ids) => {
+    const entry = entryFor(board,pool,topic,ids)
+    if (!entry) return
+    const { code, level:first } = entry
+    const fact = pairedFact(board,first,ids)
+    const suffix = pairMarker(first,ids)
+    if (!fact || !suffix) return
+    let save
+    const resume = () => {
+      save ??= records(buildRun(board,code,pool),board.reference,code,'pair:'+suffix)
+      return save.resume()
+    }
+    return { href:homePath + courseHash(board.reference,code)+'~'+suffix, placement:(first.excerpt ? '추천 일부로 만든 판이에요. ' : '')+fact.placement, split:fact.split, resume }
+  }
+  const playableTopics = new Set(board.questions.filter(q=>entryFor(board,pool,q.topic)).map(q=>q.topic))
+  const picker = insights(board,currentLevel(),picks,focus,syncSource,courseFor,playableTopics)
+  dialog(title,picker.root)
+  const controller = new AbortController()
+  const {signal} = controller
+  sheet.addEventListener('close',()=>controller.abort(),{once:true})
+  window.addEventListener('focus',picker.refresh,{signal})
+  window.addEventListener('storage',e=>{
+    if (!e.key || e.key.startsWith('jjp:3:'+board?.reference+':')) picker.refresh()
+  },{signal})
+}
+function showError(reason,retryAt) {
+  const missing = ['invalid-key','missing-key','denied'].includes(reason)
+  const limited = ['rate-limit','quota'].includes(reason)
+  const badLink = reason === 'edition-changed'
+  const sparse = reason === 'no-game'
+  const note = el('section','notice')
+  const face = el('div','mini')
+  face.innerHTML = jelly(3)
+  note.append(face,
+    el('h2','',badLink ? '이 도전판은 닫혔어요' : sparse ? '이번 주에는 판이 부족해요' : '추천을 가져오지 못했어요'),
+    el('p','',badLink ? '주소가 잘렸거나 측정 자료가 바뀌었어요. 최신판을 새로 열어 주세요.' :
+      sparse ? '검증된 추천으로 일곱 판을 만들 수 없어요. 한국시간으로 다음 일요일부터 새 측정을 확인해요.' :
+      missing ? '서버에서 GenRank 연결을 확인하고 있어요. 잠시 뒤 다시 열어 주세요.' :
+      limited ? '지금은 GenRank 요청 한도에 도달했어요. 잠시 뒤 다시 열어 주세요.' :
+      reason==='pending' ? '이번 주 AI 추천을 집계하고 있어요.' :
+      '확인된 AI 추천이 있어야 게임을 열 수 있어요. 연결을 확인하고 다시 시도해 주세요.'),
+    button(badLink ? '최신 기본판 열기' : sparse ? '새 측정 확인' : '다시 시도',badLink ? 'home' : 'load','replay','primary'))
+  if (Number.isSafeInteger(retryAt) && retryAt > Date.now()) {
+    const next = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',
+      hour:'numeric',minute:'2-digit',second:'2-digit'}).format(Math.ceil(retryAt/1000)*1000)
+    note.lastElementChild.before(el('p','retry-time','한국시간 '+next+'부터 다시 확인할 수 있어요.'))
+  }
+  main.inert=false
+  main.replaceChildren(note)
+  nudge(note.querySelector('h2').textContent+' '+note.querySelector('p').textContent)
+  footer()
+}
+async function load() {
+  const id = ++loadId
+  nudge('')
+  clearTimeout(finishTimer)
+  if (sheet.open) sheet.close()
+  board = pool = game = levels = view = store = rival = null
+  lockUntil = 0
+  earlier = []
+  const retained = main.inert && !!edition.site && !location.hash
+  if (!retained) footer()
+  const link = parseLink(location.hash)
+  if (!link) return showError('edition-changed')
+  if (!location.hash && edition.record) {
+    main.inert=false
+    main.firstElementChild.append(button('기본판 열기','home','next','primary'))
+    return
+  }
+  if (!location.hash && entryCode) link.seed=entryCode
+  const loading = el('section','notice')
+  const dots = el('div','loader')
+  dots.append(el('i'),el('i'),el('i'))
+  const desc = el('p','','AI의 추천 순서대로 줄을 세우고 있어요.')
+  loading.append(dots,el('h2','','젤리 채우는 중'),desc)
+  if (!retained) main.replaceChildren(loading)
+  const delay = setTimeout(()=>{
+    if (id !== loadId) return
+    if (retained) main.replaceChildren(loading)
+    desc.textContent = '이번 주 추천을 확인 중이에요. 첫 접속은 조금 더 걸릴 수 있어요.'
+    nudge(desc.textContent)
+  },3600)
+  try {
+    const data = await getBoard(link.ref || (!location.hash && edition.issue) || '')
+    if (id !== loadId) return
+    if (edition.issue && !location.hash && edition.issue!==data.reference) return showError('edition-changed')
+    board = data
+    checkedAt = Date.now()
+    picks = selections(board.reference,undefined,board.week)
+    pool = candidates(board)
+    if (edition.live && edition.live!=='home' && !location.hash) {
+      const ids=edition.focus?[edition.focus]:[]
+      const entry=edition.topics.split(',').map(topic=>entryFor(board,pool,topic,ids)).find(Boolean)
+      if (!entry) {
+        main.inert=false
+        const note=el('section','notice')
+        note.append(el('h2','','이 측정에서는 순서만 비교할 수 있어요'),
+          el('p','','아래에서 확인한 순번을 보거나 기본판으로 시작해 보세요.'),
+          button('기본판 열기','home','next','primary'))
+        main.replaceChildren(note)
+        return
+      }
+      link.seed=entry.code
+    }
+    init(link.seed,link.rival,false,link.marker)
+  } catch(e) {
+    if (id !== loadId) return
+    showError(e.message,e.retryAt)
+  } finally { clearTimeout(delay) }
+}
+function init(number,challenge = '',restart = false,focus = '') {
+  clearTimeout(finishTimer)
+  view = null
+  seed = number
+  invite = challenge
+  levels = buildRun(board,seed,pool)
+  if (!levels) return showError(typeof seed==='string' ? 'edition-changed' : 'no-game')
+  marker = focus
+  openerFact = marker ? pairedFact(board,levels[0],markedPair(levels[0],marker)) : null
+  if (marker && !openerFact) return showError('edition-changed')
+  rival = challenge ? readChallenge(challenge,levels) : null
+  if (challenge && !rival) return showError('edition-changed')
+  const focusId=(!location.hash && edition.focus) || ''
+  store = records(levels,board.reference,seed,challenge || (marker ? 'pair:'+marker : focusId?'focus:'+focusId:''))
+  game = (!restart && store.resume()) || startRun(levels)
+  fresh = game.index === 0 && !game.current?.path.length
+  if (restart) store.save(game)
+  render()
+}
+function render() {
+  main.inert=false
+  setStage(game.index)
+  clearTimeout(finishTimer)
+  lockUntil = 0
+  footer()
+  if (!currentLevel()) return showEnd()
+  const quick = game.index + 1
+  const past = game.from ? {kept:game.from.done.records[game.index].score} : game.done
+  const focus = game.index === 0 ? openerFact?.pair ?? (!location.hash && edition.focus ? [edition.focus] : undefined) : undefined
+  view = stageView(currentLevel(),board,game.index,rival,seed,past,focus)
+  main.replaceChildren(view.root)
+  main.focus({preventScroll:true})
+  view.update(game.current)
+  if (game.current.removed === currentLevel().total) stageEnd()
+  else nudge(quick+'단계 '+topicsKO[currentLevel().topic]+' 목표 '+currentLevel().par+'번')
+}
+
+function updatePath(state) {
+  game.current = state
+  game.paths[game.index] = state.path
+  store.save(game)
+}
+
+function turn(col) {
+  const level = currentLevel()
+  if (sheet.open || !level || !view || performance.now() < lockUntil) return
+  const result = play(level,game.current,col)
+  if (!result) return
+  const { state, step } = result
+  lockUntil = performance.now() + 118
+  const count = step.lanes.length
+  fresh = false
+  view.pop(step,burst)
+  step.ranks.forEach((rank,i)=>ring('hit',i+1,count,rank))
+  if (count > 1) ring('clear',count,count)
+  if (step.shared.length) ring('link',count,count)
+  if (count === 4) ring('fever',count,count)
+  updatePath(state)
+  const names = heads(level.rows,state.at)
+  let grouped = null
+  for (const i of step.lanes) {
+    const next = names[i] && take(level.rows,state.at,i)
+    if (next && (!grouped || grouped.lanes.length < next.lanes.length)) grouped = next
+  }
+  let msg = step.item.name + ' ' + count + '개' + (step.points ? ' 터뜨려서 +' + step.points + '점!' : ' 팡!')
+  if (step.shared.length) msg = step.item.name+' '+count+'개! 번개 10점 포함 +'+step.points+'점'
+  else if (grouped?.shared.length) msg = '다음에 '+grouped.item.name+' '+grouped.lanes.length+'개를 터뜨리면 번개 10점!'
+  else if (grouped && grouped.lanes.length >= 3) msg = grouped.item.name+' '+grouped.lanes.length+'개가 모였어!'
+  else if (state.path.length === 1 && game.index===0 && count > 1 && view.solve(state.at).moves + 1 > level.par)
+    msg = level.first === 1 ? '한 수 전으로 가서 하나만 먼저 빼 볼까요?' : '한 수 전으로 가서 다른 이름부터 눌러 봐요.'
+  view.update(state,msg,-1,true)
+  nudge(msg + ' 남은 젤리 ' + (level.total-state.removed) + '개')
+  if (state.removed === level.total) {
+    clearTimeout(finishTimer)
+    finishTimer = setTimeout(stageEnd,420)
+  } else if (view.nodes[col].target.disabled) {
+    view.nodes.find(n=>!n.target.disabled)?.target.focus({preventScroll:true})
+  }
+}
+
+function undo() {
+  if (!view || !currentLevel() || !game.current.path.length) return
+  clearTimeout(finishTimer)
+  lockUntil = 0
+  updatePath(replay(currentLevel(),game.current.path.slice(0,-1)))
+  view.update(game.current,'한 수 전으로 돌아왔어요.',-1,true)
+  view.root.querySelector('.floating')?.replaceChildren()
+  nudge('한 수 전으로 돌아왔어요.')
+  ring('tap')
+}
+function hint() {
+  if (!currentLevel() || !view) return
+  const now = game.current
+  const best = view.solve(now.at)
+  if (!best.moves) return
+  game.help[game.index] = true
+  store.save(game)
+  const pointer = best.choices[0].lane
+  const item = currentLevel().rows[pointer].stops[now.at[pointer]]
+  const msg = '‘'+item.name+'’부터! 여기서 최소 '+best.moves+'번 남았어요.'
+  view.update(now,msg,pointer)
+  nudge(msg)
+  ring('tap')
+}
+
+function comparisonButton(fact, recap = false) {
+  const link = el('button','discovery')
+  link.type = 'button'
+  link.setAttribute('aria-haspopup','dialog')
+  link.append(el('span','',recap ? fact.summary : fact.heading),el('strong','',fact.text),symbol('next'))
+  if (!recap && !fact.singleService) {
+    const {lines} = comparisonQuestion(board.questions.find(q=>q.topic===fact.topic))
+    const excluded = exclusionNote(board.services,missingServices(board.services,lines))
+    if (excluded) link.append(el('small','exclusions',excluded))
+  }
+  link.title = '두 이름의 추천 순서 비교와 맞춤판 열기'
+  link.append(el('span','sr',link.title))
+  link.onclick = ()=>showData(fact,'두 이름의 추천 순서')
+  return link
+}
+
+function courseFact() {
+  const lesson = turningPoint(levels,game.paths)
+  if (lesson) return lesson
+  const facts = levels.map((level,i)=>discovery(board,level,bestMoment(level,game.paths[i]).item))
+  return spotlight(facts)
+}
+
+function showOppositeOrders(fact,evidence) {
+  const examples = el('div','orders')
+  examples.append(el('b','',fact.split ? '같은 두 이름, 다른 순서' : '판 밖 순위까지 보면 순서가 달라요'))
+  for (const {lane,first,second} of fact.examples) {
+    const row = el('p')
+    const name = serviceName(board.services[lane],board.services)
+    row.append(el('b','',name),el('span','',first.name+' '+first.rank+'위 → '+second.name+' '+second.rank+'위'))
+    examples.append(row)
+  }
+  evidence.append(examples)
+}
+
+function stageEnd() {
+  const level = currentLevel(), state = game.current
+  if (!level || state.removed !== level.total || view.root.classList.contains('cleared')) return
+  const banked = bankStage(levels,game)
+  const keptScore = banked.done.records[game.index].score
+  // A completed retry becomes the return point, including during another rewind.
+  if (game.from) game.from = banked
+  store.save(game)
+  if (banked.index === levels.length) store.finish(banked)
+  const perfect = state.path.length === level.par
+  const fork = decision(level,state.path)
+  const fault = fork?.missed
+  const big = bestMoment(level,state.path)
+  const box = el('div','win')
+  const art = el('div','mini')
+  art.innerHTML = jelly((game.index+1)%9)
+  const pop = el('button','result-stat')
+  pop.type = 'button'
+  pop.dataset.action = 'breakdown'
+  pop.setAttribute('aria-haspopup','dialog')
+  pop.title = '어떻게 얻은 점수일까?'
+  pop.append(el('b','',state.path.length+'번'),el('span','','목표 '+level.par+'번'),el('b','', '+'+fmt(state.score)+'점'),symbol('search'),el('span','sr','점수 내역 보기'))
+  const compact = pop.cloneNode(true)
+  compact.className = 'quick-stat'
+  view.tip.after(compact)
+  const best = el('p','hit-note',big.item.name+' '+big.lanes.length+'개를 한 번에 터뜨렸어요!')
+  const previous = levels.slice(0,game.index).findLast(other=>other.topic===level.topic)
+  const pair = fork && pairedFact(board,level,fork.options.map(o=>o.item.id))
+  const contrast = game.index===0 && openerFact ? openerFact : pair?.split ? pair :
+    newRecommendation(board,level,previous) ?? discovery(board,level,big.item)
+  const evidence = el('div','evidence')
+  box.append(art,el('h3','',perfect ? '최소 횟수 성공!' : '다 비웠어요!'),pop)
+  if (contrast?.examples?.length === 2) {
+    showOppositeOrders(contrast,evidence)
+  } else {
+    box.append(best)
+    const ranks = big.lanes.map(i => {
+      const row = level.rows[i]
+      const name = serviceName(board.services[row.lane],board.services)
+      return name + ' ' + row.stops.find(s=>s.id===big.item.id).rank + '위'
+    })
+    evidence.append(el('p','positions','이 판  '+ranks.join(' / ')))
+    if (big.shared.length) {
+      const names = citedBy(board,level,big,big.shared[0])
+      evidence.append(el('p','detail-note',names.join(', ')+' 답변의 공통 인용처 '+big.shared[0]+' (+10점)'))
+    }
+  }
+  box.append(evidence)
+  if (contrast) evidence.append(comparisonButton(contrast))
+  if (fork) {
+    box.append(forkButton(board,level,fork,dialog,lane=>{
+      sheet.close()
+      updatePath(replay(level,fork.prefix))
+      render()
+      turn(lane)
+    }))
+  }
+  if (keptScore > state.score) {
+    box.append(el('p','detail-note','앞서 얻은 '+fmt(keptScore)+'점을 기록에 남겼어요.'))
+  }
+  const actions = el('div','win-options')
+  if (fault) actions.append(button('갈림길로','rewind','undo'))
+  else actions.append(button('이 판 다시','retry','replay'))
+  actions.append(button(level.excerpt?'뽑은 순위':'AI 첫 추천','data','compare'))
+  box.append(button(game.from || game.index===levels.length-1 ? '최종 기록 보기' : '다음 판으로','next','next','primary'),actions)
+  view.machine.replaceChildren(box)
+  view.root.classList.add('cleared')
+  view.tip.textContent = game.help[game.index] ? '힌트 사용' : '힌트 없이 성공'
+  view.title.textContent=topicsKO[level.topic]+' 완료!'
+  ring(perfect ? 'fever' : 'clear')
+  if (perfect) burst(box, 1, true)
+  nudge(view.title.textContent + ' ' + state.path.length+'번 만에 성공')
+  if (!sheet.open) box.querySelector('.primary').focus({preventScroll:true})
+}
+
+function retry(rewind = false) {
+  const level = currentLevel()
+  if (!level) return
+  const missedAt = rewind ? missed(level,game.current.path)?.i : 0
+  updatePath(missedAt ? replay(level,game.current.path.slice(0,missedAt)) : initial(level))
+  render()
+  ring('start')
+}
+function next() {
+  if (!currentLevel() || game.current.removed !== currentLevel().total) return
+  game = bankStage(levels,game)
+  ring(currentLevel() ? 'start' : 'finish')
+  store.save(game)
+  render()
+}
+
+function showEnd() {
+  view = null
+  const { done } = game
+  const end = el('section','end')
+  const cap = levels.reduce((s,l)=>s+l.ceiling,0)
+  const perfect = done.perfect === levels.length
+  const caption = rival ? (done.score===rival.done.score ? '친구와 무승부!' : done.score>rival.done.score ? '친구 기록을 넘었어!' : '다시 한번 붙어 볼까?') :
+    done.score===cap ? '한 치의 빈틈도 없이!' : perfect ? '일곱 판 모두 최소 횟수!' :
+    done.perfect>=4 ? '젤리 공장의 해결사!' : '일곱 판 싹 비웠어!'
+  const label = el('h2','',caption)
+  const score = el('strong','total-score',fmt(done.score)+'점')
+  score.prepend(symbol('star'))
+  const summary = el('p','summary', '총 ' + done.moves + '번 / 목표 달성 ' + done.perfect +
+    '판 / 번개 ' + done.links +'번')
+  const chart = el('ol','stamps')
+  levels.forEach((level,i) => {
+    const record = done.records[i]
+    const item = el('li',record.path.length === level.par ? 'perfect' : '')
+    item.title = topicsKO[level.topic]+' '+record.path.length+'번 (목표 '+level.par+'번) '+record.score+'점'
+    const gum = el('span','stamp')
+    gum.innerHTML = jelly(i)
+    const returnTo = button(record.path.length+'번','revisit','','stamp-action')
+    returnTo.dataset.stage = i
+    returnTo.setAttribute('aria-label',item.title+' 다시 도전')
+    returnTo.prepend(gum)
+    item.append(returnTo)
+    chart.append(item)
+  })
+  const guided = game.help.includes(true)
+  const first = store.first()
+  const high = store.best(guided ? 'guided' : 'solo')
+  const note = el('p','record',store.available()
+    ? (guided ? '힌트 사용' : '힌트 없이') + ' 최고 '+fmt(high?.done.score ?? done.score) +
+      '점 / 첫 도전 '+fmt(first?.done.score ?? done.score)+'점' : '이 브라우저에서는 기록이 저장되지 않아요.')
+  const encourage = el('p','detail-note',rival ? '친구 ' + fmt(rival.done.score) + '점' + (rival.help.includes(true) ? ' (힌트 사용)' : ' (힌트 없이)') :
+    done.score === cap ? '모든 보너스까지 모았어요. 다른 조합도 해 볼까요?' :
+    '이 조합에서 '+fmt(cap-done.score)+'점을 더 모을 수 있어요.')
+  const tools = el('div','win-options')
+  const gaps = levels.map((level,i)=>level.ceiling-done.records[i].score)
+  const gap = Math.max(...gaps)
+  const index = gaps.indexOf(gap)
+  const primary = gap
+    ? button((index+1)+'판에서 '+fmt(gap)+'점 더 모으기','improve','next','primary')
+    : button('새 조합으로 한 판 더','shuffle','replay','primary')
+  primary.dataset.stage = index
+  const alternate = gap ? button('새 조합','shuffle','replay') : button('처음부터','again','replay')
+  const compare = openerFact ? button('고른 두 이름','original','compare') : button('맞춤판','builder','compare')
+  tools.append(alternate,button('기록 카드','card','card'),compare)
+  const replayTip = el('p','revisit-tip','젤리를 누르면 그 판만 다시 해요. 높은 점수는 남아요.')
+  const headline = el('div','end-summary'), menu = el('div','end-menu')
+  headline.append(label,score,summary)
+  const fact = courseFact()
+  if (rival) headline.append(encourage)
+  menu.append(chart,replayTip,note)
+  if (fact) menu.append(comparisonButton(fact,true))
+  else if (!rival) menu.append(encourage)
+  menu.append(primary,button('이 기록으로 친구에게 도전','share','share','soft share'),tools)
+  end.append(headline,menu)
+  main.replaceChildren(end)
+  main.focus({preventScroll:true})
+  burst(chart,1,true)
+  nudge(caption+' '+done.score+'점')
+}
+
+function card() {
+  if (!board || !game || currentLevel()) return
+  const highlight = levels.map((l,i) => bestMoment(l,game.paths[i]))
+    .sort((a,b)=>b.points-a.points)[0]
+  const label = '가장 큰 한 방! '+highlight.item.name+' '+highlight.lanes.length+'개'
+  const picture = resultCard(board,game,label,seed,courseFact())
+  if (!picture) {
+    dialog('기록 카드',el('p','','이 기기에서는 결과 화면을 캡처해 주세요.'))
+    return
+  }
+  const save = el('a','primary download')
+  save.textContent = '이미지 만드는 중'
+  save.download = '줄줄팡-'+board.week+'-'+seed+'.png'
+  dialog('내 기록 카드',picture,save)
+  // A backgrounded browser can defer the asynchronous encoder indefinitely.
+  let ready = false
+  const fallback = setTimeout(()=>finish(null),1800)
+  function finish(blob) {
+    if (ready || !sheet.open || !picture.isConnected) return
+    ready = true
+    clearTimeout(fallback)
+    try {
+      if (blob) {
+        const src = URL.createObjectURL(blob)
+        save.href = src
+        sheet.addEventListener('close',()=>setTimeout(()=>URL.revokeObjectURL(src),30000),{ once:true })
+      } else {
+        const src = picture.toDataURL('image/png')
+        if (!src.startsWith('data:image/png;base64,')) throw Error('PNG unavailable')
+        save.href = src
+      }
+      save.dataset.action = 'save-card'
+      save.replaceChildren(symbol('down'),el('span','','이미지 저장'))
+    } catch { save.textContent = '화면을 캡처해 주세요.' }
+  }
+  try { picture.toBlob(finish,'image/png') }
+  catch { finish(null) }
+}
+
+async function share() {
+  if (!board || !game || currentLevel()) return
+  const url = challengeUrl(new URL(homePath,location.href),board,seed,game)
+  const before = game
+  const res = await offerShare(url,game,courseFact(),board.week)
+  if (before !== game) return
+  if (res === 'copied') {
+    const msg = main.querySelector('.share span:last-child')
+    if (msg) msg.textContent='기록과 링크를 복사했어요!'
+    nudge('기록과 링크를 복사했어요!')
+  } else if (res === 'manual') {
+    const field = el('textarea','copy-field')
+    field.value = url
+    field.readOnly = true
+    field.setAttribute('aria-label','같은 판 도전 링크')
+    field.addEventListener('click',()=>field.select())
+    dialog('도전 링크',el('p','', '링크를 길게 눌러 복사해 주세요. 같은 측정 자료가 남아 있을 때까지 같은 판을 열 수 있어요.'),field)
+    field.select()
+  }
+}
+function latest() {
+  if (location.pathname!==homePath) return location.assign(homePath)
+  if (edition.site && !location.hash && !board) return location.reload()
+  history.replaceState(null,'',homePath)
+  load()
+}
+const actions = {
+  breakdown:()=>dialog('이 판의 점수',breakdown(board,currentLevel(),game.current)),
+  data:showFirsts, choose:()=>showData(null,'주제별 비교'), builder:()=>showData(), original:()=>showData(openerFact),
+  dismiss:()=>{}, enlarge, undo,hint,next,retry:()=>retry(),rewind:()=>retry(true),
+  improve:target=>actions.revisit(target,true),
+  revisit:(target,fork=false)=>{
+    const i = Number(target.dataset.stage)
+    const round = revisit(levels,game,i)
+    if (!round) return
+    if (fork) {
+      const at = missed(levels[i],game.paths[i])?.i ?? 0
+      round.paths[i] = game.paths[i].slice(0,at)
+      round.current = replay(levels[i],round.paths[i])
+    }
+    game = round
+    store.save(game)
+    render()
+    if (fork) view.update(game.current,'여기서 다른 순서를 찾아봐요. 앞선 기록은 남아요.')
+    ring('start')
+  },
+  cancel:()=>{
+    if (!game?.from) return
+    if (game.current.removed === currentLevel().total) {
+      game = bankStage(levels,game)
+      store.finish(game)
+    } else game = game.from
+    store.save(game)
+    render()
+  },
+  again:()=>{ init(seed,invite,true,marker); ring('start') },
+  shuffle:()=>{
+    const n = remix(board,pool,levels,seed,Math.random,earlier)
+    earlier = levels
+    if (location.pathname!==homePath) return location.assign(homePath+courseHash(board.reference,n))
+    history.replaceState(null,'',homePath+courseHash(board.reference,n))
+    init(n,'',true)
+    ring('start')
+  },
+  load, share, card, home:latest
+}
+document.addEventListener('click',e=>{
+  const target = e.target.closest('button')
+  if (!target || target.disabled) return
+  if (target.dataset.col !== undefined) return turn(+target.dataset.col)
+  const action = target.dataset.action
+  if (Object.hasOwn(actions,action)) {
+    if (sheet.open && !['data','builder'].includes(action)) sheet.close()
+    actions[action](target)
+  }
+})
+document.addEventListener('keydown',e=>{
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || !view || view.root.classList.contains('cleared')) return
+  if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
+  if (e.key.toLowerCase()==='z') undo()
+})
+window.addEventListener('hashchange',load)
+window.addEventListener('pageshow',audioButton)
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden || !board) return
+  const idle = fresh && !invite && !seed && !sheet.open
+  if (edition.site && prior()) {
+    if (idle && (weekAt(checkedAt)!==weekAt(Date.now()) || Date.now()-checkedAt>=3600000)) location.reload()
+    else footer()
+  } else if (refreshNeeded(board.week,checkedAt,idle)) load()
+  else footer()
+})
+load()

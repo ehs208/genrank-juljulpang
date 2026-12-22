@@ -1,0 +1,28 @@
+.env
+.env.*
+!.env.example
+.cache/
+node_modules/
+coverage/
+*.log
+*.zip
+.DS_Store
+*genrank.json*
+*.pem
+*.key
+
+*.sqlite*
+.impeccable/
+PRODUCT.md
+DESIGN.md
+*.local
+
+
+# Local project notes
+/CLAUDE.md
+/AGENTS.md
+/private/
+
+# Published snapshots are build outputs.
+/dist/
+/.building-*/

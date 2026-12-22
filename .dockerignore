@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!package.json
+!public
+!public/index.html
+!public/style.css
+!public/icon.svg
+!public/app.mjs
+!public/lib
+!public/lib/*.mjs
+!server
+!server/*.mjs
+!server/source
+!server/source/*.mjs

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#87e2dd">
+  <meta name="description" content="이번 주 AI들의 추천 순서가 젤리가 됐어요. 맨 아래 같은 이름을 한 번에 모아 터뜨리는 일곱 판 퍼즐, 줄줄팡!">
+  <title>줄줄팡! | AI 추천 젤리 퍼즐</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <div id="factory" aria-hidden="true"></div>
+  <div id="shell">
+    <header class="mast">
+      <h1><span class="sr">줄줄팡!</span><span id="mark" aria-hidden="true"></span></h1>
+      <div class="tools">
+        <button id="sound" class="knob" aria-label="소리 켜기" aria-pressed="false"></button>
+        <button id="help" class="knob" aria-label="게임 방법" aria-haspopup="dialog"></button>
+      </div>
+    </header>
+    <main id="game" tabindex="-1">
+      <section class="notice">
+        <div class="loader" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h2>젤리 채우는 중</h2>
+        <p id="loading">AI의 추천 순서대로 줄을 세우고 있어요.</p>
+        <noscript>게임을 열려면 자바스크립트를 켜 주세요.</noscript>
+      </section>
+    </main>
+    <footer id="foot">
+      <div class="measurement">
+        <span id="week">한국어 전국</span>
+        <a class="source" href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">출처: GenRank.com</a>
+      </div>
+    </footer>
+  </div>
+  <canvas id="spark" aria-hidden="true"></canvas>
+  <dialog id="sheet" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="knob" id="close" aria-label="닫기"></button></div>
+    <div id="content"></div>
+    <div id="sheetFoot"></div>
+  </dialog>
+  <div id="announce" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
