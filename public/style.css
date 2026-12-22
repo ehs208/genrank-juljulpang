@@ -684,7 +684,12 @@ button.subject{
   .play:has(.occasion:not([hidden])) .machine{--well:clamp(218px,min(41 * var(--vh),95cqw),325px)}
 }
 @media(max-height:525px) and (aspect-ratio < 5/4){
-  .goal .occasion{display:none}
+  .play:not(.duet) .goal .occasion{display:none}
+  .play.duet{gap:4px}
+  .play.duet .goal{gap:0;padding-block:3px}
+  .play.duet .goal h2{font-size:18px}
+  .play.duet .occasion{line-height:1.16}
+  .play.duet .tally{padding-block:0}
 }
 @media(max-height:395px) and (min-aspect-ratio:5/4){
   .goal .occasion{font-size:11px;line-height:1.16}
@@ -778,7 +783,10 @@ html[data-site] body{display:block}
 .score-line strong{font-size:1.16em;font-variant-numeric:tabular-nums}
 .score-line .won strong{color:#a61b40;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
 .pick-song{padding:1px 0;min-width:0}
-.pick-song label{display:block;text-align:left;font-size:clamp(16px,4.8cqw,24px);font-weight:900;letter-spacing:-.03em}
+.pick-turn{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
+.pick-song label{display:flex;align-items:center;flex:none;gap:5px;font-size:clamp(16px,4.8cqw,24px);line-height:1.22;font-weight:900;letter-spacing:-.03em}
+.pick-song label .vinyl{width:1.14em}
+.prior-song{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(13px,3.4cqw,15px);color:#614253}
 .pick-controls{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:9px;margin:10px 3px 0 0}
 .pick-controls .primary{margin:0;padding-inline:14px;width:auto;white-space:nowrap;font-size:clamp(16px,4.2cqw,20px)}
 #song{display:block;min-width:0;width:100%;font:inherit;font-size:clamp(16px,3.8cqw,19px);color:var(--ink);background:white;border:2px solid #654158;border-radius:15px;padding:8px 11px;min-height:48px;caret-color:#c4364a;box-shadow:inset 0 3px 3px #69243014}
@@ -815,6 +823,49 @@ html[data-site] body{display:block}
 .duet-source a{color:#145957;display:inline-block;padding-block:6px}
 .switch-proof .switch-label{font-size:18px;margin:6px 0 12px;color:#165c56}
 .switch-proof .order{color:#684156;font-size:14px;margin:4px 0 9px}
+.practice{
+  container-type:inline-size;display:grid;gap:10px;margin-bottom:18px;
+  padding-bottom:10px;border-bottom:2px dashed #dbac67
+}
+.practice-info{display:grid;gap:4px;min-width:0}
+.practice-info h3{color:#982946}
+.practice-tally{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;color:#654054;font-size:clamp(14px,4.4cqw,18px);font-variant-numeric:tabular-nums}
+.practice-progress{color:#0c584e;background:#b5f4d7;border-radius:12px;padding:2px 10px;font-weight:900}
+.practice .machine,.practice-end{
+  --well:clamp(217px,min(43 * var(--vh),94cqw),350px);
+  --top:25px;--cell:calc((var(--well) - var(--top) - 17px) / var(--depth));
+  height:var(--well);padding:5px 6px 8px;border-radius:20px;box-shadow:0 3px #e7b062;grid-area:auto
+}
+.practice .shaft{padding-inline:1px}
+.practice .model{font-size:clamp(11px,3.6cqw,16px)}
+.practice .rail:has(.front:enabled) .front::after{box-shadow:inset 0 0 0 2px #fff4a3}
+.practice .machine.show-bottom .tile:not(.lead){filter:brightness(.62)}
+.practice-buttons{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.practice-buttons button{display:flex;align-items:center;gap:5px;padding:0 4px;min-height:44px;color:#105d58;font-weight:850}
+.practice-skip{text-decoration:underline;text-underline-offset:.22em}
+.practice-end{background:#402840;color:#fff5cd;text-align:center;display:grid;justify-items:center;align-content:center;gap:10px}
+.practice-end .dj{width:clamp(72px,24cqw,118px)}
+.practice-end strong{font-size:clamp(17px,5.4cqw,25px);color:#a3ffdd}
+.practice-end p{font-size:14px;max-width:21em}
+@media(max-height:620px){
+  #sheet:has(.practice){width:min(96vw,780px);max-height:96dvh}
+  #sheet:has(.practice) .sheet-head{padding:4px 12px 8px}
+  #sheet:has(.practice) #content{padding:8px 14px 12px}
+  .practice{gap:6px}
+  .practice-info{gap:2px;font-size:14px}
+  .practice-tally{font-size:14px}
+  .practice .machine,.practice-end{--well:clamp(196px,min(100dvh - 267px,97cqw),300px)}
+  .practice-buttons button{min-height:39px}
+}
+@media(max-height:570px) and (min-aspect-ratio:5/4){
+  .practice{grid-template-columns:38% 1fr;grid-template-rows:1fr auto;gap:5px 14px}
+  .practice .machine,.practice-end{grid-area:1/2/3;--well:clamp(190px,100dvh - 124px,325px)}
+  .practice-info{align-content:center;font-size:14px}
+  .practice .practice-info h3{font-size:17px}
+  .practice-progress{padding-inline:5px}
+  .practice-tally{font-size:13px}
+  .practice-buttons button{gap:2px;min-height:39px;padding:0;font-size:13px}
+}
 .move-proof .best-start{color:#0c5e59;background:#d1f6de}
 .move-proof summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-height:43px;padding:7px 10px;gap:5px;border-radius:12px;list-style:none;line-height:1.3}
 .move-proof summary::-webkit-details-marker{display:none}
@@ -878,7 +929,7 @@ html[data-site] body{display:block}
   .duet .strip{grid-template-columns:auto auto}
   .duet .goal h2{font-size:18px}
   .duet .tip,.duet .occasion{font-size:11px}
-  .duet-result .result-title .dj,.duet-result .track-note{display:none}
+  .duet-result .result-title .dj{display:none}
 }
 
 .listen-board{display:grid;align-items:center;grid-template-columns:max-content 1fr max-content;gap:10px;margin-block:-8px}
@@ -897,15 +948,14 @@ html[data-site] body{display:block}
 @media(max-height:390px) and (min-aspect-ratio:5/4) {
   .listen-board{margin-block:-5px}
   .listen,.save-clip{font-size:14px;min-height:34px}
-  .duet-result .track-note{display:none}
+  .duet-result .track-note{margin-top:6px;line-height:1.16;font-size:12px}
   .score-beats{display:flex;gap:5px}
   .score-beats span{flex:1;gap:2px}
 }
 @media(max-height:350px) and (min-aspect-ratio:5/4) {
   .duet-result{gap:4px}
   .duet-result .score-line{padding-block:0}
-  .duet-result .pick-song label{display:none}
-  .duet-result .pick-controls{margin:4px 3px 5px 0}
+  .duet-result .pick-controls{margin:3px 3px 0 0}
   .listen-board{margin:0}
 }
 
@@ -961,7 +1011,7 @@ html[data-site] body{display:block}
   .duet-result .song-proof strong{font-size:14px}
   .duet-result .listen-board{margin-block:-3px}
   .duet-result .duet-actions .soft{min-height:39px}
-  .duet-result .track-note{display:none}
+  .duet-result .track-note{font-size:12px;line-height:1.2;margin-top:8px}
   #shell:has(.duet-result) #foot{position:relative;bottom:auto}
 }
 @media(max-height:570px) and (min-aspect-ratio:5/4){

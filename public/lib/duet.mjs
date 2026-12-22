@@ -186,6 +186,43 @@ export function lostTurn(level,path) {
   return null
 }
 
+// Practice keeps three rounds intact. It can never commit a tap to the match.
+export function practiceTurn(match,paths) {
+  const original=finalScore(match,paths)
+  if (!original) return null
+  const turns=paths.flatMap((path,slot)=>{
+    const level=match.boards[slot%2]
+    if (path.length===level.par) return []
+    const miss=lostTurn(level,path)
+    return miss?[{player:players[slot],slot,level,record:path.length,start:miss.i,chosen:miss.chosen}]:[]
+  })
+  const turn=turns.find(t=>t.player!==original.winner)
+  if (!turn) return null
+  const {level,slot,start}=turn
+  const rounds=paths.map(path=>path.slice())
+  const opening=replay(level,rounds[slot].slice(0,start))
+  let state=opening
+  return {
+    ...turn,
+    get pick(){
+      const lane=state.path[start]
+      return lane===undefined?null:level.rows[lane].stops[opening.at[lane]].name
+    },
+    get state(){return state},
+    get result(){
+      if (state.removed!==level.total) return null
+      return finalScore(match,rounds.map((path,i)=>i===slot?state.path:path))
+    },
+    tap(column){
+      const advance=play(level,state,column)
+      if (!advance) return false
+      state=advance.state
+      return true
+    },
+    reset(){state=opening}
+  }
+}
+
 export function trackName(raw) {
   if (typeof raw!=='string' || /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(raw)) return ''
   const title=raw.trim().replace(/\s+/gu,' ')

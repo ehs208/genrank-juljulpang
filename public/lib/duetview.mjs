@@ -3,7 +3,7 @@ import { jelly } from './art.mjs'
 import { initial } from './game.mjs'
 import { topicsKO } from './levels.mjs'
 import { serviceName } from './insights.mjs'
-import { firstMoves, searches, session, replayMix, mixHash, matchup, alternatives, lostTurn, finding, changedRank, openingChange } from './duet.mjs'
+import { firstMoves, searches, session, replayMix, mixHash, matchup, alternatives, lostTurn, finding, changedRank, openingChange, practiceTurn } from './duet.mjs'
 import { ring, setStage, playRecording } from './sound.mjs'
 import { scoreNotes, synthesize, encodeWav } from './chorus.mjs'
 
@@ -143,6 +143,76 @@ function lineSummary(board,match) {
   return match.boards.map(l=>artist(board,l.rows[match.changed])).join(' → ')
 }
 
+function turnName(turn) {
+  return turn.player+'P '+(turn.start?(turn.start+1)+'번째 수':'첫 수')
+}
+
+function practiceView(board,duo,turn,proof) {
+  const {level,record,slot,chosen}=turn
+  const {winner,taps}=duo.result
+  const colors=skins({rows:duo.match.boards.flatMap(b=>b.rows)})
+  const view=stageView(level,board,0,null,'duet',{score:0},[],colors)
+  const zone=el('section','practice')
+  const lead=el('div','practice-info')
+  const title=el('h3','',turnName(turn)+'부터 다시 두기')
+  const last=el('p')
+  const tally=el('div','practice-tally')
+  const score=el('strong','practice-progress')
+  score.setAttribute('role','status')
+  tally.append(el('span','','실전 '+record+'번'),score,el('span','','목표 '+level.par+'번'))
+  const finish=el('div','practice-end')
+  finish.tabIndex=-1
+  const reset=el('button','practice-reset','되감기')
+  const skip=el('button','practice-skip','풀이 보기')
+  const buttons=el('div','practice-buttons')
+  reset.prepend(symbol('replay'))
+  skip.append(symbol('next'))
+  buttons.append(reset,skip)
+  lead.append(title,last,tally)
+  zone.append(lead,view.machine,finish,buttons)
+  const refresh=motion=>{
+    view.update(turn.state,'',-1,motion)
+    const current=turn.state.path.length
+    score.textContent='연습 '+current+'번'
+    last.textContent=turn.pick===null?'아까는 '+chosen+'. 이번엔?':'아까는 '+chosen+', 이번엔 '+turn.pick
+    const result=turn.result
+    view.machine.hidden=!!result
+    finish.hidden=!result
+    if (!result) return
+    const outcome=result.winner?result.winner+'P 승리':'동점'
+    const original=winner?winner+'P가 골라요.':'한 곡씩 골라요.'
+    finish.replaceChildren(mascot(turn.player),
+      el('strong','','연습 합계 '+result.taps.join(' 대 ')+', '+outcome+'!'),
+      el('p','','실제 기록은 '+taps.join(' 대 ')+'. 다음 곡은 그대로 '+original))
+    finish.focus({preventScroll:true})
+  }
+  let next=0
+  for (const [i,{target}] of view.nodes.entries()) {
+    delete target.dataset.col
+    target.dataset.try=i
+    target.onclick=e=>{
+      if (performance.now()<next || !turn.tap(i)) return
+      next=performance.now()+135
+      refresh(true)
+      if (!e.detail && target.disabled && finish.hidden) view.machine.querySelector('button:enabled')?.focus({preventScroll:true})
+    }
+  }
+  reset.onclick=()=>{
+    next=0
+    turn.reset()
+    refresh(false)
+    view.machine.querySelector('button:enabled')?.focus({preventScroll:true})
+    zone.scrollIntoView({block:'nearest'})
+  }
+  skip.onclick=()=>{
+    proof.focus({preventScroll:true})
+    proof.scrollIntoView({block:'start'})
+  }
+  zone.dataset.round=slot<2?'첫 판':'끝판'
+  refresh(false)
+  return zone
+}
+
 export function proofView(board,duo,{counts,byTopic,flipShapes}) {
   const box=el('div','switch-proof')
   const {match,paths}=duo
@@ -150,7 +220,11 @@ export function proofView(board,duo,{counts,byTopic,flipShapes}) {
   const headline=kind==='flip'?'맨 아래는 같은데 최선의 첫 수는 반대!' :
     kind==='partial'?'맨 아래가 같아도 최선의 첫 수가 달라져요' :
     kind==='same'?'한 줄을 바꿔도 첫 수는 그대로!' : '두 판을 처음부터 풀어 보면'
-  box.append(el('h3','',headline))
+  const explanation=el('h3','',headline)
+  explanation.tabIndex=-1
+  const turn=practiceTurn(match,paths)
+  if (turn) box.append(practiceView(board,duo,turn,explanation))
+  box.append(explanation)
   if (match.changed>=0) box.append(el('p','switch-label',lineSummary(board,match)))
   const topic=byTopic[boards[0].topic]
   if (topic && (kind==='flip'||kind==='partial')) box.append(el('p','sample',
@@ -307,7 +381,7 @@ function outcome(board,duo) {
   const {winner,taps,rounds}=duo.result
   const box=el('section','duet-result')
   const intro=el('div','result-title')
-  intro.append(mascot(winner||1),el('h2','',winner?winner+'P가 선곡할 차례!':'비겼어! 한 곡씩 골라요'))
+  intro.append(mascot(winner||duo.remaining?.[0]||1),el('h2','',winner?winner+'P가 선곡할 차례!':'비겼어! 한 곡씩'))
   const line=el('div','score-line')
   for (const [i,n] of taps.entries()) {
     const b=el('b',winner===i+1?'won':'')
@@ -325,15 +399,27 @@ function outcome(board,duo) {
     input.placeholder='가수나 곡 제목'
     input.autocomplete='off'
     input.enterKeyHint='done'
-    const title=el('label','',who+'P, 어떤 곡을 들을까요?')
+    const picked=duo.currentTracks[0]
+    const turn=el('div','pick-turn')
+    const title=el('label','',who+'P'+(picked?' 차례':'가 고를 곡'))
     title.htmlFor='song'
+    title.prepend(label(who))
+    turn.append(title)
+    if (picked) {
+      const prior=el('span','prior-song',picked.player+'P  '+picked.title)
+      prior.title=prior.textContent
+      turn.append(prior)
+    }
     const controls=el('div','pick-controls')
     const save=button('담기','record','note','primary')
     input.onkeydown=e=>{
       if (!e.isComposing && e.key==='Enter') { e.preventDefault(); save.click() }
     }
     controls.append(input,save)
-    panel.append(title,controls,el('p','track-note','선곡표에 담아 멜론이나 YouTube에서 찾아요.'))
+    const note=el('p','track-note',(!winner&&!picked?'두 곡을 담으면':'담으면')+' 멜론이나 YouTube에서 찾아요.')
+    note.id='pick-note'
+    input.setAttribute('aria-describedby',note.id)
+    panel.append(turn,controls,note)
   } else if (duo.album) {
     box.classList.add('album')
     intro.querySelector('h2').textContent='둘이 만든 합주'
@@ -359,12 +445,15 @@ function outcome(board,duo) {
   answer.append(symbol('eject'))
   const heading=el('p','',title)
   heading.append(answer)
-  compare.append(heading,el('strong','',choice),
-    button(explain,'proof','next','open-proof'))
+  const turn=practiceTurn(duo.match,duo.paths)
+  const tryAgain=turn?turnName(turn)+'부터 다시 두기':explain
+  const open=button(tryAgain,'proof','next','open-proof')
+  open.setAttribute('aria-haspopup','dialog')
+  compare.append(heading,el('strong','',turn?turn.record+'번 걸린 판을 '+turn.level.par+'번에?':choice),open)
   const actions=el('div','duet-actions')
   if (duo.album) actions.append(button('혼자 7판','solo','star'),button('내 선곡전','duet','note'))
   else actions.append(trackButton(duo.tracks.length),button('한 판 더','round','replay'))
-  box.append(intro,line,recordingStrip(duo),panel,compare,actions)
+  box.append(intro,line,panel,recordingStrip(duo),compare,actions)
   return box
 }
 
@@ -593,7 +682,24 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     },
     round(){duo.next();clip=null;show();ring('start')},
     tracks(){dialog('두 사람의 선곡표',trackList(duo,()=>show(false)))},
-    proof(){if (duo.phase==='done') dialog('첫 수를 바꿔 보면',proofView(board,duo,book))},
+    proof(){
+      if (duo.phase!=='done') return
+      const proof=proofView(board,duo,book)
+      const part=proof.querySelector('.practice')
+      dialog(part?part.dataset.round+' 연습과 풀이':'첫 수를 바꿔 보면',proof)
+      const modal=proof.closest('dialog')
+      const shortcuts=new AbortController()
+      if (part) modal.addEventListener('keydown',e=>{
+        if (e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || !/^[1-4]$/.test(e.key)) return
+        const target=part.querySelector('[data-try="'+(Number(e.key)-1)+'"]:enabled')
+        if (!target || !target.offsetHeight) return
+        const rect=target.getBoundingClientRect()
+        if (!target.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))) return
+        e.preventDefault()
+        target.click()
+      },{signal:shortcuts.signal})
+      modal.addEventListener('close',()=>{shortcuts.abort();proof.remove()},{once:true})
+    },
     lines(){dialog('이 판의 AI 추천',answerLines(board,level(),duo.stage?duo.match.changed:-1))},
     record(){
       const input=main.querySelector('#song')

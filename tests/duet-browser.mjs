@@ -43,6 +43,15 @@ try {
       await page.setViewportSize({width,height})
       const problem=await page.evaluate(()=>{
         const over=document.documentElement.scrollWidth>innerWidth+1
+        const goal=document.querySelector('.duet .occasion')
+        if (goal?.textContent.includes('덜 누른 쪽이') && !goal.offsetHeight) return 'missing win condition'
+        const input=document.querySelector('#song')
+        if (input) {
+          const label=input.labels[0]
+          if (!label?.offsetHeight || !/[12]P/.test(label.innerText)) return 'missing DJ'
+          if (!document.querySelector('.track-note')?.offsetHeight) return 'missing next action'
+          if (label.getBoundingClientRect().bottom>input.getBoundingClientRect().top+1) return 'label overlaps input'
+        }
         const save=document.querySelector('[data-action="record"] span:last-child')
         if (save && save.getBoundingClientRect().height>parseFloat(getComputedStyle(save).fontSize)*1.6) return 'wrapped record label'
         const outside=[...document.querySelectorAll('#game .front:not(:disabled), #game button:not(:disabled), #game input')]
@@ -142,6 +151,40 @@ try {
   assert.equal(await songFile.failure(),null)
   await node('[data-action="proof"]').tap()
   await see('.switch-proof')
+  assert.equal(await node('.practice').count(),1)
+  assert.match(await node('.practice').innerText(),/1P.*첫 수/)
+  const column=i=>node('.practice [data-try="'+i+'"]')
+  for (const [width,height] of [[320,480],[320,568],[568,320],[844,390],[390,844]]) {
+    await page.setViewportSize({width,height})
+    const hidden=await node('.practice button:enabled').evaluateAll(buttons=>buttons.filter(b=>{
+      const r=b.getBoundingClientRect(),panel=b.closest('#content').getBoundingClientRect()
+      return r.top<panel.top-1 || r.bottom>panel.bottom+1 ||
+        !b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+    }).map(b=>b.className))
+    assert.deepEqual(hidden,[],width+'x'+height)
+  }
+  await page.keyboard.press('1')
+  assert.match(await node('.practice-progress').innerText(),/1번/)
+  assert.match(await node('.practice-info').innerText(),/아까는 B, 이번엔 A/)
+  await node('.practice-reset').tap()
+  await column(2).tap()
+  assert.match(await node('.practice-progress').innerText(),/1번/)
+  await node('.practice-reset').tap()
+  assert.match(await node('.practice-progress').innerText(),/0번/)
+  for(const i of a[0].path) {
+    await column(i).tap()
+    await page.waitForTimeout(168)
+  }
+  assert.match(await node('.practice-end').innerText(),/12.*12/)
+  assert.match(await node('.practice-end').innerText(),/동점/)
+  assert.match(await node('.practice-end').innerText(),/2P/)
+  await node('.practice-reset').tap()
+  assert.equal(await node('.practice .front:enabled').count(),3)
+  await node('.practice-skip').tap()
+  assert.ok(await node('.switch-proof .move-proof').first().evaluate(section=>{
+    const r=section.getBoundingClientRect(),view=section.closest('#content').getBoundingClientRect()
+    return r.top>=view.top-1 && r.top<view.bottom
+  }))
   assert.match(await node('.switch-proof .next-names').innerText(),/3쌍 중 2쌍/)
   assert.match(await node('.switch-proof').innerText(),/6번/)
   assert.match(await node('.switch-proof').innerText(),/7번/)
@@ -150,6 +193,8 @@ try {
   for(const q of board.questions) assert.equal(await node('.switch-proof .topic-counts a[href$="/q/'+q.slug+'"]').count(),1)
   await node('#close').tap()
   const song='우리 첫 곡 <jazz> & #1'
+  assert.match(await node('.score-line').innerText(),/13번/)
+  assert.match(await node('.duet-result h2').innerText(),/2P/)
   await node('#song').fill(song)
   await node('[data-action="record"]').tap()
   await see('.picked')
@@ -177,6 +222,7 @@ try {
   await node('[data-action=listen]').tap()
   await node('[data-action=proof]').tap()
   await see('.switch-proof')
+  assert.equal(await node('.practice').count(),1)
   await node('#close').tap()
   await node('.album [data-action=duet]').tap()
   await see('.duet-result .picked')
@@ -226,7 +272,16 @@ try {
   }
   await see('.duet-result')
   assert.match(await node('.duet-result h2').innerText(),/비겼/)
-  for(const title of ['첫 선곡','둘째 선곡']) {
+  await node('[data-action=proof]').tap()
+  await see('.switch-proof')
+  assert.equal(await node('.practice').count(),0)
+  await node('#close').tap()
+  for(const [index,title] of ['첫 선곡','둘째 선곡'].entries()) {
+    if (index) await page.reload()
+    await see('#song')
+    assert.ok((await node('label[for=song]').innerText()).includes((index+1)+'P'))
+    if (index) assert.ok((await node('.pick-song').innerText()).includes('첫 선곡'))
+    await fit()
     await node('#song').fill(title)
     await node('[data-action=record]').tap()
   }

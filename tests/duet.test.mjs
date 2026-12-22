@@ -268,6 +268,63 @@ test('같은 최단 경로는 실수로 세지 않고 처음 한 수를 잃은 �
   assert.ok(report.lost>0)
 })
 
+test('네 차례 어디서 한 수를 놓쳐도 원래 선곡권과 연주를 남기고 그 수부터 다시 둔다',async()=>{
+  const {practiceTurn,finalScore}=await import('../public/lib/duet.mjs')
+  const match=matchup(duetBook(pool))
+  const moves=match.boards.map(firstMoves)
+  const perfect=[0,1,0,1].map(i=>moves[i][0].path)
+  assert.equal(practiceTurn(match,perfect),null)
+  for (const [slot,player] of [1,2,2,1].entries()) {
+    const paths=structuredClone(perfect)
+    paths[slot]=moves[slot%2][1].path
+    const saved=structuredClone(paths)
+    const practice=practiceTurn(match,paths)
+    assert.equal(practice.player,player)
+    assert.equal(practice.slot,slot)
+    assert.equal(practice.record,7)
+    assert.equal(practice.start,0)
+    assert.equal(practice.result,null)
+    assert.equal(practice.tap(5),false)
+    for (const col of perfect[slot]) assert.ok(practice.tap(col))
+    assert.deepEqual(practice.result,finalScore(match,perfect))
+    assert.equal(practice.tap(0),false)
+    practice.reset()
+    assert.deepEqual(practice.state.path,[])
+    assert.equal(practice.result,null)
+    for (const col of paths[slot]) assert.ok(practice.tap(col))
+    assert.deepEqual(practice.result,finalScore(match,saved))
+    assert.deepEqual(paths,saved)
+    assert.equal(finalScore(match,paths).winner,3-player)
+  }
+})
+
+test('중간에 놓친 수의 앞부분을 보존하고 두 사람 중 뒤진 쪽을 먼저 보여 준다',async()=>{
+  const {practiceTurn}=await import('../public/lib/duet.mjs')
+  const match=matchup(duetBook(pool))
+  const [a,b]=match.boards.map(firstMoves)
+  const level=match.boards[1]
+  const late=[2,0]
+  const solve=solver(level.rows)
+  while (replay(level,late).removed<level.total) {
+    late.push(solve(replay(level,late).at).choices[0].lane)
+  }
+  const paths=[a[1].path,late,a[1].path,b[0].path]
+  const trial=practiceTurn(match,paths)
+  assert.equal(trial.player,2)
+  assert.equal(trial.start,1)
+  assert.deepEqual(trial.state.path,[2])
+  assert.equal(trial.pick,null)
+  assert.equal(trial.tap(0),true)
+  assert.equal(trial.pick,level.rows[0].stops[trial.state.at[0]-1].name)
+  trial.reset()
+  assert.deepEqual(trial.state.path,[2])
+  assert.equal(trial.pick,null)
+  for (const col of b[0].path.slice(1)) assert.ok(trial.tap(col))
+  assert.equal(trial.result.winner,0)
+  assert.equal(practiceTurn(match,paths.slice(0,3)),null)
+  assert.equal(practiceTurn(match,[...paths.slice(0,3),[9]]),null)
+})
+
 test('한 주 반전이 한 질문에 모일 때와 하나도 없을 때를 구분한다',async()=>{
   const {finding}=await import('../public/lib/duet.mjs')
   const stats=duetBook(pool)

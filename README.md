@@ -1,6 +1,6 @@
 # 줄줄팡!
 
-**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 미션](https://juljulpang.pages.dev/#trio)　 [13번 대 12번 합주 재생](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)
+**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 미션](https://juljulpang.pages.dev/#trio)　 [13 대 12 합주 듣고 다시 두기](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)
 
 친구와 스피커 하나로 음악을 듣다가 서로 다른 곡을 틀고 싶을 때 여는 게임이에요. 폰 한 대로 두 판씩 겨루고 다음 곡을 정하세요.
 
@@ -12,7 +12,9 @@
   <a href="docs/replay.png"><img src="docs/replay.png" width="31%" alt="두 판 합계가 13번과 12번으로 갈리고 2P가 다음 곡을 고른 화면"></a>
 </p>
 
-[가로 화면](docs/wide.png)　 [비겼을 때](docs/mix-small.png)　 [첫 수별 최소 횟수](docs/why.png)　 [합주 파일 (WAV)](docs/duet.wav)　 [플레이 영상](https://www.youtube.com/watch?v=EcBY8CPABO8)
+[가로 화면](docs/wide.png)　 [비겼을 때](docs/mix-small.png)　 [첫 수별 최소 횟수](docs/why.png)　 [합주 파일 (WAV)](docs/duet.wav)　 [초기 선곡전 영상](https://www.youtube.com/watch?v=EcBY8CPABO8)
+
+**한 번만 덜 눌렀다면?** [사진 속 대결](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)을 열고 **1P 첫 수부터 다시 두기**를 누르세요. 오른쪽 노란 젤리 대신 왼쪽 분홍 젤리부터 시작해 보세요. 이 판을 여섯 번에 비우면 연습 합계는 12 대 12가 돼요. 다음 곡은 여전히 2P가 고릅니다.
 
 - **우리 합주 듣기**를 누르면 각자 누른 순서가 짧은 음악이 돼요. 한 번에 한 박, 함께 터진 젤리는 동시에 울립니다. 두 사람의 연주가 차례로 나온 뒤 함께 들려요.
 - 이긴 사람은 **선곡표**에 곡을 담고 멜론이나 YouTube에서 찾아볼 수 있어요. 선곡표는 현재 탭에만 남아요.
@@ -51,7 +53,7 @@
 
 오른쪽에서 YouTube Music과 Spotify를 차례로 빼면 두 판 모두 Melon 세 개가 모여요. 그다음이 달라요. 2P는 가운데 네이버 바이브를 빼면 지니뮤직 둘까지 만나요. 1P는 왼쪽에 YouTube Music과 Spotify가 남아서 두 이름을 다시 눌러야 해요. 처음에 Melon 둘부터 빼야 두 줄의 YouTube Music과 Spotify가 차례로 만납니다.
 
-사진의 1P는 GPT 판에서 7번, 클로드 판에서 6번을 눌렀어요. 2P는 같은 두 판을 각각 6번에 비웠고요. 대결이 끝나면 누가 어떤 수에서 한 번을 잃었는지 볼 수 있습니다.
+사진의 1P는 GPT 판에서 7번, 클로드 판에서 6번을 눌렀어요. 2P는 같은 두 판을 각각 6번에 비웠고요. [처음 한 수를 잃은 지점](docs/retry-start.png)에서 다른 길을 고르고 [연습 결과](docs/retry-done.png)를 비교할 수 있어요.
 
 [음악 앱 질문 원문](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2)에서 1위가 같은 AI 일곱 쌍을 비교했더니 네 쌍은 2위와 3위에 공통으로 꼽은 앱이 하나도 없었어요. 첫 추천이 마음에 안 들 때 다른 AI에게 물어볼 만한 이유죠.
 
