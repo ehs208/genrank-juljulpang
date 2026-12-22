@@ -207,6 +207,11 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   assert.match(start,/질문별 비교와 원문|대결을 마치면/)
   assert.match(start,/선곡전/)
   assert.match(start,/두 판 모두 최소/)
+  assert.match(start,/id="monday"/)
+  assert.ok(!('opener' in b) && !('weekly' in b))
+  const issued=await (await service()).read(db)
+  assert.ok(issued.opener.weekly?.level)
+  assert.equal(issued.opener.weekly.past,null)
   const html=await (await open('question/pizza/')).text()
   assert.ok(html.includes(b.reference)&&html.includes('data-live="question"'))
   assert.equal((await open('question/pizza')).status,308)
@@ -236,4 +241,45 @@ test('지난주에 없던 이름도 같은 답변 수와 같은 주제에서 PNG
     return ink.toString('base64')
   })
   assert.equal(new Set(samples).size,items.length)
+})
+
+test('새 측정 확인, 지연, 오류와 새 판 준비를 구별하고 직전 판과 비밀값은 지킨다',async t=>{
+  const {db,base}=await setup(t)
+  const {pages}=await import('../server/cloud/pages.mjs')
+  let clock=now-1,kind='pending'
+  const jobs=[],calls=[]
+  const client=pages({site:'https://example.org/',template:'',baseline:base.reference,now:()=>clock,fetchImpl:replies({calls,
+    overrides:slug=>slug||!kind?null:kind==='pending'?Response.json({meta,runs:[{...meta,week_start:current,status:'running'}]}):
+      new Response('PRIVATE',{status:502})})})
+  const open=async(ref='current')=>{
+    const res=await client.fetch(new Request('https://example.org/data/'+ref+'.json'),{EDITION:db,GENRANK_API_KEY:token},
+      {waitUntil:p=>jobs.push(p)})
+    const text=await res.text()
+    assert.ok(!text.includes('PRIVATE') && !text.includes(token) && !text.includes('"budget"') && !text.includes('"ticket"'))
+    return JSON.parse(text)
+  }
+  assert.equal((await open()).update,undefined)
+  clock=now
+  assert.deepEqual((await open()).update,{state:'checking'})
+  await Promise.all(jobs)
+  const wait=await open()
+  assert.equal(wait.reference,base.reference)
+  assert.deepEqual(wait.update,{state:'waiting',retryAt:now+HOUR})
+  assert.equal(calls.length,1)
+  kind='fail'
+  clock+=HOUR
+  await open()
+  await Promise.all(jobs)
+  const retained=await open()
+  assert.equal(retained.reference,base.reference)
+  assert.equal(retained.update.state,'failed')
+  assert.ok(retained.update.retryAt>clock)
+  kind=''
+  clock=retained.update.retryAt
+  await open()
+  await Promise.all(jobs)
+  assert.equal((await open()).update,undefined)
+  const old=await open(base.reference)
+  assert.equal(old.state,'archive')
+  assert.deepEqual(old.update,{state:'ready'})
 })

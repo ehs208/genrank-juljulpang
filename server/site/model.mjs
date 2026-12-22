@@ -1,3 +1,4 @@
+import { chooseWeek } from './monday.mjs'
 import { decision } from '../../public/lib/game.mjs'
 import { openingDuel } from '../../public/lib/duet.mjs'
 import { candidates as names, comparisonQuestion } from '../../public/lib/insights.mjs'
@@ -65,7 +66,7 @@ function summary(page,board) {
     week+' 친구와 '+name+' 퍼즐을 두 판씩 풀고 합계가 적은 사람이 다음 곡을 골라요. '+turn]
 }
 
-export function pagePlan(board) {
+export function pagePlan(board,previous=null) {
   const pool=candidates(board), run=buildRun(board,0,pool)
   if (!run) throw Error('No weekly course')
   const pages=[]
@@ -84,7 +85,8 @@ export function pagePlan(board) {
     pages.push(page)
   }
   const duel=openingDuel(pool)
-  add({...home,kind:'home',entry:{level:duel.match.boards[0],code:0},duel,study:studyOf(pool,pool),questions,
+  const weekly=chooseWeek(board,previous,pool,duel.match)
+  add({...home,weekly,kind:'home',entry:{level:duel.match.boards[0],code:0},duel,study:studyOf(pool,pool),questions,
     links:[...groups.map(group),...questions.map(question)]})
   for (const g of groups) {
     const subset=questions.filter(q=>g.topics.includes(q.topic))

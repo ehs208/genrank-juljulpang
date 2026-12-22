@@ -33,7 +33,9 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
       return env.ASSETS.fetch(request)
     }
     const {current,previous}=state
-    if (!head && !card && env.GENRANK_API_KEY && state.retry<=now() && current.week<targetWeek(now())) {
+    const time=now()
+    const late=current.week<targetWeek(time)
+    if (!head && !card && env.GENRANK_API_KEY && state.retry<=time && late) {
       ctx.waitUntil(refresh({db:env.EDITION,key:env.GENRANK_API_KEY,now,fetchImpl})
         .then(result=>console.log(JSON.stringify({event:'weekly-edition',result})))
         .catch(()=>console.warn(JSON.stringify({event:'weekly-edition',result:'unavailable'}))))
@@ -42,7 +44,16 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
       const row=file[1]==='current'||file[1]===current.reference ? current :
         file[1]===previous?.reference ? previous : undefined
       if (!row) return missing()
-      return respond(JSON.stringify(row),'application/json; charset=utf-8')
+      // A sheet can open between the HTML request and publication. Finish the
+      // displayed game intact and offer a new tab for the newer measurement.
+      let update
+      if (row===previous) update={state:'ready'}
+      else if (late) {
+        if (!env.GENRANK_API_KEY) update={state:'failed'}
+        else if (state.retry<=time || state.checking) update={state:'checking'}
+        else update={state:state.failed?'failed':'waiting',retryAt:state.retry}
+      }
+      return respond(JSON.stringify(update?{...row,update}:row),'application/json; charset=utf-8')
     }
     // Use the prerendered machine whenever the release matches the data.
     if (current.reference===baseline || (card && card[1]===baseline)) return env.ASSETS.fetch(request)

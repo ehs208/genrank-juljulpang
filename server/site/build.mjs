@@ -35,9 +35,9 @@ export async function exportSite({target,site,board,previous,encore,now=Date.now
   const date=encore && Date.parse(encore.week+'T00:00:00+09:00')
   if (encore && (!Number.isFinite(date) || date>now)) throw Error('Invalid snapshot date')
   const replay=encore ? release(encore,null,date).current : current
-  const pages=pagePlan(current)
+  const pages=pagePlan(current,past)
   const assets=await publicFiles()
-  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+replay.week+'">')
+  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+replay.week+'" data-recording="'+replay.reference+'">')
   assets.delete('index.html')
   await mkdir(dirname(target),{recursive:true,mode:0o700})
   const temp=await mkdtemp(join(dirname(target),'.building-'))

@@ -1,3 +1,4 @@
+import { weekHTML } from './monday.mjs'
 import { jellyDefs, wordmark, icon } from '../../public/lib/art.mjs'
 import { factory } from '../../public/lib/draw.mjs'
 import { source } from '../../public/lib/view.mjs'
@@ -37,6 +38,8 @@ export function render(template,site,board,page,frame='') {
   const {question:q,level}=page
   const still=frame || '<section class="notice"><h2>'+esc(page.duel?'다음 곡은 누가 틀까?':q.question)+'</h2><p>'+
     (page.live?'맨 아래 같은 이름을 한 번에 모아 터뜨려요.':level?level.total+'개를 최소 '+level.par+'번에 터뜨려요.':'이 측정에는 이 이름으로 가능한 판이 없어요.')+'</p></section>'
+  const weekly=weekHTML(root,board,page.weekly)
+  const jump=weekly?'<button type="button" class="week-open" data-jump="monday">월요일마다 새 한 수</button>':''
   const record=page.live ? ' data-live="'+page.kind+'" data-topics="'+
     (page.questions||[q]).map(t=>t.topic).join(',')+'"' : level ? '' : ' data-record="yes"'
   const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}>`
@@ -51,9 +54,10 @@ export function render(template,site,board,page,frame='') {
       '<div class="board-loading" role="status"><span>젤리 준비 중</span></div>')
     .replace('한국어 전국','측정 주 '+board.week.replaceAll('-','.'))
     .replace('href="https://www.genrank.com/ko-kr"',()=> 'href="'+source(board,q.topic)+'"')
-    .replace('  <canvas id="spark"',()=> `  <button class="read-journal" type="button" data-jump="journal">${page.duel?'AI 추천 원문과 다른 질문':page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button>
+    .replace('  <canvas id="spark"',()=> `  <div class="more-plays">${jump}<button class="read-journal" type="button" data-jump="journal">${page.duel?(weekly?'추천 원문과 질문':'AI 추천 원문과 다른 질문'):page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button></div>
   </div>
   ${intro}
+  ${weekly}
   ${journal(root,board,page)}
   <canvas id="spark"`)
 }

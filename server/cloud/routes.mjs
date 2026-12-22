@@ -30,10 +30,10 @@ export function directory(board) {
 export const artKey=path=>path.slice(0,-1).replaceAll('/','-')||'home'
 export function routePage(board,data,opener) {
   if (data.kind==='home' && opener) {
-    const {duel,study}=opener
+    const {duel,study,weekly}=opener
     const level=duel?.match.boards[0] ?? opener.level
     const question=board.questions.find(q=>q.topic===level.topic)
-    if (question) data={...data,level,question,study,duel,fork:decision(level)}
+    if (question) data={...data,level,question,study,duel,weekly,fork:decision(level)}
   }
   const {kind,label,question:q,questions,item,items,path}=data
   const page={...data,live:true}

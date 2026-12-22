@@ -12,7 +12,7 @@
     "site:build": "node server/site/export.mjs",
     "site:cloud": "node server/cloud/package.mjs",
     "test:cloud": "node tests/cloud-browser.mjs",
-    "test:site": "node tests/site-browser.mjs",
+    "test:site": "node tests/site-browser.mjs && node tests/monday-browser.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:duet": "node tests/duet-browser.mjs",
     "check:live": "node --env-file-if-exists=.env server/check.mjs",

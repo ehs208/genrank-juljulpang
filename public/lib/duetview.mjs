@@ -3,13 +3,13 @@ import { jelly } from './art.mjs'
 import { initial } from './game.mjs'
 import { topicsKO } from './levels.mjs'
 import { serviceName } from './insights.mjs'
-import { firstMoves, searches, session, matchup, alternatives, lostTurn, finding, changedRank, openingChange } from './duet.mjs'
+import { firstMoves, searches, session, replayMix, mixHash, matchup, alternatives, lostTurn, finding, changedRank, openingChange } from './duet.mjs'
 import { ring, setStage, playRecording } from './sound.mjs'
 import { scoreNotes, synthesize, encodeWav } from './chorus.mjs'
 
 const artist=(board,row)=>serviceName(board.services[row.lane],board.services)
-const prompt='친구와 두 판씩, 덜 누른 쪽이 다음 곡을 골라요.'
-const rule='맨 아래에서 같은 이름을 한 번에 팡!'
+const prompt='친구와 두 판씩, 덜 누른 쪽이 선곡!'
+const rule='맨 아래 하나를 콕! 같은 이름도 팡!'
 
 function label(player) {
   const record=el('span','vinyl')
@@ -56,7 +56,13 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1) {
   subject.setAttribute('aria-label',topicsKO[level.topic]+' AI 추천 원문과 순서 보기')
   subject.replaceChildren(topicsKO[level.topic]+' / AI 추천순',symbol('search'))
   const total=root.querySelector('.money')
-  total.replaceChildren(symbol('note'),'선곡전')
+  const original=el('a','origin','원문')
+  original.href=source(board,level.topic)
+  original.setAttribute('aria-label',topicsKO[level.topic]+' 추천 원문, GenRank.com 새 탭')
+  original.target='_blank'
+  original.rel='noopener noreferrer'
+  original.append(symbol('eject'))
+  total.replaceChildren(original)
   const caption=root.querySelector('.occasion')
   const controls=root.querySelector('.controls')
   controls.replaceChildren(button('혼자 7판','solo','star'),trackButton(trackCount))
@@ -278,7 +284,10 @@ function recordingStrip(duo) {
   const listen=button('우리 합주 듣기','listen','play','listen')
   listen.setAttribute('aria-pressed','false')
   const save=button('WAV 저장','wav','download','save-clip')
-  strip.append(listen,beats,save)
+  const share=button('합주 링크','mix','','mix-link')
+  share.setAttribute('aria-haspopup','dialog')
+  share.prepend(beats)
+  strip.append(listen,share,save)
   return strip
 }
 
@@ -295,7 +304,7 @@ function outcome(board,duo) {
     line.append(b)
   }
   const panel=el('div','pick-song')
-  const who=duo.remaining[0]
+  const who=duo.remaining?.[0]
   if (who) {
     const input=el('input')
     input.id='song'
@@ -313,6 +322,10 @@ function outcome(board,duo) {
     }
     controls.append(input,save)
     panel.append(title,controls,el('p','track-note','선곡표에 담아 멜론이나 YouTube에서 찾아요.'))
+  } else if (duo.album) {
+    box.classList.add('album')
+    intro.querySelector('h2').textContent='둘이 만든 합주'
+    panel.append(el('p','album-note',(winner?winner+'P 승리':'무승부')+'! 두 사람의 연주를 차례로 듣고 함께 들어요.'))
   } else panel.append(...duo.currentTracks.map(findTrack))
   const compare=el('div','song-proof')
   const routes=duo.match.boards.map(firstMoves)
@@ -324,10 +337,19 @@ function outcome(board,duo) {
     split ? difference.name+'부터 '+difference.moves.join('번 → ')+'번' :
     '두 판 모두 최소 '+duo.match.boards[0].par+'번'
   const explain=flip ? difference.name+'부터 '+difference.moves.join('번 → ')+'번, 왜?' : '첫 수별 최소 횟수 비교'
-  compare.append(el('p','',title+lineSummary(board,duo.match)),el('strong','',choice),
+  const answer=el('a','',lineSummary(board,duo.match))
+  answer.href=source(board,duo.level.topic)
+  answer.rel='noopener noreferrer'
+  answer.target='_blank'
+  answer.setAttribute('aria-label',answer.textContent+' 추천 원문, GenRank.com 새 탭')
+  answer.append(symbol('eject'))
+  const heading=el('p','',title)
+  heading.append(answer)
+  compare.append(heading,el('strong','',choice),
     button(explain,'proof','next','open-proof'))
   const actions=el('div','duet-actions')
-  actions.append(trackButton(duo.tracks.length),button('한 판 더','round','replay'))
+  if (duo.album) actions.append(button('혼자 7판','solo','star'),button('내 선곡전','duet','note'))
+  else actions.append(trackButton(duo.tracks.length),button('한 판 더','round','replay'))
   box.append(intro,line,recordingStrip(duo),panel,compare,actions)
   return box
 }
@@ -395,8 +417,8 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   return body
 }
 
-export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore}) {
-  const duo=session(book,(encore?'encore:':'')+board.reference)
+export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore,mix}) {
+  const duo=mix ? replayMix(book,mix) : session(book,(encore?'encore:':'')+board.reference)
   if (!duo) return null
   let view,lock=0,timer=0,clip,playing,frame=0
   function recording() {
@@ -503,6 +525,35 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       }))
     },
     listen,
+    mix(){
+      if (!duo.result) return
+      const url=new URL(location.pathname,location.origin)
+      url.hash=mixHash(board,duo,document.body.dataset.recording)
+      const body=el('div','mix-sheet')
+      const note=el('p','','두 사람이 누른 순서와 결과만 열려요. 고른 곡과 선곡표는 담지 않아요.')
+      const field=el('input')
+      field.id='mix-url'
+      field.value=url.href
+      field.readOnly=true
+      field.setAttribute('aria-label','우리 합주 주소')
+      field.onclick=()=>field.select()
+      const copy=button('링크 복사','copy-mix','','primary')
+      const message=el('p','explain',board.reference===document.body.dataset.recording?
+        '이날의 앙코르 판으로 다시 들어요.':'이 판을 보관하는 동안 열려요. 오래 간직하려면 WAV로 저장하세요.')
+      message.setAttribute('role','status')
+      copy.onclick=async()=>{
+        try {
+          await navigator.clipboard.writeText(url.href)
+          message.textContent='합주 링크를 복사했어요.'
+        } catch {
+          field.focus()
+          field.select()
+          message.textContent='주소를 길게 눌러 직접 복사해 주세요.'
+        }
+      }
+      body.append(note,field,copy,message)
+      dialog('우리 합주 링크',body)
+    },
     wav(){
       const a=el('a')
       const blob=new Blob([encodeWav(recording())],{type:'audio/wav'})
@@ -545,7 +596,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       }
     }
   }
-  return {show,tap,actions,level,stop(){clearTimeout(timer);playing?.stop()},
+  return {show,tap,actions,level,album:!!duo.album,stop(){clearTimeout(timer);playing?.stop()},
     idle:()=>duo.phase==='play' && !duo.stage && !duo.state.path.length,
     guide:()=>[el('h3','','스피커 하나, 친구 둘. 다음 곡은 누가?'),
       el('p','',prompt),el('p','','한 줄이 AI 한 곳의 추천이에요. '+rule),

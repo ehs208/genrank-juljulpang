@@ -41,11 +41,11 @@ export async function pack(dir,site) {
   const painter=await renderer(assets)
   let sheet
   try { sheet=await painter.covers([main,previous]) } finally {await painter.close()}
-  const week=html.match(/<body data-encore="(\d{4}-\d\d-\d\d)">/)?.[1]
+  const week=html.match(/<body data-encore="(\d{4}-\d\d-\d\d)" /)?.[1]
   if (!week) throw Error('Missing encore')
   const replay=JSON.parse(await readFile(join(dir,'encore',week+'.json'),'utf8'))
-  if (replay.week!==week || !validBoard(replay,'',Date.parse(week+'T00:00:00+09:00'))) throw Error('Invalid encore')
-  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+week+'">')
+  if (replay.week!==week || !html.includes('data-recording="'+replay.reference+'"') || !validBoard(replay,'',Date.parse(week+'T00:00:00+09:00'))) throw Error('Invalid encore')
+  const template=assets.get('index.html').toString('utf8').replace('<body>','<body data-encore="'+week+'" data-recording="'+replay.reference+'">')
   const worker=await compile({site,template,baseline:main.reference,sheet})
   const opts={flag:'wx',mode:0o600}
   await writeFile(join(dir,'_worker.js'),worker,opts)

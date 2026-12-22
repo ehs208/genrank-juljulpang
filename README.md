@@ -1,10 +1,10 @@
 # 줄줄팡!
 
-**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [음악 앱 추천](https://juljulpang.pages.dev/question/music/)
+**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 한 수](https://juljulpang.pages.dev/#monday)　 [13번 대 12번 합주 재생](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)
 
-스피커는 하나고 각자 듣고 싶은 곡이 있을 때, 다음 곡을 누가 틀지 폰 하나로 정하는 퍼즐이에요.
+친구와 스피커 하나로 음악을 듣다가 서로 다른 곡을 틀고 싶을 때 여는 게임이에요. 폰 한 대로 두 판씩 겨루고 다음 곡을 정하세요.
 
-**맨 아래 젤리를 하나 눌러 보세요.** 다른 줄 맨 아래에 같은 이름이 있으면 한꺼번에 터져요. 한 판을 비우고 친구에게 폰을 넘깁니다. 이번엔 판을 바꿔서 한 번 더! 둘 다 같은 두 판을 풀고, 합계가 적은 사람이 다음 곡을 골라요. 비기면 한 곡씩!
+**맨 아래 젤리 하나를 눌러 보세요.** 다른 줄 맨 아래의 같은 이름도 터져요. 한 판씩 비우고 판을 맞바꿉니다. 합계가 적은 사람이 선곡해요. 비기면 한 곡씩!
 
 <p>
   <a href="docs/first.png"><img src="docs/first.png" width="31%" alt="1P의 첫 판. Melon 둘과 YouTube Music 하나가 맨 아래에 있다"></a>
@@ -12,18 +12,28 @@
   <a href="docs/replay.png"><img src="docs/replay.png" width="31%" alt="두 판 합계가 13번과 12번으로 갈리고 2P가 다음 곡을 고른 화면"></a>
 </p>
 
-[가로 화면](docs/wide.png)　 [첫 수별 최소 횟수](docs/why.png)　 [두 사람이 만든 합주 듣기 (WAV)](docs/duet.wav)
+[가로 화면](docs/wide.png)　 [첫 수별 최소 횟수](docs/why.png)　 [합주 파일 (WAV)](docs/duet.wav)　 [플레이 영상](https://www.youtube.com/watch?v=EcBY8CPABO8)
 
 - **우리 합주 듣기**를 누르면 각자 누른 순서가 짧은 음악이 돼요. 한 번에 한 박, 함께 터진 젤리는 동시에 울립니다. 두 사람의 연주가 차례로 나온 뒤 함께 들려요.
 - 이긴 사람은 **선곡표**에 곡을 담고 멜론이나 YouTube에서 찾아볼 수 있어요. 선곡표는 현재 탭에만 남아요.
-- 방금 만든 합주를 다시 듣고 싶다면 다음 판의 첫 수를 두기 전에 **선곡표**에서 직전 결과로 돌아가세요.
+- **합주 링크**는 네 판에서 누른 순서로 결과와 연주를 다시 만들어요. 입력한 곡명은 빼고요. 새로 시작한 판을 누르기 전엔 **선곡표**에서 직전 결과로 돌아갈 수도 있어요.
 - **대결 고르기**에서 다른 질문을 골라 보세요. 두 판의 최소 횟수는 같게 맞췄어요. **한 판 더**를 누르면 다른 주제와 다른 배열이 먼저 나옵니다.
+
+## 추천한 앱은 같은데, 만장일치가 깨졌어요
+
+[이번 주 한 수 풀기](https://juljulpang.pages.dev/#monday)　 [두 날짜를 바꿔 보는 화면](docs/weekly.png)
+
+“최신 가요 듣기 좋은 음원 앱 추천해 줘”라는 질문에서 12월 13일에는 AI 여섯 곳 모두 Melon부터 말했어요. 일주일 뒤에는 네 곳이었어요. 그런데 여섯 곳 모두 **각자 처음 말한 앱 세 개는 그대로**였어요. 세 곳이 순서를 바꿨고, 그중 두 곳은 YouTube Music을 맨 앞으로 옮겼어요.
+
+그중 네이버 AI 브리핑, 클로드, 구글 AI 개요의 1위부터 4위로 두 판을 만들었어요. 각 줄에 든 앱 네 개는 그대로였어요. 전주에는 Melon부터 눌러 7번에 끝났지만 새 판에서 똑같이 시작하면 8번이 걸립니다. **YouTube Music 하나를 먼저 빼면 Melon 셋이 한꺼번에 모여서** 다시 7번에 끝나요.
+
+[출처: GenRank.com](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2) 한국어 전국 측정, 2026년 12월 13일(7.1)과 20일(7.2). 같은 서비스가 같은 질문에 답한 순서를 비교했어요. 월요일마다 새 자료가 준비되면 [다음 문제](https://juljulpang.pages.dev/#monday)가 열려요.
 
 ## 맨 아래가 똑같은데 첫 수는 반대예요
 
 **[사진 속 두 판으로 겨루기](https://juljulpang.pages.dev/#encore-2026-12-20)**
 
-젤리 한 줄은 AI 한 곳이 추천한 순서예요. 1위는 아래, 그 위는 2위입니다. 위 사진에서 왼쪽 한 줄만 바뀌었어요.
+젤리 한 줄은 AI 한 곳이 추천한 순서예요. 1위는 아래, 그 위는 2위입니다. 맨 위 사진의 왼쪽 한 줄만 바뀌었어요.
 
 | 왼쪽 줄 | 1위 | 2위 | 3위 | Melon부터 | YouTube Music부터 |
 | --- | --- | --- | --- | --- | --- |
@@ -77,4 +87,4 @@ npm start
 
 젤리와 로고는 [SVG](public/lib/art.mjs), 터지는 효과는 [Canvas](public/lib/effects.mjs), 배경음은 [Web Audio](public/lib/music.mjs), 두 사람의 합주는 [직접 합성한 소리](public/lib/chorus.mjs)로 만들었습니다. 공개판은 Cloudflare Pages에서 동작하고, 매주 월요일 오전 9시 이후 첫 접속 때 새 자료를 확인합니다. 새 판이 준비될 때까지 지난 측정 날짜를 표시합니다.
 
-연결이 느리거나 자료가 비어 있을 때는 [화면별 안내](docs/guide.md#판이-안-열릴-때)를 확인해 주세요. [게임 규칙과 개발 가이드](docs/guide.md)에서 판을 고르는 방법과 테스트, 빌드 과정을 볼 수 있어요.
+[빈 판](docs/empty.png)에서는 새 측정을 확인할 수 있어요. [느린 연결](docs/slow.png)에서는 기다리는 동안 안내가 뜨고, [서버 오류](docs/retry.png)에서는 **다시 시도**를 눌러 재개합니다. [게임 규칙과 개발 가이드](docs/guide.md)에서 판을 고르는 방법과 테스트, 빌드 과정을 볼 수 있어요.

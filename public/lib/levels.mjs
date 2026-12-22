@@ -31,7 +31,7 @@ export function legible(rows) {
   return true
 }
 
-function analyze(topic, rows, excerpt=false) {
+export function analyze(topic, rows, excerpt=false) {
   if (!legible(rows)) return null
   const solve = solver(rows)
   const { moves: par, bonus, choices } = solve()

@@ -201,6 +201,7 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   assert.doesNotMatch(body,/hidden-debug|privateKey/)
   assert.equal(await fs.readFile(join(target,'encore',b.week+'.json'),'utf8'),body)
   assert.ok(html.includes('data-encore="'+b.week+'"'))
+  assert.ok(html.includes('data-recording="'+b.reference+'"'))
   for (const encore of [{...b,week:'2031-03-02'}, {...b,questions:[]}]) {
     await assert.rejects(exportSite({...args,target:join(root,'bad'),encore}))
   }

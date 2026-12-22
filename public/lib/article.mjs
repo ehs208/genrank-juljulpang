@@ -253,3 +253,70 @@ export function playingArticle(root,board,pool,level,{path,index,inCourse,duel})
   }
   return journal(root,board,result)
 }
+
+// The weekly puzzle is independent of both hands in the ongoing duel.
+// Recompute every route locally and remember only a first choice, never an identity.
+export function weekPlay(panel,pool,board) {
+  const level=pool[Number(panel.dataset.weekLevel.slice(1))-1]
+  if (!level || level.key!==panel.dataset.key) return false
+  const moves=firstMoves(level)
+  const choices=Array.from(panel.querySelectorAll('[data-predict]'))
+  const tabs=Array.from(panel.querySelectorAll('button[data-old]'))
+  const tables=panel.querySelectorAll('table')
+  const reply=panel.querySelector('.week-reply')
+  const legend=panel.querySelector('.week-question')
+  const key='juljulpang:weekly:1'
+  const token=board.reference+'/'+level.key
+  const option=id=>moves.find(m=>m.item.id===id)
+  let pick
+  if (panel.dataset.first) pick=option(panel.dataset.first)
+  try {
+    const stored=JSON.parse(localStorage.getItem(key))
+    if (stored?.token===token) pick=option(stored.id)
+  } catch { /* A blocked store does not block play. */ }
+
+  function show(chosen) {
+    if (!pick) {
+      pick=chosen
+      panel.dataset.first=pick.item.id
+      try { localStorage.setItem(key,JSON.stringify({token,id:pick.item.id})) } catch { /* Keep the page's choice. */ }
+    }
+    for (const button of choices) button.setAttribute('aria-pressed',String(button.dataset.predict===chosen.item.id))
+    const heading=document.createElement('h3')
+    const right=chosen.moves===level.par
+    heading.textContent=(right?'정답! ':'')+chosen.item.name+'부터 '+chosen.moves+'번'
+    const text=document.createElement('p')
+    const next=chosen.sequence[1]
+    const help=next && next.lanes.length>1?'다음에 '+next.item.name+' '+next.lanes.length+'개가 모여요. ':''
+    text.textContent=right ? help+'같이 터지는 순서를 따라가 보세요.' :
+      (chosen.moves-level.par)+'번 더 걸려요. 다른 첫 수를 골라 보세요.'
+    const steps=document.createElement('ol')
+    for (const move of chosen.sequence) {
+      const step=document.createElement('li')
+      step.textContent=move.item.name+(move.lanes.length>1?' ×'+move.lanes.length:'')
+      steps.append(step)
+    }
+    const first=document.createElement('small')
+    first.textContent='첫 선택은 '+pick.item.name+' ('+pick.moves+'번) / 월요일마다 새 측정을 확인해요.'
+    reply.dataset.correct=String(right)
+    reply.replaceChildren(heading,text,steps,first)
+  }
+  function toggle(old) {
+    tables.forEach((table,i)=>table.hidden=i!==old)
+    for (const tab of tabs) tab.setAttribute('aria-pressed',String(Number(tab.dataset.old)===old))
+    for (const button of choices) button.disabled=!!old
+    reply.hidden=!!old
+    legend.textContent=old?'전주 판이에요. 이번 날짜를 눌러 도전하세요.':'이번 판에서 첫 수를 골라요'
+  }
+  for (const tab of tabs) {
+    tab.disabled=false
+    tab.onclick=()=>toggle(Number(tab.dataset.old))
+  }
+  for (const button of choices) button.onclick=()=>{
+    const chosen=option(button.dataset.predict)
+    if (chosen) show(chosen)
+  }
+  toggle(0)
+  if (pick) show(pick)
+  return true
+}

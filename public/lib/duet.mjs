@@ -333,3 +333,28 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     }
   }
 }
+
+// A recording link contains four tap sequences. Never read a score or a track
+// name from it. A dated encore can outlive the rolling two-week course cache.
+export function mixHash(board,duo,edition) {
+  if (!duo.result) return null
+  const tag=board.reference===edition ? board.week : board.reference
+  return '#mix/'+tag+'/'+duo.index+'/'+duo.paths.map(path=>path.join('')).join('.')
+}
+
+export function mixRequest(hash,edition) {
+  const fields=/^#mix\/(\d{4}-\d\d-\d\d|[a-f0-9]{20})\/(0|[1-9]\d{0,4})\/((?:[0-3]{4,16}\.){3}[0-3]{4,16})$/.exec(hash)
+  if (!fields) return null
+  const encore=fields[1].length===10 ? fields[1] : ''
+  if (encore && encore!==edition) return null
+  return {encore,ref:encore?'':fields[1],index:Number(fields[2]),paths:fields[3].split('.').map(p=>Array.from(p,Number))}
+}
+
+export function replayMix(book,request) {
+  if (!request || !Number.isInteger(request.index)) return null
+  const {index,paths}=request
+  const match=matchup(book,index)
+  const result=match && finalScore(match,paths)
+  if (!result) return null
+  return {album:true,index,paths,result,match,tracks:[],phase:'done',stage:3,player:1,level:match.boards[1]}
+}

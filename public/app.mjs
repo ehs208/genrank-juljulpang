@@ -1,5 +1,5 @@
-import { playingArticle } from './lib/article.mjs'
-import { duetBook } from './lib/duet.mjs'
+import { playingArticle, weekPlay } from './lib/article.mjs'
+import { duetBook, mixRequest } from './lib/duet.mjs'
 import { duetGame } from './lib/duetview.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
@@ -38,8 +38,15 @@ const currentLevel = () => levels?.[game?.index]
 const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
   (game && levels && game.index === levels.length ? courseFact()?.topic : undefined)
 const prior = () => board && board.week !== weekAt(Date.now())
+const currentMix=()=>location.pathname===homePath ? mixRequest(location.hash,document.body.dataset.encore) : null
 const encoreDate = () => edition.site && location.pathname===homePath &&
-  /^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
+  (/^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1] || currentMix()?.encore)
+const weekly=$('monday')
+const weekJump=document.querySelector('[data-jump=monday]')
+function weeklyView(visible) {
+  if (!weekly) return
+  weekly.hidden=weekJump.hidden=!visible
+}
 const nudge = message => { $('announce').textContent = message }
 
 function audioButton() {
@@ -70,10 +77,11 @@ function footerAction() {
   const foot = $('foot')
   const current = foot.querySelector('button')
   const home = !duo && board && (seed || invite || board.state === 'archive')
-  const action = duo ? 'pickmatch' : home ? 'home' : currentLevel() ? 'choose' : undefined
+  const action = duo?.album ? undefined : duo ? 'pickmatch' : home ? 'home' : currentLevel() ? 'choose' : undefined
   // The dialog returns focus to its opener even after switching tabs.
   if (current?.dataset.action === action) return
   current?.remove()
+  if (duo?.album) return
   if (duo) {
     const pick=button('대결 고르기','pickmatch','','text-link')
     pick.setAttribute('aria-haspopup','dialog')
@@ -233,6 +241,32 @@ function showData(focus = null, title = '맞춤판 만들기') {
     if (!e.key || e.key.startsWith('jjp:3:'+board?.reference+':')) picker.refresh()
   },{signal})
 }
+function updateNotice({state,retryAt}={}) {
+  const words={
+    checking:'새 측정을 확인 중이에요.',
+    waiting:'새 측정은 아직 집계 중이에요.',
+    failed:'새 측정을 불러오지 못했어요.',
+    ready:'새 판이 준비됐어요.'
+  }
+  const shell=$('shell')
+  if (!Object.hasOwn(words,state) || !edition.site) return
+  const note=el('aside','')
+  note.id='refresh-note'
+  note.setAttribute('role','status')
+  note.append(el('strong','',words[state]),' 지금은 '+board.week+' 판으로 계속할 수 있어요.')
+  if (state==='ready') {
+    const link=el('a','','새 판 열기')
+    link.href=homePath
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    note.append(' ',link)
+  } else if (['waiting','failed'].includes(state) && Number.isSafeInteger(retryAt) && retryAt>Date.now() &&
+      retryAt<=Date.now()+31*86400000) {
+    const at=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
+    note.append(' 한국 시간 '+at.format(Math.ceil(retryAt/60000)*60000)+' 이후 접속하면 다시 확인해요.')
+  }
+  shell.after(note)
+}
 function showError(reason,retryAt) {
   const missing = ['invalid-key','missing-key','denied'].includes(reason)
   const limited = ['rate-limit','quota'].includes(reason)
@@ -266,6 +300,7 @@ function showError(reason,retryAt) {
 }
 async function load() {
   const id = ++loadId
+  $('refresh-note')?.remove()
   duo?.stop()
   duo=null
   nudge('')
@@ -276,8 +311,12 @@ async function load() {
   earlier = []
   const retained = main.inert && !!edition.site && !location.hash
   if (!retained) footer()
+  const mix=currentMix()
   const encore=encoreDate()
-  const link = parseLink(encore || location.hash==='#solo'?'':location.hash)
+  const monday=location.pathname===homePath && location.hash==='#monday'
+  const home=!location.hash || monday
+  weeklyView(home)
+  const link = mix || parseLink(monday || encore || location.hash==='#solo'?'':location.hash)
   if (!link) return showError('edition-changed')
   if (!location.hash && edition.record) {
     main.inert=false
@@ -302,16 +341,39 @@ async function load() {
   },3600)
   try {
     const data = encore ? await getEncore(encore) :
-      await getBoard(link.ref || (!location.hash && edition.issue) || '')
+      await getBoard(link.ref || (home && edition.issue) || '')
     if (id !== loadId) return
-    if (edition.issue && !location.hash && edition.issue!==data.reference) return showError('edition-changed')
+    if (mix?.ref && mix.ref!==data.reference) return showError('edition-changed')
+    if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
     board = data
+    if (home) updateNotice(board.update)
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)
-    if ((encore || !location.hash) && location.pathname===homePath && buildRun(board,0,pool)) {
-      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore})
-      if (duo) return duo.show()
+    if ((mix || encore || home) && location.pathname===homePath && buildRun(board,0,pool)) {
+      if (weekly && home) {
+        weekly.querySelector('header strong').textContent=prior()?'지난 측정 한 수':'이번 주 한 수'
+        weekJump.textContent=prior()?'지난 측정 한 수':'월요일마다 새 한 수'
+        weeklyView(weekPlay(weekly,pool,board))
+      }
+      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix})
+      if (duo) {
+        duo.show(!monday)
+        if (monday && (!weekly || weekly.hidden)) {
+          const note=el('p','','이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
+          note.id='week-missing'
+          main.prepend(note)
+          main.focus({preventScroll:true})
+        } else if (monday) {
+          weekly.focus({preventScroll:true})
+          weekly.scrollIntoView({block:'start'})
+        }
+        return
+      }
+    }
+    if (mix) {
+      board=null
+      return showError('edition-changed')
     }
     if (encore) return showError('no-game')
     if (edition.live && edition.live!=='home' && !location.hash) {
@@ -359,7 +421,8 @@ function duetArticle(match,{counts,byTopic,flipShapes},finished) {
   template.innerHTML=playingArticle(homePath,board,pool,match.boards[0],
     {path:'',index:0,inCourse:false,duel:{match,counts,byTopic,flipShapes,finished}})
   $('journal').replaceWith(template.content)
-  document.querySelector('.read-journal').firstChild.textContent=finished?'두 판의 풀이와 다른 질문':'AI 추천 원문과 다른 질문'
+  document.querySelector('.read-journal').firstChild.textContent=weekly && !weekly.hidden ?
+    (finished?'풀이와 다른 질문':'추천 원문과 질문') : finished?'두 판의 풀이와 다른 질문':'AI 추천 원문과 다른 질문'
 }
 function syncArticle() {
   const article=$('journal')
@@ -778,7 +841,7 @@ document.addEventListener('click',e=>{
   }
 })
 document.addEventListener('keydown',e=>{
-  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select')) return
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select, #monday')) return
   if (duo) {
     if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
     return
@@ -790,7 +853,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',()=>{ window.scrollTo(0,0); load() })
 window.addEventListener('pageshow',audioButton)
 document.addEventListener('visibilitychange',()=>{
-  if (document.hidden || !board || encoreDate()) return
+  if (document.hidden || !board || encoreDate() || duo?.album) return
   const idle = !sheet.open && (duo ? duo.idle() : fresh && !invite && !seed)
   if (edition.site && prior()) {
     if (idle && (weekAt(checkedAt)!==weekAt(Date.now()) || Date.now()-checkedAt>=3600000)) location.reload()

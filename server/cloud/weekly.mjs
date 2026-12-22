@@ -9,6 +9,7 @@ import { validBoard } from '../../public/lib/http.mjs'
 import { openingDuel } from '../../public/lib/duet.mjs'
 import { buildRun, candidates, canStart } from '../../public/lib/levels.mjs'
 
+import { chooseWeek } from '../site/monday.mjs'
 import { openingStudy } from '../../public/lib/game.mjs'
 
 // The source labels its run with Sunday. The game switches at 09:00 Monday KST.
@@ -37,7 +38,7 @@ export async function prepare(db,current,previous,budget=emptyBudget(startKST(cu
 
 // Calculate the weekly opener once, keeping the derived first-move counts
 // out of the browser payload. Old D1 records remain readable.
-function publication(board) {
+function publication(board,previous) {
   const pool=candidates(board)
   if (!buildRun(board,0,pool)) throw new SourceError('no-game')
   const duel=openingDuel(pool)
@@ -46,16 +47,17 @@ function publication(board) {
     study.exampleCode='m'+(1+pool.indexOf(study.example))
     study.example={topic:study.example.topic}
   }
-  return JSON.stringify({...board,opener:{duel,study}})
+  const weekly=chooseWeek(board,previous,pool,duel?.match)
+  return JSON.stringify({...board,opener:{duel,study,weekly}})
 }
 
 export async function read(db) {
-  const row=await db.prepare('SELECT current_json,previous_json,retry FROM publication WHERE slot=?').bind(1).first()
+  const row=await db.prepare('SELECT current_json,previous_json,retry,failures,ticket FROM publication WHERE slot=?').bind(1).first()
   if (!row) throw Error('Missing publication')
   const {opener,...current}=JSON.parse(row.current_json)
   const previous=JSON.parse(row.previous_json)
   if (previous) delete previous.opener
-  return {current,previous,opener,retry:row.retry}
+  return {current,previous,opener,retry:row.retry,failed:row.failures>0,checking:!!row.ticket}
 }
 
 export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
@@ -88,7 +90,7 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
   const time=now()
   const target=targetWeek(time)
   if (!key || target!==sunday(time)) return 'deferred'
-  const prior=await db.prepare('SELECT week,retry,failures,budget FROM publication WHERE slot=?').bind(1).first()
+  const prior=await db.prepare('SELECT week,retry,failures,budget,current_json FROM publication WHERE slot=?').bind(1).first()
   if (!prior || prior.week>=target || time<prior.retry) return 'unchanged'
   const budget=JSON.parse(prior.budget)
   if (!validBudget(budget)) throw Error('Invalid quota')
@@ -105,7 +107,8 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
   try {
     next=await collect({key,budget,now,fetchImpl})
     if (next.week!==target) throw new SourceError('pending')
-    encoded=publication(next)
+    const old=prior.week===sunday(time-7*DAY) ? JSON.parse(prior.current_json) : null
+    encoded=publication(next,old)
   } catch (error) {
     const pending=error.reason==='pending'
     const failures=pending?0:Math.min(4,prior.failures+1)

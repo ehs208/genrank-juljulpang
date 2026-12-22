@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { candidates } from '../public/lib/levels.mjs'
 import { replay, solver } from '../public/lib/game.mjs'
-import { alternatives } from '../public/lib/duet.mjs'
+import { alternatives, mixHash, mixRequest, replayMix } from '../public/lib/duet.mjs'
 import { duetBook, matchup, firstMoves, resultOf, session, trackName, searches } from '../public/lib/duet.mjs'
 
 const lines = names => names.map((s,lane)=>({
@@ -341,4 +341,38 @@ test('첫 수의 최선이 일부만 겹쳐도 같은 이름으로 시작한 두
     assert.ok(change.moves[0]!==change.moves[1])
     assert.equal(Math.min(...change.moves),match.boards[0].par)
   }
+})
+
+test('합주 주소는 네 판 조작만 복원하고 선곡표나 입력한 곡은 포함하지 않는다',()=>{
+  const book=duetBook(pool)
+  const first=session(book,'local',()=>null)
+  for (let i=0;i<4;i++) {
+    const steps=firstMoves(first.level)[i===0?1:0].path
+    for (const pos of steps) first.tap(pos)
+    if(i!==3) first.pass()
+  }
+  first.record('친구가 고른 비밀 제목')
+  const b={reference:'a'.repeat(20),week:'2026-12-20'}
+  const hash=mixHash(b,first,b.reference)
+  assert.ok(hash.startsWith('#mix/2026-12-20/0/'))
+  assert.ok(!hash.includes(b.reference))
+  assert.doesNotMatch(hash,/친구|%/)
+  const linked=mixRequest(hash,b.week)
+  const restored=replayMix(book,linked)
+  assert.deepEqual(restored.result,first.result)
+  assert.deepEqual(restored.paths,first.paths)
+  assert.deepEqual(restored.tracks,[])
+  assert.equal(restored.phase,'done')
+  assert.equal(restored.album,true)
+  assert.equal(mixRequest(hash,'2027-01-03'),null)
+  const plain=mixHash(b,first,'b'.repeat(20))
+  assert.equal(mixRequest(plain).ref,b.reference)
+  assert.ok(!mixRequest(plain).encore)
+  for (const invalid of [plain+'a',plain.replace('/0/','/-1/'),plain+'0'.repeat(17),plain+'.0',plain+'/title',plain.replace('/0/','/00/')]) {
+    assert.equal(mixRequest(invalid),null)
+  }
+  for(const invalid of [plain.slice(0,-1),plain+'0',plain.replace('/0/','/9999/'),plain.replace(/\d+$/,'3333')]){
+    assert.equal(replayMix(book,mixRequest(invalid)),null)
+  }
+  assert.equal(mixHash(b,session(book,'xx',()=>null)),null)
 })
