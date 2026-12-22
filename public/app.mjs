@@ -47,6 +47,14 @@ function weeklyView(visible) {
   if (!weekly) return
   weekly.hidden=weekJump.hidden=!visible
 }
+function showEncore() {
+  const {encore,recording}=document.body.dataset
+  if (!encore || !recording || board.reference===recording || location.pathname!==homePath) return
+  const jump=el('a','',encore.replaceAll('-','.')+' 앙코르 대결 열기')
+  jump.id='encore-jump'
+  jump.href='#encore-'+encore
+  $('shell').after(jump)
+}
 const nudge = message => { $('announce').textContent = message }
 
 function audioButton() {
@@ -241,15 +249,18 @@ function showData(focus = null, title = '맞춤판 만들기') {
     if (!e.key || e.key.startsWith('jjp:3:'+board?.reference+':')) picker.refresh()
   },{signal})
 }
-function updateNotice({state,retryAt}={}) {
+let statusTimer
+function updateNotice({state,retryAt}={},follow=true) {
   const words={
     checking:'새 측정을 확인 중이에요.',
     waiting:'새 측정은 아직 집계 중이에요.',
+    limited:'새 자료 요청 한도에 도달했어요.',
     failed:'새 측정을 불러오지 못했어요.',
     ready:'새 판이 준비됐어요.'
   }
   const shell=$('shell')
   if (!Object.hasOwn(words,state) || !edition.site) return
+  $('refresh-note')?.remove()
   const note=el('aside','')
   note.id='refresh-note'
   note.setAttribute('role','status')
@@ -260,7 +271,27 @@ function updateNotice({state,retryAt}={}) {
     link.target='_blank'
     link.rel='noopener noreferrer'
     note.append(' ',link)
-  } else if (['waiting','failed'].includes(state) && Number.isSafeInteger(retryAt) && retryAt>Date.now() &&
+  } else if (state==='checking') {
+    // Only refresh the message. A match in progress must keep its own board.
+    const check=async()=>{
+      if (!note.isConnected) return
+      let next
+      try {
+        const latest=await getBoard()
+        next=latest.week>board.week ? {state:'ready'} : latest.update
+      } catch {
+        next={state:'failed'}
+      }
+      if (note.isConnected) updateNotice(next||{state:'failed'},false)
+    }
+    if (follow) statusTimer=setTimeout(check,4000)
+    else {
+      const retry=el('button','','결과 확인')
+      retry.type='button'
+      retry.onclick=()=>{ retry.disabled=true; check() }
+      note.append(' ',retry)
+    }
+  } else if (['waiting','failed','limited'].includes(state) && Number.isSafeInteger(retryAt) && retryAt>Date.now() &&
       retryAt<=Date.now()+31*86400000) {
     const at=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
     note.append(' 한국 시간 '+at.format(Math.ceil(retryAt/60000)*60000)+' 이후 접속하면 다시 확인해요.')
@@ -300,7 +331,9 @@ function showError(reason,retryAt) {
 }
 async function load() {
   const id = ++loadId
+  clearTimeout(statusTimer)
   $('refresh-note')?.remove()
+  $('encore-jump')?.remove()
   duo?.stop()
   duo=null
   nudge('')
@@ -346,7 +379,10 @@ async function load() {
     if (mix?.ref && mix.ref!==data.reference) return showError('edition-changed')
     if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
     board = data
-    if (home) updateNotice(board.update)
+    if (home) {
+      showEncore()
+      updateNotice(board.update)
+    }
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)

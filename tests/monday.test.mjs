@@ -49,6 +49,19 @@ test('전주와 앱이 같은 세 줄에서 첫 수만 바꿔 같은 최소 횟�
   assert.doesNotMatch(html,/hidden-debug|undefined/)
 })
 
+test('상위 세 이름을 확인할 수 없는 AI가 있으면 전체가 동의했다고 쓰지 않는다',()=>{
+  const board=current()
+  const before=past()
+  assert.match(weekHTML('/',board,choose(board,before)),/만장일치에서 2곳으로/)
+  for (const partial of [board,before]) {
+    partial.services.push('Delta')
+    const html=weekHTML('/',board,choose(board,before))
+    assert.ok(html.includes('비교한 3곳 중 A 1위, 3곳에서 2곳으로'))
+    assert.doesNotMatch(html,/만장일치/)
+    partial.services.pop()
+  }
+})
+
 test('다른 주나 버전, 질문 또는 식별자를 같다고 하지 않고 현재 자료로만 낸다',()=>{
   for (const mutate of [
     a=>{a.week='2026-12-06'},a=>{a.version='6.2'},a=>{a.questions[0].question+='?'},

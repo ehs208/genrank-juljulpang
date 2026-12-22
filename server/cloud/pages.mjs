@@ -51,6 +51,7 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
       else if (late) {
         if (!env.GENRANK_API_KEY) update={state:'failed'}
         else if (state.retry<=time || state.checking) update={state:'checking'}
+        else if (state.limited) update={state:'limited',retryAt:state.retry}
         else update={state:state.failed?'failed':'waiting',retryAt:state.retry}
       }
       return respond(JSON.stringify(update?{...row,update}:row),'application/json; charset=utf-8')

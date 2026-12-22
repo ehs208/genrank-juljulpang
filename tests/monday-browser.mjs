@@ -50,7 +50,7 @@ try {
     await node('#monday [data-predict]:enabled').first().waitFor()
     assert.equal(await node('#monday header a').getAttribute('href'),'https://www.genrank.com/ko-kr/q/'+catalog.music)
     assert.ok(await p.evaluate(()=>document.querySelector('#monday').getBoundingClientRect().top<100))
-    assert.match(await node('#monday').innerText(),/만장일치에서 2곳/)
+    assert.match(await node('#monday').innerText(),/비교한 3곳 중 A 1위, 3곳에서 2곳으로/)
     for (const [width,height] of [[320,480],[844,390],[390,844]]) {
       await p.setViewportSize({width,height})
       const shape=await node('#monday').evaluate(panel=>({
@@ -84,17 +84,28 @@ try {
     await node('.play.duet .front').first().waitFor()
     assert.ok(await node('#monday').isVisible())
     if (!blocked) {
-      for (const [state,text] of [['checking','확인 중'],['waiting','집계 중'],['failed','불러오지 못'],['ready','새 판']]) {
+      for (const [state,text] of [['checking','확인 중'],['waiting','집계 중'],['failed','불러오지 못'],['ready','새 판'],['limited','요청 한도']]) {
         await p.route('**/data/**',r=>r.fulfill({status:200,json:{...make(false),update:{state,retryAt:Date.now()+60000}}}))
         await p.goto(url+'?sync='+state)
         await node('.duet .front').first().waitFor()
         assert.ok((await node('#refresh-note').innerText()).includes(text))
-        if (state==='failed' || state==='waiting') assert.match(await node('#refresh-note').innerText(),/한국 시간/)
+        if (['failed','waiting','limited'].includes(state)) assert.match(await node('#refresh-note').innerText(),/한국 시간/)
         await node('.duet .front').first().tap()
         assert.match(await node('.turns').innerText(),/1번/)
         await p.evaluate(()=>sessionStorage.clear())
         await p.unroute('**/data/**')
       }
+      let reads=0
+      await p.route('**/data/**',r=>r.fulfill({status:200,json:{...make(false),update:{state:++reads===1?'checking':'ready'}}}))
+      await p.goto(url+'?sync=finish')
+      await node('.duet .front').first().tap()
+      await node('#refresh-note a').waitFor({timeout:8000})
+      assert.equal(await node('#refresh-note').count(),1)
+      assert.equal(await node('#refresh-note a').innerText(),'새 판 열기')
+      assert.equal(await node('#refresh-note a').getAttribute('target'),'_blank')
+      assert.match(await node('.duet .turns').innerText(),/1번/)
+      assert.equal(reads,2)
+      await p.unroute('**/data/**')
     }
     await p.clock.setFixedTime(new Date(Date.now()+15*86400000))
     await p.goto(url+'?historical#monday')

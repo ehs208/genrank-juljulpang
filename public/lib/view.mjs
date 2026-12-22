@@ -125,6 +125,22 @@ export function stageView(level, board, index, rival, seed, past, focus = [], du
     for (const type of ['pointerleave','pointercancel','blur']) target.addEventListener(type,()=>light(-1))
   })
   const floating = el('div','floating')
+  let cueTimer,previousTip
+  function clearCue() {
+    clearTimeout(cueTimer)
+    if (machine.classList.contains('show-bottom')) {
+      machine.classList.remove('show-bottom')
+      tip.textContent=previousTip
+    }
+  }
+  lanes.addEventListener('click',event=>{
+    if (!event.target.closest('.tile:not(.lead)')) return
+    clearCue()
+    previousTip=tip.textContent
+    tip.textContent='맨 아래, 흰 테두리 안을 눌러 봐!'
+    machine.classList.add('show-bottom')
+    cueTimer=setTimeout(clearCue,1450)
+  })
   machine.append(lanes, floating)
   const controls = el('div','controls')
   const undo = button('한 수 전','undo','undo')
@@ -135,6 +151,7 @@ export function stageView(level, board, index, rival, seed, past, focus = [], du
   controls.append(undo,hint,data)
   root.append(top,goal,machine,count,controls)
   function update(state, message = '', pointed = -1, motion = false) {
+    clearCue()
     const moves = state.path.length, front = heads(level.rows,state.at)
     score.textContent = retrying ? '이번 '+fmt(state.score)+'점' : fmt(past.score + state.score)+'점'
     const remaining = level.total - state.removed

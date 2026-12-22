@@ -267,6 +267,13 @@ function trackList(duo,update) {
   return list
 }
 
+function listenLabel(player,text,icon,active) {
+  const title=el('span','',text)
+  if (!active) title.append(el('small','','한 수에 한 박'))
+  player.replaceChildren(symbol(icon),title)
+  player.setAttribute('aria-pressed',String(active))
+}
+
 function recordingStrip(duo) {
   const notes=scoreNotes(duo.match,duo.paths)
   const strip=el('div','listen-board')
@@ -281,8 +288,8 @@ function recordingStrip(duo) {
     }
     beats.append(track)
   }
-  const listen=button('우리 합주 듣기','listen','play','listen')
-  listen.setAttribute('aria-pressed','false')
+  const listen=button('','listen','','listen')
+  listenLabel(listen,'우리 합주 듣기','play',false)
   const save=button('WAV 저장','wav','download','save-clip')
   const share=button('합주 링크','mix','','mix-link')
   share.setAttribute('aria-haspopup','dialog')
@@ -332,7 +339,9 @@ function outcome(board,duo) {
   const difference=openingChange(duo.match,routes)
   const flip=duo.match.kind==='flip'
   const split=duo.match.kind==='partial'
-  const title=flip ? '최선의 첫 수  ' : split ? '최선의 첫 수 '+routes.map((r,i)=>r.filter(o=>o.moves===duo.match.boards[i].par).length+'개').join(' → ')+'  ' : ''
+  const pair=flip ? duo.match.boards.map(l=>l.rows[duo.match.changed]) : []
+  const sameFirst=flip && pair.every(r=>r.stops.length===3) && alternatives({lines:pair}).apart
+  const title=sameFirst?'1위만 같아요  ':flip ? '최선의 첫 수  ' : split ? '최선의 첫 수 '+routes.map((r,i)=>r.filter(o=>o.moves===duo.match.boards[i].par).length+'개').join(' → ')+'  ' : ''
   const choice=flip ? routes.map(r=>r[0].item.name+' 먼저').join(' → ') :
     split ? difference.name+'부터 '+difference.moves.join('번 → ')+'번' :
     '두 판 모두 최소 '+duo.match.boards[0].par+'번'
@@ -394,6 +403,10 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
       rank===1?'AI 하나가 달라져 첫 추천도 달라요.':(rank-1)+'위까지 같고 '+rank+'위가 달라요.'
     preview.replaceChildren(el('b','','두 판 모두 최소 '+selected.boards[0].par+'번'),el('p','',description),
       el('p','','첫 판의 맨 아래  '+rows.map(r=>r.stops[0].name).join(' / ')))
+    if (selected.changed>=0) {
+      const kept=rows.filter((r,i)=>i!==selected.changed)
+      preview.append(el('p','','그대로인 '+(kept.length===2?'두':'세')+' 줄  '+kept.map(r=>artist(board,r)).join(' / ')))
+    }
     const link=el('a','insights-link',q.question+' 원문')
     link.href=source(board,q.topic)
     link.target='_blank'
@@ -405,9 +418,12 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
     variant.replaceChildren()
     let count=0
     for (const [index,{a}] of book.games.entries()) if (a.topic===topic.value) {
-      const change=lineSummary(board,matchup(book,index))
+      const match=matchup(book,index)
+      const change=lineSummary(board,match)
+      const kept=match.boards[0].rows.filter((r,i)=>i!==match.changed)
       const size=a.rows.length+'×'+a.rows[0].stops.length
-      variant.add(new Option(++count+'. '+change+' ('+size+')',String(index),false,index===duo.index))
+      const names=kept.map(r=>artist(board,r)).join(' / ')
+      variant.add(new Option(++count+'. '+change+' ('+size+')  '+names,String(index),false,index===duo.index))
     }
     check()
   }
@@ -429,10 +445,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     const player=main.querySelector('.listen')
     const strokes=[...main.querySelectorAll('.score-beats span')]
     const audio=recording()
-    const update=(text,icon,active)=>{
-      player.replaceChildren(symbol(icon),el('span','',text))
-      player.setAttribute('aria-pressed',String(active))
-    }
+    const update=(text,icon,active)=>listenLabel(player,text,icon,active)
     const reset=()=>{
       playing=null
       cancelAnimationFrame(frame)

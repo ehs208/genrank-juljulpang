@@ -283,3 +283,47 @@ test('새 측정 확인, 지연, 오류와 새 판 준비를 구별하고 직전
   assert.equal(old.state,'archive')
   assert.deepEqual(old.update,{state:'ready'})
 })
+
+test('한 묶음을 받을 수 없으면 호출을 차감하지 않고 다음 접속 시각까지 기다린다',async t=>{
+  const {pages}=await import('../server/cloud/pages.mjs')
+  for(const [limit,retryAt] of [
+    [{daily:92,monthly:92},Date.parse('2026-12-29T00:00:00+09:00')],
+    [{monthly:992},Date.parse('2027-01-01T00:00:00+09:00')],
+    [{recent:[now-1000,now-1000]},now+59000],
+    [{recent:[now-56000,now-10000,now-1000]},now+50000],
+    [{daily:92,monthly:992,recent:[now-1000,now-1000]},Date.parse('2027-01-01T00:00:00+09:00')],
+    [{retryAt:now+78000},now+78000]
+  ]){
+    const {db,base}=await setup(t)
+    const before={...emptyBudget(now),...limit}
+    await db.prepare('UPDATE publication SET budget=? WHERE slot=1').bind(JSON.stringify(before)).run()
+    const jobs=[],calls=[]
+    let clock=now
+    const client=pages({site:'https://example.org/',baseline:base.reference,now:()=>clock,fetchImpl:replies({calls})})
+    async function open(){
+      const res=await client.fetch(new Request('https://example.org/data/current.json'),{EDITION:db,GENRANK_API_KEY:token},
+        {waitUntil:p=>jobs.push(p)})
+      await Promise.all(jobs)
+      return res.json()
+    }
+    await open()
+    for (clock of [now,now+2000,retryAt-1]){
+      const data=await open()
+      assert.deepEqual(data.update,{state:'limited',retryAt})
+      assert.equal(data.reference,base.reference)
+      assert.equal(jobs.length,1)
+      assert.equal(calls.length,0)
+    }
+    const budget=JSON.parse((await db.prepare('SELECT budget FROM publication').bind().first()).budget)
+    assert.equal(budget.daily,before.daily)
+    assert.equal(budget.monthly,before.monthly)
+    assert.deepEqual(budget.recent,before.recent)
+    clock=retryAt
+    await open()
+    assert.equal(calls.length,9)
+    const latest=await open()
+    assert.equal(latest.week,current)
+    assert.equal(latest.update,undefined)
+    assert.equal(jobs.length,2)
+  }
+})

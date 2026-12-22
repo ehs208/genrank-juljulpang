@@ -52,12 +52,13 @@ function publication(board,previous) {
 }
 
 export async function read(db) {
-  const row=await db.prepare('SELECT current_json,previous_json,retry,failures,ticket FROM publication WHERE slot=?').bind(1).first()
+  const row=await db.prepare('SELECT current_json,previous_json,retry,failures,ticket,budget FROM publication WHERE slot=?').bind(1).first()
   if (!row) throw Error('Missing publication')
   const {opener,...current}=JSON.parse(row.current_json)
   const previous=JSON.parse(row.previous_json)
   if (previous) delete previous.opener
-  return {current,previous,opener,retry:row.retry,failed:row.failures>0,checking:!!row.ticket}
+  const limited=row.retry>0 && !row.ticket && JSON.parse(row.budget).retryAt===row.retry
+  return {current,previous,opener,retry:row.retry,failed:row.failures>0,checking:!!row.ticket,limited}
 }
 
 export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
@@ -84,6 +85,23 @@ export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
   return board
 }
 
+// The first expiring request may release just one slot. Try the whole batch
+// on a copy at each expiry, including daily and monthly boundaries.
+function batchWindow(budget,time) {
+  let at=time
+  for (let i=0;i<budget.recent.length+4;i++) {
+    const reserved=structuredClone(budget)
+    try {
+      for (let j=0;j<=SLUGS.length;j++) reserve(reserved,at)
+      return {reserved,retry:at}
+    } catch (error) {
+      if (!(error instanceof SourceError) || !['quota','rate-limit'].includes(error.reason) || error.retryAt<=at) throw error
+      at=Math.max(error.retryAt,budget.retryAt)
+    }
+  }
+  throw Error('Invalid collection window')
+}
+
 // Reserve a whole batch before network I/O. A crash leaves an hour of backoff
 // and conservatively counts every request that might have been sent.
 export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
@@ -94,10 +112,15 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
   if (!prior || prior.week>=target || time<prior.retry) return 'unchanged'
   const budget=JSON.parse(prior.budget)
   if (!validBudget(budget)) throw Error('Invalid quota')
-  const reserved=structuredClone(budget)
-  try {
-    for (let i=0;i<=SLUGS.length;i++) reserve(reserved,time)
-  } catch { return 'quota' }
+  const {reserved,retry}=batchWindow(budget,time)
+  if (retry>time) {
+    // No requests left this worker. Keep the real counters and defer only
+    // if nobody claimed the batch or published it since our read.
+    const hold=await db.prepare(`UPDATE publication SET retry=?,budget=?,ticket='',failures=0
+      WHERE slot=1 AND week=? AND retry=? AND budget=?`)
+      .bind(retry,JSON.stringify({...budget,retryAt:retry}),prior.week,prior.retry,prior.budget).run()
+    return hold.meta.changes?'quota':'busy'
+  }
   const ticket=randomUUID()
   const claim=await db.prepare(`UPDATE publication SET retry=?,ticket=?,budget=?
     WHERE slot=1 AND week=? AND retry=? AND budget=?`)

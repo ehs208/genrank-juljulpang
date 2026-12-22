@@ -45,7 +45,8 @@ export function compareTopThree(board,previous,topic) {
   }
   if (!rows.length) return null
   const leader=[...leaders.values()].sort((a,b)=>b.before-a.before || a.after-b.after)[0]
-  return {count:rows.length,same,reordered,changedFirst,leader,rows}
+  const all=rows.length===board.services.length && rows.length===previous.services.length
+  return {count:rows.length,all,same,reordered,changedFirst,leader,rows}
 }
 
 function compareLevel(level,pair,week) {
@@ -93,9 +94,13 @@ const artist=(board,lane)=>esc(serviceName(board.services[lane],board.services))
 function storyText(board,{story}) {
   if (!story) return ''
   const {count,same,reordered,changedFirst,leader,rows}=story
-  const line=leader.before===count && leader.after<count ?
-    esc(leader.name)+' 1위, 만장일치에서 '+leader.after+'곳으로' :
-    '같은 질문에 답한 AI '+count+'곳의 변화'
+  let line='같은 질문에 답한 AI '+count+'곳의 변화'
+  if (leader.before===count && leader.after<count) {
+    const label=esc(leader.name)+' 1위, '
+    line=story.all ?
+      label+'만장일치에서 '+leader.after+'곳으로' :
+      '비교한 '+count+'곳 중 '+label+count+'곳에서 '+leader.after+'곳으로'
+  }
   const summary=same===count ?
     'AI '+count+'곳 모두 각자 고른 상위 세 이름이 전주와 같아요. '+(reordered?reordered+'곳에서 순서가 달라졌어요. '+(changedFirst?'그중 '+changedFirst+'곳은 1위도 바뀌었어요.':'1위는 모두 그대로예요.'):'순서도 같아요.') :
     '상위 세 이름이 그대로인 곳은 '+same+'곳이에요. 그중 '+reordered+'곳은 순서만 바뀌었어요.'
