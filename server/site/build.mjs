@@ -67,7 +67,7 @@ export async function exportSite({target,site,board,previous,encore,now=Date.now
         const {png,frame}=await painter.draw(current,page)
         if (!png?.length || (page.level&&!frame)) throw Error('Missing preview')
         await put(page.image,png)
-        await put(page.path+'index.html',render(template,url,current,page,frame))
+        await put(page.path+'index.html',render(template,url,current,page,frame,past))
       }
     } finally { await painter.close() }
     await rename(temp,target)

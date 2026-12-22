@@ -943,6 +943,40 @@ html[data-site] body{display:block}
   .pick-song:has(.picked+.picked) .search-links .pict{display:none}
 }
 
+.search-links .search-verb{margin-left:-3px}
+@media (max-width:360px),(max-height:600px){
+  .pick-song:has(.picked+.picked) .search-verb{display:none}
+  .pick-song:has(.picked+.picked) .search-links{margin-top:0}
+  .pick-song:has(.picked+.picked) .search-links .pict{display:inline-flex}
+  .pick-song .picked+.picked{padding-top:3px}
+  .pick-song:has(.picked+.picked) .search-links a{min-width:46px}
+}
+@media (max-height:535px) and (aspect-ratio < 5/4){
+  .duet-result{gap:6px;padding-block:8px 13px}
+  .duet-result .dj{width:15%}
+  .duet-result .result-title{gap:4%}
+  .duet-result h2{font-size:20px}
+  .duet-result .score-line{padding-block:1px}
+  .duet-result .song-proof{padding:6px 4px 0}
+  .duet-result .song-proof strong{font-size:14px}
+  .duet-result .listen-board{margin-block:-3px}
+  .duet-result .duet-actions .soft{min-height:39px}
+  .duet-result .track-note{display:none}
+  #shell:has(.duet-result) #foot{position:relative;bottom:auto}
+}
+@media(max-height:570px) and (min-aspect-ratio:5/4){
+  #shell:has(.duet-result){min-height:100svh}
+  #game:has(.duet-result){position:static}
+  .duet-result .listen-board{
+    position:absolute;top:50%;left:0;width:32.5%;transform:translateY(-50%);
+    background:var(--paper);border:2px solid #54334a;border-radius:18px;box-shadow:0 4px #9e6c51;
+    grid-template-columns:minmax(0,1fr);grid-template-rows:44px 50px 44px;gap:2px;margin:0;padding:6px 10px
+  }
+  .duet-result .listen-board button{justify-content:center;min-height:42px;gap:6px;font-size:clamp(14px,2.3cqw,18px)}
+  .duet-result .mix-link{grid-template-columns:minmax(0,1fr);padding:6px 0;border-block:2px dashed #dfbc87}
+  #shell:has(.duet-result) #foot{width:100%;position:relative;bottom:auto;left:auto}
+}
+
 /* The printed board is visible before the game can accept the first tap. */
 .board-loading{display:none}
 @media (scripting:enabled){
@@ -1051,3 +1085,102 @@ html[data-site] body{display:block}
 #refresh-note a,#refresh-note button{display:inline-block;color:#145859;font-weight:900;text-decoration:underline;text-underline-offset:3px}
 .play .machine.show-bottom .rail .front:enabled::after{box-shadow:inset 0 0 0 4px #fff,0 0 8px 2px #ffd641}
 .play .machine.show-bottom .tile:not(.lead){filter:brightness(.67)}
+
+/* A small stage and a bank of six pickup switches. */
+.mast:has(.trio-open:not([hidden])){container-type:inline-size;gap:8px}
+.mast:has(.trio-open:not([hidden])) .tools{gap:clamp(6px,2.3cqw,10px)}
+.mast:has(.trio-open:not([hidden])) h1{width:39%;min-width:0}
+.mast:has(.trio-open:not([hidden])) :is(#sound,#help){width:clamp(36px,10.8cqw,48px);height:clamp(36px,10.8cqw,48px);min-height:36px;padding:8px}
+.mast:has(.trio-open:not([hidden])) #sound span{display:none}
+.trio-open{width:auto;gap:5px;border-radius:16px;min-height:38px;height:clamp(38px,10.8cqw,48px);padding:4px 9px;background:#fff0a2;color:#58243c;font-size:clamp(12px,3.55cqw,17px);white-space:nowrap}
+.trio-open i{font-style:normal}
+.trio-open svg{width:1.2em;height:1.2em;color:#ab2b51}
+#trio{position:relative;container-type:inline-size;isolation:isolate;outline:none;background:var(--paper);
+  margin:16px auto 30px;width:min(94vw,534px);border-radius:29px;box-shadow:0 0 0 3px #452942,0 7px 0 2px #dd9251,0 10px 0 3px #41243e;
+  padding:clamp(12px,4vw,24px);line-height:1.32;word-break:keep-all;overflow-wrap:anywhere;scroll-margin-top:12px;letter-spacing:-.027em}
+#trio :is(header,footer),.trio-counter,.concert-bar,.trio-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#trio header{font-size:clamp(14px,4cqw,19px)}
+#trio header strong{color:#a6284a;font-weight:900}
+#trio :is(a,[data-jump],summary,[data-clear]){color:#145957;text-underline-offset:3px;font-weight:850}
+#trio header a{display:flex;align-items:center;gap:4px;min-height:32px}
+#trio header svg{width:1em;height:1em}
+#trio h2{font-size:clamp(21px,6.5cqw,32px);letter-spacing:-.05em;font-weight:950;margin-top:5px}
+#trio h2 em{font-style:normal;color:#b4264a}
+.trio-invite{margin:4px 0 13px;font-size:clamp(14px,4.1cqw,19px)}
+.club{background:radial-gradient(ellipse at 50% 10%,#804957,#402439 78%);border:3px solid #3b253d;border-radius:17px;overflow:hidden}
+.trio-stage{display:block;width:100%;height:auto;max-height:163px;overflow:hidden}
+.musician{transform-box:fill-box;transform-origin:50% 92%;transition:transform 120ms,opacity 130ms}
+.musician.sounding{transform:translateY(-6px) rotate(-4deg)}
+.musician.vacant:not(.sounding){opacity:.44}
+.concert-bar{background:#3b253d;color:#ffefca;padding:4px 8px 5px;font-size:clamp(13px,4cqw,17px)}
+.concert-bar button,#trio .trio-controls>*{font-size:inherit;min-height:39px;display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 10px;border-radius:14px;font-weight:900;white-space:nowrap}
+.concert-bar button{background:#ffda65;color:#43213b}
+.concert-bar svg,.trio-controls svg{height:1.1em;width:1.1em}
+.concert-label{font-variant-numeric:tabular-nums;margin-right:3px;text-align:right;font-size:clamp(12px,3.55cqw,17px)}
+.trio-counter{font-size:clamp(15px,4.35cqw,20px);margin:5px 0}
+.trio-score{font-weight:900;font-variant-numeric:tabular-nums}
+.trio-won .trio-score,.trio-won .trio-feedback{color:#ae264c}
+.trio-meter{display:flex;gap:4px;align-items:center;max-width:36%;flex:1}
+.trio-meter i{flex:1;aspect-ratio:1;border-radius:50%;background:#ebd7b8;box-shadow:inset 0 2px 3px #8a574257}
+.trio-meter .active{background:#ff7181;box-shadow:inset 0 3px 1px #ffb49e,0 0 0 1.5px #862e46}
+#trio [data-clear]{font-size:clamp(13px,3.75cqw,17px);min-height:42px;text-decoration:underline}
+#trio [data-clear]:disabled{color:#756476;text-decoration:none}
+.voices{border:3px solid #4b3047;border-radius:15px;overflow:hidden;background:#4b3047;display:grid;gap:2px}
+.voice{position:relative;width:100%;min-width:0;display:grid;grid-template-columns:23px 23% minmax(0,1fr);align-items:center;gap:6px;
+  padding:6px 9px;min-height:45px;background:#fff4cd;box-shadow:inset 0 -3px 0 #edc280;text-align:left}
+.voice:focus-visible{outline-offset:-4px}
+.voice:nth-child(2n){background:#fffaed}
+.voice strong{font-size:clamp(13px,4cqw,18px);font-weight:900;letter-spacing:-.05em}
+.voice-picks{font-size:clamp(12px,3.5cqw,16px);letter-spacing:-.025em;line-height:1.24}
+.voice-picks i{font-style:normal;color:#a05035;font-weight:900}
+.voice-light{height:22px;display:grid;place-items:center;background:#fffaf1;color:#5c3c4d;border:2px solid #714a42;border-radius:100%;line-height:1;font-size:16px;font-weight:900}
+.voice[aria-pressed=true]{background:#bef2d7;box-shadow:inset 0 3px 0 #6ac6a7}
+.voice[aria-pressed=true] .voice-light{background:#245856;border-color:#174442;color:white}
+.voice.sounding{background:#ffcd55}
+.voice.sounding .voice-light{color:white;background:#bd3554}
+.trio-response{margin:13px 0;font-size:clamp(15px,4.2cqw,19px)}
+.trio-feedback{font-weight:900}
+.trio-names:not(:empty){margin-top:4px;color:#65455a;font-size:.93em}
+.trio-controls{font-size:clamp(14px,4.15cqw,18px)}
+#trio .trio-controls>*{flex:1;min-height:46px;background:#9a2342;color:#fff}
+#trio .trio-controls a{background:#155b57}
+#trio .trio-controls button:disabled{color:#6b5663;background:#f3e8d3}
+.trio-line:not(:empty){padding-top:8px;color:#782c4e;text-align:center;font-size:16px}
+.trio-proof{border-top:2px dashed #e3b574;margin:18px 0 8px;padding:6px 0;line-height:1.55;font-size:clamp(14px,4cqw,18px)}
+.trio-proof summary{padding-block:8px;cursor:pointer}
+.trio-proof p{margin:7px 0}
+#trio footer{flex-wrap:wrap;line-height:1.45;font-size:clamp(12px,3.7cqw,17px)}
+#trio [data-jump=game]{display:block;margin:8px auto 0;min-height:44px;text-decoration:underline}
+@container (max-width:325px){
+  .voice{grid-template-columns:20px 22% minmax(0,1fr);padding-inline:5px;gap:5px}
+  .voice-light{height:20px}
+  .trio-open{padding-inline:6px}
+  .trio-open svg{display:none}
+  .trio-controls{gap:5px}
+  #trio .trio-controls>*{padding-inline:6px}
+}
+@container (max-width:229px){
+  .mast:has(.trio-open:not([hidden])) :is(#sound,#help){width:34px;height:36px;padding:7px}
+  .trio-open{padding-inline:6px;font-size:13px}
+  .trio-open i{display:none}
+}
+@media(prefers-reduced-motion:reduce){.musician{transition:none}.musician.sounding{transform:none}}
+
+
+.pick-name.on-beat{color:#fff;background:#85334c;border-radius:4px;box-shadow:0 0 0 2px #85334c}
+.trio-reason:not([hidden]){margin:5px 0;color:#542c47;font-size:.91em}
+.trio-links{display:flex;flex-wrap:wrap;gap:5px}
+#trio .trio-links a{display:inline-flex;align-items:center;gap:3px;min-height:34px;max-width:100%;padding:5px 8px;
+  background:#e1f4eb;border:1px solid #8dc1ac;border-radius:10px;text-decoration:none;line-height:1.2}
+.trio-links a:after{content:"";display:inline-block;width:5px;height:5px;transform:rotate(45deg);border-top:2px solid;border-right:2px solid;margin-inline:1px 3px}
+#trio [data-swap]{display:block;width:100%;margin:0 0 10px;padding:7px 10px;min-height:44px;background:#ffe191;
+  color:#41243c;border-radius:13px;font-size:clamp(14px,4.6cqw,18px);font-weight:900}
+.trio-proof h3{margin:18px 0 6px;font-size:1.16em;line-height:1.3;color:#8c2342}
+.trio-notes{border:2px solid #62394a;border-radius:13px;margin:10px 0;padding:10px 12px;background:#fff1c7}
+.trio-notes b{font-weight:900}
+.trio-notes ol{list-style:none;display:flex;flex-wrap:wrap;gap:5px 9px;counter-reset:step;padding:0;margin-top:6px;line-height:1.4}
+.trio-notes li{counter-increment:step;font-size:.95em}
+.trio-notes li::before{display:inline-block;content:counter(step);text-align:center;min-width:1.45em;color:#fff;background:#7a3558;
+  font-size:.92em;border-radius:1em;margin-right:.25em}
+.trio-notes+.trio-notes{background:#ccf4e5}
+.trio-notes+.trio-notes li::before{background:#155250}

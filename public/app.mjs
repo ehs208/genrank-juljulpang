@@ -1,6 +1,7 @@
 import { playingArticle, weekPlay } from './lib/article.mjs'
 import { duetBook, mixRequest } from './lib/duet.mjs'
 import { duetGame } from './lib/duetview.mjs'
+import { mountTrio } from './lib/trioview.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
 import { getBoard, getEncore, weekAt, refreshNeeded } from './lib/http.mjs'
@@ -33,7 +34,7 @@ const burst = effects($('spark'))
 let board, pool, levels, game, store, view, rival, invite, seed = 0
 let earlier = [], picks, checkedAt = 0, openerFact, marker = ''
 let lockUntil = 0, finishTimer, loadId = 0, fresh = false
-let duo
+let duo,trio
 const currentLevel = () => levels?.[game?.index]
 const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
   (game && levels && game.index === levels.length ? courseFact()?.topic : undefined)
@@ -332,6 +333,8 @@ function showError(reason,retryAt) {
 async function load() {
   const id = ++loadId
   clearTimeout(statusTimer)
+  trio?.dispose()
+  trio=null
   $('refresh-note')?.remove()
   $('encore-jump')?.remove()
   duo?.stop()
@@ -347,9 +350,10 @@ async function load() {
   const mix=currentMix()
   const encore=encoreDate()
   const monday=location.pathname===homePath && location.hash==='#monday'
-  const home=!location.hash || monday
+  const band=location.pathname===homePath && location.hash==='#trio'
+  const home=!location.hash || monday || band
   weeklyView(home)
-  const link = mix || parseLink(monday || encore || location.hash==='#solo'?'':location.hash)
+  const link = mix || parseLink(monday || band || encore || location.hash==='#solo'?'':location.hash)
   if (!link) return showError('edition-changed')
   if (!location.hash && edition.record) {
     main.inert=false
@@ -386,6 +390,7 @@ async function load() {
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)
+    trio=mountTrio(board,pool,homePath,home && location.pathname===homePath,!prior())
     if ((mix || encore || home) && location.pathname===homePath && buildRun(board,0,pool)) {
       if (weekly && home) {
         weekly.querySelector('header strong').textContent=prior()?'지난 측정 한 수':'이번 주 한 수'
@@ -394,8 +399,11 @@ async function load() {
       }
       duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix})
       if (duo) {
-        duo.show(!monday)
-        if (monday && (!weekly || weekly.hidden)) {
+        duo.show(!monday && !band)
+        if (band && trio) {
+          trio.root.focus({preventScroll:true})
+          trio.root.scrollIntoView({block:'start'})
+        } else if (monday && (!weekly || weekly.hidden)) {
           const note=el('p','','이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
           note.id='week-missing'
           main.prepend(note)

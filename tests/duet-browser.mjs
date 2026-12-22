@@ -50,7 +50,16 @@ try {
             const r=n.getBoundingClientRect()
             return r.width && (r.left<0||r.right>innerWidth+1||r.top<0||r.bottom>innerHeight+1)
           })
-        return over?'horizontal overflow':outside?.outerHTML.slice(0,126)||''
+        if (innerWidth>=innerHeight*1.25 && innerHeight<=570 && document.querySelector('.duet-result')) {
+          const bounds=s=>document.querySelector(s).getBoundingClientRect()
+          const music=bounds('.listen-board')
+          if (music.top<bounds('.mast').bottom+6 || music.bottom>bounds('#foot').top-6 || music.right>=bounds('.duet-result').left) return 'recording controls overlap'
+        }
+        const covered=[...document.querySelectorAll('.duet-result button, .duet-result a, .duet-result input')].find(n=>{
+          const r=n.getBoundingClientRect()
+          return r.width && !n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+        })
+        return over?'horizontal overflow':outside?.outerHTML.slice(0,126) || (covered?'covered '+covered.outerHTML.slice(0,110):'')
       })
       assert.equal(problem,'',width+'x'+height+' '+problem)
     }
@@ -220,6 +229,7 @@ try {
     await node('[data-action=record]').tap()
   }
   assert.equal(await node('.duet-result .picked').count(),2)
+  assert.ok((await node('.duet-result .picked a').first().getAttribute('aria-label'))?.includes('첫 선곡'))
   await fit()
   await node('.duet-result [data-action=tracks]').tap()
   await node('[data-erase="0"]').tap()

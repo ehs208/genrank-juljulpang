@@ -71,6 +71,6 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
     const found=all.find(item=>item.path===path)
     if (!found) return missing()
     const page=routePage(current,found,state.opener)
-    return respond(render(template,site,current,page))
+    return respond(render(template,site,current,page,'',previous))
   }}
 }

@@ -1,0 +1,192 @@
+import { arrange, renderTrioSong, trios, inspectTrio } from './trio.mjs'
+import { bandButton, bandName, color, trioPoster } from './trioart.mjs'
+import { brand } from './article.mjs'
+import { courseHash } from './share.mjs'
+import { playRecording } from './sound.mjs'
+import { icon } from './art.mjs'
+
+function previous(group,value) {
+  const orders=value?.split('.')
+  if (orders?.length!==group.rows.length ||
+    !orders.every(s=>s.length===3&&[...s].sort().join('')==='012')) return null
+  return group.rows.map((row,i)=>({...row,stops:[...orders[i]].map((k,j)=>({...row.stops[+k],rank:j+1}))}))
+}
+
+export function mountTrio(board,pool,rootPath,home,currentWeek) {
+  let root=document.getElementById('trio')
+  let jump=document.querySelector('.mast .trio-open')
+  const group=home&&trios(board)[0]
+  const visible=group && (!root || root.dataset.topic===group.topic)
+  if (root) root.hidden=!visible
+  if (jump) jump.hidden=!visible
+  if (!visible) return
+  if (!root) {
+    document.getElementById('shell').insertAdjacentHTML('afterend',trioPoster(board,group))
+    root=document.getElementById('trio')
+    document.querySelector('.mast .tools').insertAdjacentHTML('afterbegin',bandButton())
+    jump=document.querySelector('.mast .trio-open')
+  }
+  const events=new AbortController()
+  const listen=(node,fn)=>node.addEventListener('click',fn,{signal:events.signal})
+  const get=s=>root.querySelector(s)
+  const rows=group.rows
+  const singers=[...root.querySelectorAll('.musician')]
+  const bars=[...root.querySelectorAll('.trio-meter i')]
+  const keys=[...root.querySelectorAll('[data-voice]')]
+  const cue=get('.trio-feedback'),roll=get('.trio-names')
+  const picks=keys.map(k=>[...k.querySelectorAll('.pick-name')])
+  const official=get('[data-concert]'),mine=get('[data-trio-clip]')
+  const swap=get('[data-swap]'),reason=get('.trio-reason')
+  const go=get('.trio-go'),clear=get('[data-clear]')
+  const line=get('.trio-line'),label=get('.concert-label')
+  const before=previous(group,root.dataset.before)
+  const title=currentWeek?'이번 주 미션':'지난 미션'
+  get('header strong').textContent=title
+  jump.querySelector('i').textContent=currentWeek?'이번 주 ':'지난 '
+  jump.setAttribute('aria-label',title+', AI 세 곳으로 합주하기')
+  const caption=before?(currentWeek?'지난주와 이번 주':'두 주를 이어서'):rows.length+'곳의 첫 세 추천'
+  const name=lane=>bandName(board,rows.find(r=>r.lane===lane))
+  const choices=[]
+  let playing,frame
+  function stop() { playing?.stop() }
+  function order(lines) {
+    for (const [i,group] of picks.entries()) for(const [j,item] of group.entries()){
+      item.textContent=lines[i].stops[j].name
+      item.classList.remove('on-beat')
+    }
+  }
+  function show() {
+    const {names,won,code,better}=inspectTrio(group,choices,pool)
+    for (const [i,b] of keys.entries()) {
+      b.disabled=false
+      const seat=choices.indexOf(rows[i].lane)
+      b.setAttribute('aria-pressed',String(seat>=0))
+      b.querySelector('.voice-light').textContent=seat<0?'+':seat+1
+    }
+    singers.forEach((s,i)=>{
+      const seat=choices[i]
+      s.classList.toggle('vacant',choices.length>0 && seat===undefined)
+      s.querySelector('use').setAttribute('href','#j'+(seat===undefined?i:color[seat]))
+    })
+    bars.forEach((b,i)=>b.classList.toggle('active',i<names.length))
+    get('.trio-score').textContent=names.length+'개 / '+group.max+'개'
+    root.classList.toggle('trio-won',won)
+    const full=choices.length===3
+    clear.disabled=!choices.length
+    mine.disabled=!full
+    go.hidden=!code
+    if (code) go.href=rootPath+courseHash(board.reference,code)
+    else go.removeAttribute('href')
+    swap.hidden=!better
+    if (better) swap.textContent=name(better.out)+' → '+name(better.add)+' 교체하기'
+    reason.hidden=!won || !reason.textContent
+    roll.replaceChildren()
+    const links=!!document.documentElement.dataset.site && full
+    roll.classList.toggle('trio-links',links)
+    for (const [i,item] of names.entries()) {
+      if (i && !links) roll.append(', ')
+      if (!links) roll.append(item.name)
+      else {
+        const link=document.createElement('a')
+        link.href=rootPath+brand(group.q,item).path
+        link.textContent=item.name
+        link.setAttribute('aria-label',item.name+' 추천 순서 보기')
+        roll.append(link)
+      }
+    }
+    line.textContent=''
+    if (won) cue.textContent='성공! '+(group.max===group.total?'모든 이름을 모았어요.':'세 줄로 모을 수 있는 최다 기록이에요.')
+    else if (better) cue.textContent=name(better.out)+' 대신 '+name(better.add)+'로 바꾸면 '+better.gain+'개 더 모아요.'
+    else if (full) cue.textContent='고른 줄을 눌러 빼고 새 멤버를 넣어 보세요.'
+    else cue.textContent=['첫 번째 멤버를 골라요.','두 곳을 더 골라요.','마지막 한 곳을 골라요.'][choices.length]
+  }
+  function play(button) {
+    if (playing) { stop(); return }
+    const all=button===official
+    const section=all?rows:inspectTrio(group,choices).rows
+    const plan=arrange(section,all?before:null)
+    const clip=renderTrioSong(plan)
+    const reset=()=>{
+      cancelAnimationFrame(frame)
+      playing=null
+      order(rows)
+      for(const item of [...singers,...keys]) item.classList.remove('sounding')
+      button.querySelector('span').textContent=original
+      button.querySelector('svg').outerHTML=icon('play')
+      button.setAttribute('aria-pressed','false')
+      label.textContent=caption
+      line.textContent=''
+      official.disabled=false
+      mine.disabled=choices.length!==3
+    }
+    const original=button.querySelector('span').textContent
+    playing=playRecording(clip,reset)
+    if (!playing) {
+      line.textContent='지금은 소리를 낼 수 없어요. 합주를 멈추고 다시 눌러 주세요.'
+      return
+    }
+    button.setAttribute('aria-pressed','true')
+    button.querySelector('svg').outerHTML=icon('stop')
+    button.querySelector('span').textContent='멈추기'
+    if (all) mine.disabled=true
+    else official.disabled=true
+    const split=plan.indexOf(null)
+    let at=-1,atBefore=split>=0
+    const tick=()=>{
+      if (!playing) return
+      const n=Math.floor(playing.elapsed()*clip.rate/clip.stride)
+      if (n!==at) {
+        at=n
+        const step=plan[n]
+        if (split>=0 && n===0) order(before)
+        if (split>=0 && n>=split && atBefore) { order(rows); atBefore=false }
+        const active=lane=>!!step?.voices.some(v=>v.lane===lane)
+        keys.forEach((k,i)=>{
+          const voice=step?.voices.find(v=>v.lane===rows[i].lane)
+          k.classList.toggle('sounding',!!voice)
+          picks[i].forEach((item,j)=>item.classList.toggle('on-beat',voice?.rank===j+1))
+        })
+        singers.forEach((s,i)=>s.classList.toggle('sounding',all?
+          !!step?.voices.some(v=>v.lane%3===i):active(choices[i])))
+        const which=split<0?'':n<split?(currentWeek?'지난주 ':'먼저 '):(currentWeek?'이번 주 ':'다음 ')
+        const text=step?which+(n>split?n-split:n+1)+'박  '+step.item.name:''
+        if (all) label.textContent=text
+        else line.textContent=text
+      }
+      frame=requestAnimationFrame(tick)
+    }
+    tick()
+  }
+  listen(official,()=>play(official))
+  listen(mine,()=>play(mine))
+  listen(clear,()=>{stop();choices.length=0;show()})
+  listen(swap,()=>{
+    const {better}=inspectTrio(group,choices)
+    if (!better) return
+    stop()
+    choices.splice(0,3,...better.lanes)
+    show()
+    if (swap.hidden) mine.focus({preventScroll:true})
+    get('.trio-controls').scrollIntoView({block:'nearest'})
+  })
+  listen(get('[data-jump="game"]'),stop)
+  document.getElementById('game').addEventListener('pointerdown',stop,{signal:events.signal})
+  for (const [i,b] of keys.entries()) listen(b,()=>{
+    stop()
+    const lane=rows[i].lane
+    const at=choices.indexOf(lane)
+    if (at>=0) choices.splice(at,1)
+    else if (choices.length<3) choices.push(lane)
+    else {
+      cue.textContent='세 곳을 다 골랐어요. 바꿀 멤버부터 눌러 빼세요.'
+      get('.trio-response').scrollIntoView({block:'nearest'})
+      return
+    }
+    show()
+    if (choices.length===3) get('.trio-controls').scrollIntoView({block:'nearest'})
+  })
+  official.disabled=false
+  label.textContent=caption
+  show()
+  return {root,dispose(){stop();events.abort()}}
+}

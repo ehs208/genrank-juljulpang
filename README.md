@@ -1,6 +1,6 @@
 # 줄줄팡!
 
-**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 한 수](https://juljulpang.pages.dev/#monday)　 [13번 대 12번 합주 재생](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)
+**[친구와 선곡전](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [이번 주 미션](https://juljulpang.pages.dev/#trio)　 [13번 대 12번 합주 재생](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)
 
 친구와 스피커 하나로 음악을 듣다가 서로 다른 곡을 틀고 싶을 때 여는 게임이에요. 폰 한 대로 두 판씩 겨루고 다음 곡을 정하세요.
 
@@ -12,20 +12,29 @@
   <a href="docs/replay.png"><img src="docs/replay.png" width="31%" alt="두 판 합계가 13번과 12번으로 갈리고 2P가 다음 곡을 고른 화면"></a>
 </p>
 
-[가로 화면](docs/wide.png)　 [첫 수별 최소 횟수](docs/why.png)　 [합주 파일 (WAV)](docs/duet.wav)　 [플레이 영상](https://www.youtube.com/watch?v=EcBY8CPABO8)
+[가로 화면](docs/wide.png)　 [비겼을 때](docs/mix-small.png)　 [첫 수별 최소 횟수](docs/why.png)　 [합주 파일 (WAV)](docs/duet.wav)　 [플레이 영상](https://www.youtube.com/watch?v=EcBY8CPABO8)
 
 - **우리 합주 듣기**를 누르면 각자 누른 순서가 짧은 음악이 돼요. 한 번에 한 박, 함께 터진 젤리는 동시에 울립니다. 두 사람의 연주가 차례로 나온 뒤 함께 들려요.
 - 이긴 사람은 **선곡표**에 곡을 담고 멜론이나 YouTube에서 찾아볼 수 있어요. 선곡표는 현재 탭에만 남아요.
 - **합주 링크**는 네 판에서 누른 순서로 결과와 연주를 다시 만들어요. 입력한 곡명은 빼고요. 새로 시작한 판을 누르기 전엔 **선곡표**에서 직전 결과로 돌아갈 수도 있어요.
 - **대결 고르기**에서 다른 질문을 골라 보세요. 두 판의 최소 횟수는 같게 맞췄어요. **한 판 더**를 누르면 다른 주제와 다른 배열이 먼저 나옵니다.
 
-## 추천한 앱은 같은데, 만장일치가 깨졌어요
+## AI 네 곳을 보면 세 앱, 세 곳을 고르면 여섯 앱?
 
-[이번 주 한 수 풀기](https://juljulpang.pages.dev/#monday)　 [두 날짜를 바꿔 보는 화면](docs/weekly.png)
+[이번 주 미션 열기](https://juljulpang.pages.dev/#trio)　 [13초 플레이 보기](docs/trio.webp)　 [두 주를 이어 듣기 (WAV)](docs/weeks.wav)
 
-“최신 가요 듣기 좋은 음원 앱 추천해 줘”라는 질문에서 12월 13일에는 AI 여섯 곳 모두 Melon부터 말했어요. 일주일 뒤에는 네 곳이었어요. 그런데 여섯 곳 모두 **각자 처음 말한 앱 세 개는 그대로**였어요. 세 곳이 순서를 바꿨고, 그중 두 곳은 YouTube Music을 맨 앞으로 옮겼어요.
+“최신 가요 듣기 좋은 음원 앱 추천해 줘”에 대한 2026년 12월 20일 답변에서, GPT와 제미나이, 구글 AI 개요, 네이버 AI 탭이 꼽은 상위 세 앱은 전부 Melon, YouTube Music, Spotify였어요. 순서는 달랐고요.
 
-그중 네이버 AI 브리핑, 클로드, 구글 AI 개요의 1위부터 4위로 두 판을 만들었어요. 각 줄에 든 앱 네 개는 그대로였어요. 전주에는 Melon부터 눌러 7번에 끝났지만 새 판에서 똑같이 시작하면 8번이 걸립니다. **YouTube Music 하나를 먼저 빼면 Melon 셋이 한꺼번에 모여서** 다시 7번에 끝나요.
+**세 줄만 골라서 여섯 앱을 모두 찾아보세요.** 20가지 중 4가지가 성공해요. 네이버 바이브를 고른 건 네이버 AI 브리핑뿐이고, FLO는 클로드만 골랐어요. 둘을 넣고 나머지 한 곳은 어디를 고르든 여섯 앱이 모여요.
+
+<p>
+  <a href="docs/band.png"><img src="docs/band.png" width="38%" alt="세 줄을 골라 여섯 앱을 모은 젤리 밴드. 내 합주 듣기와 같은 세 줄로 시작하는 7판"></a>
+  <a href="docs/notes.png"><img src="docs/notes.png" width="38%" alt="12월 13일은 6박, 20일은 8박인 두 연주의 실제 앱 순서"></a>
+</p>
+
+**똑같은 앱 18칸인데 두 박이 늘었어요.** 한 줄을 1위부터 차례대로 연주하고, 맨 앞에 나온 같은 이름끼리 한 박에 울려요. 12월 13일에는 여섯 앱을 한 번씩만 울리면 됐어요. 일주일 뒤엔 AI마다 고른 앱은 그대로인데 순서가 엇갈려서, 아무리 맞춰도 8박이 걸려요. [왜 두 박이 더 들까?](docs/guide.md#여섯-앱을-여덟-박에)
+
+[이번 주 한 수](https://juljulpang.pages.dev/#monday)에서는 추천 순서가 뒤바뀐 판을 직접 풀어요. 네이버 AI 브리핑, 클로드, 구글 AI 개요의 1위부터 4위로 만든 [두 주의 판](docs/weekly.png)은 모두 7번에 비울 수 있어요. 지난주처럼 Melon부터 누르면 이번엔 8번이 걸립니다. **YouTube Music 하나를 먼저 빼면 Melon 셋이 모여요.**
 
 [출처: GenRank.com](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2) 한국어 전국 측정, 2026년 12월 13일(7.1)과 20일(7.2). 같은 서비스가 같은 질문에 답한 순서를 비교했어요. 월요일마다 새 자료가 준비되면 [다음 문제](https://juljulpang.pages.dev/#monday)가 열려요.
 

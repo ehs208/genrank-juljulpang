@@ -224,7 +224,9 @@ function findTrack(track) {
   picked.append(el('b',track.title.length>9?'wide-name':'',track.player+'P  '+track.title))
   const links=el('div','search-links')
   for (const {label,href} of searches(track.title)) {
-    const a=el('a','',label+'에서 찾기')
+    const a=el('a','',label)
+    a.append(el('span','search-verb','에서 찾기'))
+    a.setAttribute('aria-label',track.title+', '+label+'에서 찾기, 새 탭')
     a.href=href
     a.target='_blank'
     a.rel='noopener noreferrer'
