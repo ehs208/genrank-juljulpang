@@ -76,3 +76,30 @@ test('완주 기록과 공유 문구에는 두 시작점의 이름과 최소 횟
   assert.match(fact.summary,/1판.*피자.*최소/)
   assert.equal(fact.text,turningPoint([level],[[2,0,0,0,1,2]]).text)
 })
+
+test('풀이에 쓴 첫 선택을 남기고 지우는 순서와 답변별 번개를 그대로 재생한다', async()=>{
+  const {candidates}=await import('../public/lib/levels.mjs')
+  const rows=make(['ABC','BCA','BCD','CBDA']).rows
+  rows.forEach((x,i)=>{x.lane=i;x.domains=i===0?['other.test']:['shared.test']})
+  const pool=candidates({questions:[{topic:'pizza',lines:rows}]})
+  assert.ok(pool.length)
+  for (const level of pool) {
+    const solve=rules.solver(level.rows)
+    assert.deepEqual(level.opening,solve().choices.map(({count,moves})=>({count,moves})))
+    const reached=new Set()
+    function verify(at) {
+      if (reached.has(at.join(','))) return
+      reached.add(at.join(','))
+      const here=solve(at)
+      for (const c of here.choices) {
+        const next=rules.take(level.rows,at,c.lane)
+        const tail=solve(next.at)
+        assert.equal(c.moves,1+tail.moves)
+        assert.equal(c.bonus,Number(next.shared.length>0)+tail.bonus)
+        assert.equal(c.count,next.lanes.length)
+        verify(next.at)
+      }
+    }
+    verify(rules.position(level.rows))
+  }
+})

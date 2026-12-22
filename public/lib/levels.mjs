@@ -55,6 +55,7 @@ function analyze(topic, rows, excerpt=false) {
   const key = topic + ':' + rows.map(r => r.lane).join('') + ':' + rows[0].stops.length
   return {
     key, topic, rows, total, par, bonus, ceiling: (total - par) * 100 + bonus * 10,
+    opening:choices.map(({count,moves})=>({count,moves})),
     decisions, traps, bursts, peak, bonusFork, starts: choices.length, first: choices[0].count,
     gap: choices.at(-1).moves - par
   }

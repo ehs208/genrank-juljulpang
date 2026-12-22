@@ -36,34 +36,64 @@ export function take(rows, at, i) {
 // Optimize tap count, then the number of moves with a shared citation.
 // Every step removes at least one item. Four rows of four have at most 625 states.
 export function solver(rows) {
-  const cache = new Map()
-  const links = new Map()
-  function visit(at) {
-    const key = at.join(',')
-    if (cache.has(key)) return cache.get(key)
-    const next = new Map()
-    for (let i = 0; i < rows.length; i++) {
-      const item = rows[i].stops[at[i]]
-      if (!item) continue
-      if (!next.has(item.id)) next.set(item.id, [])
-      next.get(item.id).push(i)
-    }
-    const choices = []
-    for (const lanes of next.values()) {
-      const id = lanes.join(',')
-      if (!links.has(id)) links.set(id, Number(linkedDomains(rows, lanes).length > 0))
-      const p = at.slice()
-      for (const i of lanes) p[i]++
-      const result = visit(p)
-      choices.push({ lane: lanes[0], count: lanes.length, moves: result.moves + 1,
-        bonus: result.bonus + links.get(id) })
-    }
-    choices.sort((a,b) => a.moves - b.moves || b.bonus - a.bonus || b.count - a.count || a.lane - b.lane)
-    const answer = { moves: choices[0]?.moves ?? 0, bonus: choices[0]?.bonus ?? 0, choices }
-    cache.set(key, answer)
-    return answer
+  const width=rows.length
+  const positions=position(rows)
+  let states=1
+  const stride=rows.map(row=>{
+    const step=states
+    states*=row.stops.length+1
+    return step
+  })
+  // In a course there are at most 16 moves. One saved tap outweighs every
+  // possible citation bonus, so an integer can compare both objectives.
+  const base=size(rows)+1
+  const cache=new Int32Array(states).fill(-1)
+  const links=new Int8Array(1<<width).fill(-1)
+  const saved=[]
+  function bonus(mask) {
+    if (links[mask]!==-1) return links[mask]
+    const lanes=[]
+    for (let i=0;i<width;i++) if (mask & (1<<i)) lanes.push(i)
+    return links[mask]=Number(lanes.length>1 && linkedDomains(rows,lanes).length>0)
   }
-  return (at = position(rows)) => visit(at)
+  function visit(key,choices) {
+    if (!choices && cache[key]!==-1) return cache[key]
+    let used=0,best=Infinity
+    for (let i=0;i<width;i++) {
+      if (used & (1<<i)) continue
+      const item=rows[i].stops[positions[i]]
+      if (!item) continue
+      let mask=0,count=0,next=key
+      for (let j=i;j<width;j++) {
+        if (rows[j].stops[positions[j]]?.id!==item.id) continue
+        mask|=1<<j
+        count++
+        next+=stride[j]
+      }
+      used|=mask
+      for (let j=i;j<width;j++) if (mask & (1<<j)) positions[j]++
+      const cost=base-bonus(mask)+visit(next)
+      for (let j=i;j<width;j++) if (mask & (1<<j)) positions[j]--
+      if (cost<best) best=cost
+      if (choices) {
+        const moves=Math.ceil(cost/base)
+        choices.push({lane:i,count,moves,bonus:moves*base-cost})
+      }
+    }
+    return cache[key]=best===Infinity?0:best
+  }
+  return (at=position(rows))=>{
+    let key=0
+    for (let i=0;i<width;i++) {
+      positions[i]=at[i]
+      key+=stride[i]*at[i]
+    }
+    if (saved[key]) return saved[key]
+    const choices=[]
+    visit(key,choices)
+    choices.sort((a,b)=>a.moves-b.moves || b.bonus-a.bonus || b.count-a.count || a.lane-b.lane)
+    return saved[key]={moves:choices[0]?.moves??0,bonus:choices[0]?.bonus??0,choices}
+  }
 }
 
 export function initial(level) {
@@ -155,7 +185,7 @@ export function decision(level, path) {
 export function openingStudy(levels) {
   const out = {playable:levels.length, comparable:0, smaller:0, equal:0, larger:0}
   for (const level of levels) {
-    const {choices} = solver(level.rows)()
+    const choices = level.opening ?? solver(level.rows)().choices
     const largest = Math.max(...choices.map(c=>c.count))
     const big = choices.find(c=>c.count===largest)
     const small = choices.find(c=>c.count<largest)
