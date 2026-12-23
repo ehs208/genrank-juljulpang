@@ -3,6 +3,7 @@ import { bandButton, bandName, color, trioPoster } from './trioart.mjs'
 import { brand } from './article.mjs'
 import { courseHash } from './share.mjs'
 import { playRecording, recordingOn } from './sound.mjs'
+import { mountNeedle } from './needleview.mjs'
 import { icon } from './art.mjs'
 
 function previous(group,value) {
@@ -17,13 +18,17 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   let jump=document.querySelector('.mast .trio-open')
   const group=home&&trios(board)[0]
   const savedRoot=archived && root
+  const savedDeck=archived && document.getElementById('dig')
   if (savedRoot && group) {
+    savedDeck?.remove()
     savedRoot.remove()
     root=null
   }
   const visible=group && (!root || root.dataset.topic===group.topic)
   if (root) root.hidden=!visible
   if (jump) jump.hidden=!visible
+  const deck=document.getElementById('dig')
+  if (deck) deck.hidden=!visible
   if (!visible) return
   if (!root) {
     const cast=archived?previous(group,document.body.dataset.prelude):null
@@ -45,6 +50,7 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   const official=get('[data-concert]'),mine=get('[data-trio-clip]')
   const swap=get('[data-swap]'),reason=get('.trio-reason')
   const go=get('.trio-go'),clear=get('[data-clear]')
+  const club=get('.club'),controls=get('.trio-controls')
   const line=get('.trio-line'),label=get('.concert-label')
   const before=previous(group,root.dataset.before)
   const title=archived?'앙코르 미션':currentWeek?'이번 주 미션':'지난 미션'
@@ -54,7 +60,24 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   const hint=title+', AI 세 곳으로 합주하기'+(before?', '+get('[data-concert] span').textContent:'')
   jump.setAttribute('aria-label',hint)
   jump.title=hint
-  const caption=before?(currentWeek && !archived?'지난주와 이번 주':'두 주를 이어서'):rows.length+'곳의 첫 세 추천'
+  const summary=get('.concert-bar').dataset.change
+  const caption=summary?label.textContent:before?(currentWeek && !archived?'지난주와 이번 주':'두 주를 이어서'):rows.length+'곳의 첫 세 추천'
+  const sticker=document.createElement('strong')
+  if (summary) {
+    sticker.className='two-count'
+    for(const text of summary.split('|')) {
+      const row=document.createElement('b')
+      row.textContent=text
+      sticker.append(row)
+    }
+    jump.append(sticker)
+  }
+  function result(finished) {
+    const showChange=!!(summary && finished)
+    jump.classList.toggle('two-weeks',showChange)
+    jump.title=showChange?summary.replace('|',', ')+', 두 주 비교하기':hint
+    jump.setAttribute('aria-label',jump.title)
+  }
   const name=lane=>bandName(board,rows.find(r=>r.lane===lane))
   const choices=[]
   let playing,frame
@@ -65,7 +88,11 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
       item.classList.remove('on-beat')
     }
   }
+  function restoreControls() {
+    if (controls.previousElementSibling===club) swap.after(controls,line)
+  }
   function show() {
+    restoreControls()
     const {names,rows:chosen,won,code,better}=inspectTrio(group,choices,archived?[]:pool)
     for (const [i,b] of keys.entries()) {
       b.disabled=false
@@ -211,12 +238,41 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
     show()
     if (choices.length===3) get('.trio-controls').scrollIntoView({block:'nearest'})
   })
+  const dig=document.getElementById('dig')
+  for (const go of root.querySelectorAll('[data-jump="dig"]')) listen(go,stop)
+  const audition=dig?.querySelector('[data-audition]')
+  if (audition) listen(audition,()=>{
+    stop()
+    official.focus({preventScroll:true})
+    club.scrollIntoView({block:'start'})
+    play(official)
+  })
+  mountNeedle({root:dig,group,board,before,listen,stop,signal:events.signal,linkTo:!archived && document.documentElement.dataset.site && rootPath,
+    lineup(lanes) {
+      stop()
+      choices.splice(0,3,...lanes)
+      show()
+      // A performance started from the other puzzle needs the stage and stop button together.
+      if (controls.getBoundingClientRect().bottom-club.getBoundingClientRect().top>innerHeight-36) {
+        club.after(controls,line)
+      }
+      mine.focus({preventScroll:true})
+      club.scrollIntoView({block:'start'})
+      play(mine)
+    }})
   official.disabled=false
   label.textContent=caption
   show()
-  return {root,dispose(){
+  return {root,result,dispose(){
     stop()
+    result(false)
+    restoreControls()
+    sticker.remove()
     events.abort()
+    if (savedDeck) {
+      if (dig) dig.replaceWith(savedDeck)
+      else root.after(savedDeck)
+    } else if (archived) dig?.remove()
     if (savedRoot) root.replaceWith(savedRoot)
     else if (archived) {root.remove();jump.remove()}
   }}

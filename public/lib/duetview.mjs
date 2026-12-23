@@ -1,5 +1,6 @@
 import { el, button, symbol, stageView, skins, source } from './view.mjs'
-import { jelly } from './art.mjs'
+import { destinations } from './players.mjs'
+import { glove, jelly } from './art.mjs'
 import { initial } from './game.mjs'
 import { topicsKO } from './levels.mjs'
 import { serviceName } from './insights.mjs'
@@ -41,7 +42,7 @@ function trackButton(count) {
 }
 
 // Render this same component for the first HTML, screenshots and live play.
-export function duelStage(board,match,player=1,trackCount=0,stage=player-1) {
+export function duelStage(board,match,player=1,trackCount=0,stage=player-1,showTracks=!!trackCount) {
   const level=match.boards[stage%2]
   const colors=skins({rows:match.boards.flatMap(b=>b.rows)})
   const view=stageView(level,board,0,null,'duet',{score:0},[],colors)
@@ -65,21 +66,30 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1) {
   total.replaceChildren(original)
   const caption=root.querySelector('.occasion')
   const controls=root.querySelector('.controls')
-  controls.replaceChildren(button('혼자 7판','solo','star'),trackButton(trackCount))
+  const second=showTracks?trackButton(trackCount):button('대결 고르기','pickmatch','compare')
+  second.setAttribute('aria-haspopup','dialog')
+  controls.replaceChildren(button('혼자 7판','solo','star'),second)
+  const instruction=el('div','press-here')
+  const hand=el('span')
+  hand.setAttribute('aria-hidden','true')
+  hand.innerHTML=glove()
+  instruction.append(hand,tip)
+  view.machine.after(instruction)
   if (stage>0 && match.changed>=0) {
     view.nodes[match.changed].rail.classList.add('switch-lane')
   }
   function update(state,motion=false,temporary=false) {
     view.update(state,'',-1,motion)
     caption.hidden=false
+    instruction.classList.toggle('first-touch',!state.path.length)
     if (state.removed===level.total) {
       title.textContent=state.path.length+'번에 다 비웠어!'
       tip.textContent=['친구에게 폰을 건네주세요.','이제 두 판을 맞바꿔요.','1P에게 폰을 돌려주세요.','다음 곡을 고를 사람은?'][stage]
       caption.hidden=true
     } else if (state.path.length) {
       title.replaceChildren(player+'P, ',el('em','',(level.total-state.removed)+'개'),' 남았어!')
-      tip.textContent=temporary?'새로고침하면 이 수가 사라져요.':rule
-      caption.textContent=stage===0 && state.path.length===1?'한 수에 한 박! 끝나면 둘의 합주를 들어요.':
+      tip.textContent=rule
+      caption.textContent=temporary?'새로고침하면 이 수가 사라져요.':stage===0 && state.path.length===1?'한 수에 한 박! 끝나면 둘의 합주를 들어요.':
         ['이 판을 비우고 폰을 넘겨요.','이 판 다음엔 1P가 푼 판에 도전해요.',
         '이 판을 비우면 1P 차례예요.','다 비우면 두 판 합계로 승부해요.'][stage]
     } else {
@@ -107,7 +117,8 @@ function stamp(board,topic) {
 
 function answerLines(board,level,changed) {
   const box=el('div','duet-lines')
-  box.append(el('h3','',board.questions.find(q=>q.topic===level.topic).question))
+  box.append(el('h3','',board.questions.find(q=>q.topic===level.topic).question),
+    el('p','','각 AI의 답변에 나온 순서예요. 맨 아래가 1위예요.'))
   const list=el('ol')
   for (const [i,row] of level.rows.entries()) {
     const line=el('li')
@@ -293,7 +304,42 @@ export function proofView(board,duo,{counts,byTopic,flipShapes}) {
   return box
 }
 
-function findTrack(track) {
+function choosePlayer(board,track,services) {
+  const list=el('div','player-search')
+  const q=board.questions.find(row=>row.topic==='music')
+  list.append(el('h3','',track.player+'P가 고른 곡, '+track.title),
+    el('p','',q.question))
+  const links=el('div','player-urls')
+  const examples=services.filter(s=>s.rank<3)
+  const deeper=services.filter(s=>s.rank===3)
+  if (examples.length && deeper.length) list.append(el('p','player-fact',
+    '2위에서 멈추면 '+deeper.map(s=>s.item.name).join(', ')+' 추천을 놓쳐요.'))
+  for (const {item,rank,lane,label,href} of services) {
+    const a=el('a')
+    a.href=href
+    a.rel='noopener noreferrer'
+    a.target='_blank'
+    const info=el('span')
+    info.append(el('b','',item.name),el('small','',artist(board,{lane})+' '+rank+'위'))
+    const action=el('strong','',label==='YouTube'?'YouTube에서 찾기':'곡 찾기')
+    a.setAttribute('aria-label',item.name+', '+artist(board,{lane})+' '+rank+'위. '+label+'에서 '+track.title+' 찾기, 새 탭')
+    action.append(symbol('eject'))
+    a.append(info,action)
+    links.append(a)
+  }
+  list.append(links,el('p','player-caveat','1~3위에 나온 앱 중 검색 가능한 곳만 골랐어요. 가장 앞에 나온 예시를 하나씩 표시해요.'))
+  const sleeve=document.getElementById('dig')
+  if (sleeve && !sleeve.hidden && document.getElementById('trio')?.dataset.topic===q.topic) {
+    const jump=el('button','player-dig',sleeve.querySelector('h2').textContent+' 직접 도전')
+    jump.type='button'
+    jump.dataset.jump='dig'
+    jump.onclick=()=>jump.closest('dialog').close()
+    list.append(jump)
+  }
+  return list
+}
+
+function findTrack(track,more) {
   const picked=el('div','picked')
   picked.dataset.player=track.player
   picked.append(el('b',track.title.length>9?'wide-name':'',track.player+'P  '+track.title))
@@ -307,6 +353,16 @@ function findTrack(track) {
     a.rel='noopener noreferrer'
     a.append(symbol('eject'))
     links.append(a)
+  }
+  if (more) {
+    const option=el('button','more-players','전체 '+more.count+'곳')
+    option.type='button'
+    option.setAttribute('aria-label',track.title+', 추천 앱 '+more.count+'곳에서 찾기')
+    option.setAttribute('aria-haspopup','dialog')
+    option.onclick=more.open
+    option.append(symbol('next'))
+    links.append(option)
+    links.classList.add('multi')
   }
   picked.append(links)
   return picked
@@ -377,7 +433,7 @@ function recordingStrip(duo) {
   return strip
 }
 
-function outcome(board,duo) {
+function outcome(board,duo,picker) {
   const {winner,taps,rounds}=duo.result
   const box=el('section','duet-result')
   const intro=el('div','result-title')
@@ -416,7 +472,7 @@ function outcome(board,duo) {
       if (!e.isComposing && e.key==='Enter') { e.preventDefault(); save.click() }
     }
     controls.append(input,save)
-    const note=el('p','track-note',(!winner&&!picked?'두 곡을 담으면':'담으면')+' 멜론이나 YouTube에서 찾아요.')
+    const note=el('p','track-note',(!winner&&!picked?'두 곡을 담고':'곡을 담고')+' 검색할 앱을 골라요.')
     note.id='pick-note'
     input.setAttribute('aria-describedby',note.id)
     panel.append(turn,controls,note)
@@ -424,7 +480,14 @@ function outcome(board,duo) {
     box.classList.add('album')
     intro.querySelector('h2').textContent='둘이 만든 합주'
     panel.append(el('p','album-note',(winner?winner+'P 승리':'무승부')+'! 두 사람의 연주를 차례로 듣고 함께 들어요.'))
-  } else panel.append(...duo.currentTracks.map(findTrack))
+  } else {
+    const music=board.questions.find(q=>q.topic==='music')
+    for (const track of duo.currentTracks) {
+      const services=destinations(music,track.title)
+      const more=services.some(s=>s.label!=='YouTube' && s.label!=='멜론')
+      panel.append(findTrack(track,more?{count:services.length,open:()=>picker(track,services)}:null))
+    }
+  }
   const compare=el('div','song-proof')
   const routes=duo.match.boards.map(firstMoves)
   const difference=openingChange(duo.match,routes)
@@ -449,7 +512,11 @@ function outcome(board,duo) {
   const tryAgain=turn?turnName(turn)+'부터 다시 두기':explain
   const open=button(tryAgain,'proof','next','open-proof')
   open.setAttribute('aria-haspopup','dialog')
-  compare.append(heading,el('strong','',turn?turn.record+'번 걸린 판을 '+turn.level.par+'번에?':choice),open)
+  const unique=flip && routes.every(r=>r[0].moves<r[1].moves)
+  const first=unique && routes.map(r=>r[0].item.name).join(' → ')
+  const clue=first && first.length<=24?'첫 수는 '+first:
+    turn?turn.record+'번 걸린 판을 '+turn.level.par+'번에?':choice
+  compare.append(heading,el('strong','',clue),open)
   const actions=el('div','duet-actions')
   if (duo.album) actions.append(button('혼자 7판','solo','star'),button('내 선곡전','duet','note'))
   else actions.append(trackButton(duo.tracks.length),button('한 판 더','round','replay'))
@@ -531,6 +598,11 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
   const duo=mix ? replayMix(book,mix) : session(book,(encore?'encore:':'')+board.reference)
   if (!duo) return null
   let view,lock=0,timer=0,clip,playing,frame=0
+  function picker(track,services) {
+    playing?.stop()
+    dialog('어디서 찾을까요?',choosePlayer(board,track,services))
+    syncSource(source(board,'music'))
+  }
   function recording() {
     return clip??=synthesize(scoreNotes(duo.match,duo.paths))
   }
@@ -579,10 +651,10 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     lock=0
     main.inert=false
     setStage(duo.player-1)
-    footer()
     const phase=duo.phase
     if (phase==='play') {
-      view=duelStage(board,duo.match,duo.player,duo.tracks.length,duo.stage)
+      const tracks=duo.tracks.length
+      view=duelStage(board,duo.match,duo.player,tracks,duo.stage,!!tracks || duo.canReturn || duo.temporary)
       if (encore) {
         const home=button('기본 대결로','duet','replay')
         view.root.querySelector('[data-action=solo]').replaceWith(home)
@@ -591,8 +663,9 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       main.replaceChildren(view.root)
     } else {
       view=null
-      main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo))
+      main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo,picker))
     }
+    footer()
     article(duo.match,book,phase==='done')
     if (focus) {
       if (phase==='play'||phase==='pass') window.scrollTo(0,0)
@@ -739,7 +812,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
   return {show,tap,actions,level,album:!!duo.album,stop(){clearTimeout(timer);playing?.stop()},
     idle:()=>duo.phase==='play' && !duo.stage && !duo.state.path.length,
     guide:()=>[el('h3','','스피커 하나, 친구 둘. 다음 곡은 누가?'),
-      el('p','',prompt),el('p','','한 줄이 AI 한 곳의 추천이에요. '+rule),
+      el('p','',prompt),el('p','','한 줄은 각 AI의 답변에 나온 순서예요. 맨 아래가 1위예요. '+rule),
       el('p','','한 판씩 푼 뒤 판을 바꿔 한 번 더! 두 사람 모두 같은 두 판을 풀어요. 힌트나 무르기 없이 누른 횟수를 더해요. 숫자 키 1~4로도 눌러요.'),
       el('p','','끝나면 둘이 누른 순서가 합주가 돼요. 한 번에 한 박, 추천 1위부터 레, 미, 파샵, 라예요. 같이 터진 젤리는 동시에 울려요. 담은 노래는 녹음하지 않아요.'),
       el('p','','비기면 한 곡씩 담아요. 매주 월요일 새 측정이 준비되면 다음 대결이 열려요.'),

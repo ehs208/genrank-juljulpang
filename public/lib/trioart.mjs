@@ -3,6 +3,7 @@ import { serviceName } from './insights.mjs'
 import { topicsKO } from './levels.mjs'
 import { source } from './view.mjs'
 import { icon } from './art.mjs'
+import { digPoster } from './needleview.mjs'
 import { phrase, priorOrder } from './trio.mjs'
 
 export const color=[0,4,1,2,3,5]
@@ -87,14 +88,16 @@ export function trioPoster(board,group,before=null,previousWeek='') {
   const proof=(before?performance(previousWeek,first):'')+performance(board.week,second)
   const rowButtons=rows.map(r=>'<button type="button" class="voice" data-voice="'+r.lane+'" aria-pressed="false" disabled><span class="voice-light" aria-hidden="true"></span>'+
     '<strong>'+esc(bandName(board,r))+'</strong><span class="voice-picks">'+r.stops.map(s=>'<span class="pick-name">'+esc(s.name)+'</span>').join('<i aria-hidden="true"> › </i>')+'</span></button>').join('')
+  const dig=digPoster(board,group,before,previousWeek,then,now)
   const meter=Array.from({length:max},()=>'<i></i>').join('')
   return `<section id="trio" data-topic="${group.topic}" data-before="${together}" tabindex="-1" aria-labelledby="trio-title">
   <header><button type="button" data-jump="game" aria-label="선곡전으로 돌아가기">${icon('next')}선곡전</button><strong>이번 주 미션</strong><a href="${esc(source(board,q.topic))}" target="_blank" rel="noopener noreferrer">${esc(topicsKO[q.topic])} 원문 ${icon('eject')}</a></header>
   <h2 id="trio-title">AI 세 곳으로 ${title} <em>${max}개</em> 모으기</h2>
   <p class="trio-invite">세 줄을 골라요. 1~3위에 겹친 이름은 한 번만!</p>
-  <div class="club">${stage()}<div class="concert-bar">
+  <div class="club">${stage()}<div class="concert-bar"${dig.change?' data-change="'+dig.change+'"':''}>
     <button type="button" data-concert disabled>${icon('play')}<span>${hear}</span></button>
-    <p class="concert-label">${then?'지난주와 이번 주':rows.length+'곳의 첫 세 추천'}</p>
+    ${dig.change?dig.jump:''}
+    <p class="concert-label">${dig.caption || (then?'지난주와 이번 주':rows.length+'곳의 첫 세 추천')}</p>
   </div></div>
   <div class="trio-counter"><strong class="trio-score" role="status">0개 / ${max}개</strong><span class="trio-meter" aria-hidden="true">${meter}</span><button type="button" data-clear disabled>다시 고르기</button></div>
   <div class="voices" role="group" aria-label="추천 1위부터 3위까지, 세 곳 선택">${rowButtons}</div>
@@ -102,6 +105,7 @@ export function trioPoster(board,group,before=null,previousWeek='') {
   <button type="button" data-swap hidden></button>
   <div class="trio-controls"><button type="button" data-trio-clip disabled>${icon('play')}<span>내 합주 듣기</span></button><a class="trio-go" hidden>이 셋으로 7판</a></div>
   <p class="trio-line" role="status"></p>
+  ${dig.change?'':dig.jump}
   <details class="trio-proof">
     <summary>어떤 조합이 가장 많이 찾을까?</summary>
     <p>${esc(q.question)}</p>${commonSet}
@@ -114,5 +118,5 @@ export function trioPoster(board,group,before=null,previousWeek='') {
   <footer><span>측정 주 ${when}</span><a target="_blank" rel="noopener noreferrer" href="${esc(source(board,q.topic))}">출처: GenRank.com</a></footer>
   <a class="trio-current" href="#trio" hidden>이번 주 미션 열기</a>
   <button type="button" data-jump="game">선곡전으로 돌아가기</button>
-  </section>`
+  </section>${dig.html}`
 }

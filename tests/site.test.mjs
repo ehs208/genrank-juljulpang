@@ -304,3 +304,26 @@ test('지난 일요일에 만료된 온전한 도전장은 다시 시키지 않�
   await assert.rejects(load({...old,week:'bad'}),/invalid-data/)
   await assert.rejects(load({...old,week:weekAt(Date.now()+7*86400000)}),/invalid-data/)
 })
+
+test('앞의 두 자리만 읽을 때 빠지는 이름을 집계하고 처음 확인된 AI를 본문과 설명에 함께 쓴다',async()=>{
+  const {firstSeen, journal}=await import('../public/lib/article.mjs')
+  const {pagePlan,release}=await model()
+  const b=release(board(),null,now).current
+  const q=b.questions.find(q=>q.topic==='music')
+  const data=firstSeen(q)
+  assert.deepEqual(data.hits.map(n=>n.name),['감자 & 콩','B','C','D'])
+  assert.deepEqual(data.later.map(n=>n.name),['D'])
+  assert.equal(data.later[0].rank,3)
+  assert.deepEqual(data.later[0].lanes,[2,3])
+  const plan=pagePlan(b)
+  const text=journal('/puzzle/',b,plan.find(p=>p.path==='question/music/'))
+  assert.match(text,/2위까지 읽으면 4개 중 3개/)
+  assert.ok(text.includes('href="/puzzle/brand/music/'+data.later[0].id+'/"'))
+  const c=plan.find(p=>p.question===q && p.item?.name==='C')
+  assert.match(c.description,/Four 1위/)
+  assert.match(journal('/puzzle/',b,c),/가장 앞에 나온 곳은 <strong>Four 1위/)
+  const short={answers:[{lane:3,stops:[{id:'x',name:'X',rank:1},{id:'y',name:'Y',rank:5}]}],lines:q.lines}
+  assert.deepEqual(firstSeen(short).later.map(i=>i.rank),[5])
+  assert.equal(firstSeen(short).hits.length,2)
+  assert.match(journal('/puzzle/',b,plan[0]),/8개 질문에서 2위까지만 읽으면/)
+})

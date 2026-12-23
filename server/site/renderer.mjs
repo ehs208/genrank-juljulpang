@@ -21,7 +21,7 @@ export async function renderer(assets) {
         '<!doctype html><html lang="ko"><head><link rel="stylesheet" href="/style.css"></head><body></body></html>'})
       const file=url.slice(base.length)
       if (!url.startsWith(base) || !assets.has(file)) return route.abort()
-      return route.fulfill({body:assets.get(file),contentType:file.endsWith('.css')?'text/css':'text/javascript'})
+      return route.fulfill({body:assets.get(file),contentType:file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/javascript'})
     })
     await page.goto(base,{waitUntil:'load'})
     await page.addStyleTag({content:styles})

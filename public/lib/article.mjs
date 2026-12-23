@@ -28,7 +28,7 @@ export function encounters(board, q, id) {
     const stop=row.stops[hit]
     const neighbor=row.stops[hit===0?1:hit-1]
     return [{name,stop,neighbor,lane:row.lane}]
-  })
+  }).sort((a,b)=>a.stop.rank-b.stop.rank)
 }
 
 // Prefer a comparison that can be seen in both directions on the opening board.
@@ -148,6 +148,50 @@ function pairText(root,board,page) {
     ${action}${credit(board,page.question)}</section>`
 }
 
+// A missing second item does not make the next measured item the second.
+// Count each (question, entity) once at its earliest observed rank.
+export function firstSeen(q) {
+  const byId=new Map()
+  for(const {lane,stops} of comparisonQuestion(q).lines) {
+    for(const {id,name,rank} of stops) {
+      if (rank>6) continue
+      const hit=byId.get(id)
+      if (!hit || rank<hit.rank) byId.set(id,{id,name,rank,lanes:[lane]})
+      else if (rank===hit.rank) hit.lanes.push(lane)
+    }
+  }
+  const hits=[...byId.values()]
+  const later=hits.filter(item=>item.rank>2).sort((a,b)=>a.rank-b.rank)
+  return {hits,later,early:hits.length-later.length}
+}
+
+function readingWindow(root,board,page) {
+  if (page.questions?.length) {
+    const entries=page.questions.map(q=>({q,...firstSeen(q)}))
+    const count=key=>entries.reduce((n,r)=>n+key(r),0)
+    const total=count(r=>r.hits.length),early=count(r=>r.early)
+    if (total===early) return ''
+    const most=entries.reduce((a,b)=>a.later.length>=b.later.length?a:b)
+    return '<section class="reading-window"><h3>'+entries.length+'개 질문에서 2위까지만 읽으면</h3>'+
+      '<p>6위 안에서 확인한 이름 '+total+'개 중 <strong>'+early+'개</strong>가 보여요. 나머지 '+(total-early)+'개는 3위 이후에만 나와요. 같은 이름은 질문마다 한 번씩 셌어요.</p>'+
+      '<p>'+link(root,question(most.q))+' 질문에서만 '+most.later.length+'개를 더 만날 수 있어요.</p>'+credit(board,most.q)+
+      '<details><summary>질문별로 확인한 이름과 근거</summary><ul class="questions">'+entries.map(({q,hits,early})=>
+        '<li>'+link(root,question(q))+' 전체 '+hits.length+'개 중 2위까지 '+early+'개'+credit(board,q)+'</li>').join('')+
+      '</ul></details></section>'
+  }
+  if (page.kind!=='question') return ''
+  const q=page.question
+  const {hits,later,early}=firstSeen(q)
+  if (!later.length) return ''
+  const more=later.map(hit=>{
+    const lanes=hit.lanes.map(i=>esc(serviceName(board.services[i],board.services))).join(', ')
+    return '<li>'+link(root,brand(q,hit))+' <span>'+lanes+' '+hit.rank+'위</span></li>'
+  }).join('')
+  return '<section class="reading-window"><h3>2위까지 읽으면 '+hits.length+'개 중 '+early+'개</h3>'+
+    '<p>나머지 '+later.length+'개는 3위 이후에만 보여요. 6위 안에서 순번이 확인된 이름마다 가장 앞선 자리만 골랐어요.</p>'+
+    '<ul class="later-names">'+more+'</ul>'+credit(board,q)+'</section>'
+}
+
 function subject(board,page) {
   const q=page.question
   if (page.kind!=='brand') return ''
@@ -155,7 +199,10 @@ function subject(board,page) {
     const sequence=[stop,neighbor].sort((a,b)=>a.rank-b.rank).map(s=>esc(s.name)+' '+s.rank+'위')
     return '<li><b>'+esc(name)+'</b><span>'+sequence.join(' → ')+'</span></li>'
   }).join('')
+  const first=page.visits[0]
+  const same=page.visits.filter(v=>v.stop.rank===first.stop.rank).map(v=>esc(v.name)).join(', ')
   return `<section><h3>${esc(page.label)}, 몇 번째에 나왔을까?</h3>
+    <p>가장 앞에 나온 곳은 <strong>${same} ${first.stop.rank}위</strong>예요. ${first.stop.rank>2?'2위까지만 읽으면 이 이름은 보이지 않아요.':''}</p>
     <p>답변 ${comparisonQuestion(q).lines.length}개 중 6위 안에서 확인한 ${page.visits.length}개예요. 같은 답변의 다른 이름 하나와 함께 읽어 보세요.</p>
     <ul class="visits">${list}</ul>${credit(board,q)}</section>`
 }
@@ -207,6 +254,7 @@ export function journal(root,board,page) {
     ${credit(board,q)}</header>
     ${duelText(root,board,page)}
     ${subject(board,page)}
+    ${readingWindow(root,board,page)}
     ${nextNames(root,board,page)}
     ${page.duel?'':forkText(board,page)}
     ${pairText(root,board,page)}

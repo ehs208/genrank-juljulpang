@@ -216,7 +216,7 @@ test('the public file list works with no UI present and blocks sensitive or unli
   ]) assert.equal((await call(path)).status, 404, path)
 })
 
-test('only the expected local HTML, CSS, JS and SVG files are served, with no symbolic links', async t => {
+test('only the expected local HTML, CSS, JS, SVG and font files are served, with no symbolic links', async t => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'queue-static-')))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const server = join(dir, 'server')
@@ -233,7 +233,7 @@ test('only the expected local HTML, CSS, JS and SVG files are served, with no sy
   await rm(join(root, 'lib'))
   for (const [name, type] of [
     ['index.html', 'text/html'], ['style.css', 'text/css'], ['app.mjs', 'text/javascript'],
-    ['icon.svg', 'image/svg+xml']
+    ['icon.svg', 'image/svg+xml'], ['jua.woff2', 'font/woff2'], ['jua.txt', 'text/plain']
   ]) {
     await writeFile(join(root, name), name)
     const result = await call('/' + name + '?v=1')

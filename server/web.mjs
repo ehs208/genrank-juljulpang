@@ -8,14 +8,14 @@ import { unavailable } from '../public/lib/http.mjs'
 
 const types = {
   html: 'text/html; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
-  css: 'text/css; charset=utf-8', svg: 'image/svg+xml',
+  css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2',
   txt: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8'
 }
 const root = fileURLToPath(new URL('../public/', import.meta.url))
 const publicNames = new Set([
-  'index.html', 'style.css', 'app.mjs', 'icon.svg',
+  'index.html', 'style.css', 'app.mjs', 'icon.svg', 'jua.woff2', 'jua.txt',
   ...['start', 'article', 'catalog', 'game', 'draw', 'sound', 'music', 'view', 'http', 'art', 'share', 'insights',
-    'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview'].map(name => 'lib/' + name + '.mjs')
+    'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview','needle','needleview','players'].map(name => 'lib/' + name + '.mjs')
 ])
 
 
