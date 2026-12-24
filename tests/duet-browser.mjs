@@ -64,6 +64,12 @@ try {
           const music=bounds('.listen-board')
           if (music.top<bounds('.mast').bottom+6 || music.bottom>bounds('#foot').top-6 || music.right>=bounds('.duet-result').left) return 'recording controls overlap'
         }
+        const footer=document.querySelector('#foot').getBoundingClientRect()
+        const overlap=[...document.querySelectorAll('.duet-result :is(button,a,input)')].some(n=>{
+          const r=n.getBoundingClientRect()
+          return r.width && r.right>footer.left && r.left<footer.right && r.bottom>footer.top && r.top<footer.bottom
+        })
+        if (overlap) return 'footer covers the result'
         const covered=[...document.querySelectorAll('.duet-result button, .duet-result a, .duet-result input')].find(n=>{
           const r=n.getBoundingClientRect()
           return r.width && !n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))

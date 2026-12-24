@@ -41,7 +41,7 @@ const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
 const prior = () => board && board.week !== weekAt(Date.now())
 const currentMix=()=>location.pathname===homePath ? mixRequest(location.hash,document.body.dataset.encore) : null
 const concertDate=()=>edition.site && location.pathname===homePath &&
-  /^#(?:trio|dig)-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
+  /^#(?:trio|dig|pair)-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
 const encoreDate = () => edition.site && location.pathname===homePath &&
   (/^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1] || concertDate() || currentMix()?.encore)
 const weekly=$('monday')
@@ -376,8 +376,9 @@ async function load() {
   const encore=encoreDate()
   const monday=location.pathname===homePath && location.hash==='#monday'
   const performanceDate=concertDate()
+  const pairing=location.pathname===homePath && (location.hash==='#pair'||(!!performanceDate && location.hash.startsWith('#pair-')))
   const digging=location.hash==='#dig'||(!!performanceDate && location.hash.startsWith('#dig-'))
-  const band=location.pathname===homePath && (location.hash==='#trio'||digging||!!performanceDate)
+  const band=location.pathname===homePath && (location.hash==='#trio'||pairing||digging||!!performanceDate)
   const home=!location.hash || monday || (band && !performanceDate)
   if (performanceDate && performanceDate!==document.body.dataset.encore) return showError('edition-changed')
   const link = mix || parseLink(monday || band || encore || location.hash==='#solo'?'':location.hash)
@@ -428,15 +429,17 @@ async function load() {
         weeklyView(weekPlay(weekly,pool,board))
         weeklyAction(false)
       }
-      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix})
+      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix,pairs:trio?.pairs})
       if (duo) {
         duo.show(!monday && !band)
-        if (band && trio) {
+        if (pairing && trio?.pairs) {
+          duo.actions.pairs()
+        } else if (band && trio && !pairing) {
           const section=digging?$('dig')||trio.root:trio.root
           section.focus({preventScroll:true})
           section.scrollIntoView({block:'start'})
         } else if (band || (monday && (!weekly || weekly.hidden))) {
-          const note=el('p','',band?'이번에는 세 곳을 비교할 판이 없어요. 아래 선곡전으로 시작해 보세요.':'이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
+          const note=el('p','',pairing?'이번 측정은 짝을 비교할 음악 앱이 부족해요. 선곡전으로 시작하세요.':band?'이번에는 세 곳을 비교할 판이 없어요. 아래 선곡전으로 시작해 보세요.':'이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
           note.id='week-missing'
           main.prepend(note)
           main.focus({preventScroll:true})

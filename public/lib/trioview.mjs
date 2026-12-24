@@ -3,6 +3,7 @@ import { bandButton, bandName, color, trioPoster } from './trioart.mjs'
 import { brand } from './article.mjs'
 import { courseHash } from './share.mjs'
 import { playRecording, recordingOn } from './sound.mjs'
+import { pairQuiz } from './pairview.mjs'
 import { mountNeedle } from './needleview.mjs'
 import { icon } from './art.mjs'
 
@@ -263,7 +264,7 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   official.disabled=false
   label.textContent=caption
   show()
-  return {root,result,dispose(){
+  return {root,result,pairs:pairQuiz(board,group,before),dispose(){
     stop()
     result(false)
     restoreControls()

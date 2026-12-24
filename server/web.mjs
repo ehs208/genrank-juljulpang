@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../public/', import.meta.url))
 const publicNames = new Set([
   'index.html', 'style.css', 'app.mjs', 'icon.svg', 'jua.woff2', 'jua.txt',
   ...['start', 'article', 'catalog', 'game', 'draw', 'sound', 'music', 'view', 'http', 'art', 'share', 'insights',
-    'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview','needle','needleview','players'].map(name => 'lib/' + name + '.mjs')
+    'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview','needle','needleview','players','pairs','pairview'].map(name => 'lib/' + name + '.mjs')
 ])
 
 

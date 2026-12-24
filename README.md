@@ -1,6 +1,6 @@
 # 줄줄팡!
 
-**[친구랑 선곡전 시작](https://juljulpang.pages.dev/)**　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [여섯 앱을 일곱 번에 찾기](https://juljulpang.pages.dev/#dig-2026-12-20)
+**[친구랑 선곡전 시작](https://juljulpang.pages.dev/)**　 [앱 짝 맞히기](https://juljulpang.pages.dev/#pair)　 [혼자 7판](https://juljulpang.pages.dev/#solo)　 [여섯 앱을 일곱 번에 찾기](https://juljulpang.pages.dev/#dig-2026-12-20)
 
 스피커는 하나인데 듣고 싶은 노래가 다를 때, 폰 한 대로 다음 곡을 정해요.
 
@@ -15,6 +15,24 @@
 이긴 사람은 곡명을 적고 **담기**를 누르세요. **전체 6곳**을 열면 어디서 검색할지 고를 수 있어요. 누가 그 앱을 몇 위로 추천했는지도 나와요. YouTube Music은 YouTube 검색으로 이어져요. 곡명은 이 탭에만 남고, 검색 링크를 누를 때 선택한 곳에 전해집니다.
 
 [우리 합주 듣고 다시 두기](https://juljulpang.pages.dev/#mix/2026-12-20/0/2000112.220100.000112.220100)에서 두 사람이 누른 순서를 들어 보세요. 한 번에 한 박, 같이 터지면 화음이 돼요. [WAV](docs/duet.wav)나 합주 링크로 나눌 수 있어요. 링크에는 곡명이 들어가지 않아요.
+
+## 내 앱과 친구 앱, 한 AI가 같이 골랐을까?
+
+[12월 20일 짝 맞히기](https://juljulpang.pages.dev/#pair-2026-12-20)에서 각자 음악 앱을 하나씩 고르세요. 한 답에서 둘을 찾으려면 2위까지 보면 될까요? 3위까지 봐야 할까요? 어느 AI도 두 앱을 3위 안에 같이 넣지 않았을까요?
+
+<p>
+  <a href="docs/duo-pick.png"><img src="docs/duo-pick.png" width="31%" alt="각자 하나씩, YouTube Music과 Spotify를 선택"></a>
+  <a href="docs/duo-past.png"><img src="docs/duo-past.png" width="31%" alt="12월 13일에는 두 앱을 함께 보려면 3위까지 읽어야 한다"></a>
+  <a href="docs/duo-pair.png"><img src="docs/duo-pair.png" width="31%" alt="12월 20일에는 제미나이가 두 앱을 1위와 2위에 함께 놓았다. 아래에는 고른 곡을 찾는 두 링크가 있다"></a>
+</p>
+
+**여섯 AI가 저마다 고른 상위 세 앱은 한 곳도 바뀌지 않았는데, 2위 안에서 만나는 짝은 2쌍에서 4쌍으로 늘었어요.** 두 날짜를 눌러 실제 순위를 비교해 보세요. 제미나이에서 Spotify가 3위에서 2위로 올라 YouTube Music과 한 쌍이 됐어요. 네이버 AI 브리핑에서는 네이버 바이브가 올라 Melon과 짝이 됐고요.
+
+여섯 앱으로 만드는 서로 다른 15쌍 중 8쌍만 같은 답에서 3위 안에 함께 나와요. 각 답을 3위까지만 읽는다면 나머지 7쌍은 여러 답을 봐야 모을 수 있어요. 예를 들어 클로드의 12월 20일 답은 FLO가 3위, Spotify가 4위라 한 칸 더 읽으면 둘 다 보이지만 게임은 3위까지만 세요. [각 쌍을 계산하는 코드](public/lib/pairs.mjs)는 한 AI의 두 순위 중 더 뒤의 순위를 구한 뒤 여러 답 중 가장 앞선 값을 찾아요.
+
+대결에서 곡을 담고 **두 앱이 한 답에 같이 뜰까?** 를 누르면 답을 확인하고 둘이 고른 곳에서 같은 곡을 각자 찾을 수 있어요. 한 쌍의 첫 답만 기록하고, 새 측정으로 판이 바뀌면 다시 시작해요. 브라우저 저장을 막아도 현재 화면에서는 풀 수 있어요.
+
+[출처: GenRank.com](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2) 한국어 전국, 2026년 12월 13일과 20일 측정. 두 시점의 추천 순서를 비교했어요. 질문 원문은 새 측정이 나올 때 바뀔 수 있어요.
 
 ## 여섯 AI의 추천을 2위까지만 읽는다면?
 
@@ -109,6 +127,14 @@ npm start
 [판 생성기](public/lib/levels.mjs)가 여러 답변에서 실제 순서를 보존해 줄을 만들고, [풀이 코드](public/lib/game.mjs)가 각 줄에서 몇 개를 지웠는지 기억하면서 가장 적은 횟수를 찾습니다. 원래 순위가 빠져 있으면 뒷순위를 앞으로 당기지 않습니다. 추천 순서는 판매량이나 품질을 뜻하지 않습니다.
 
 젤리와 로고는 [SVG](public/lib/art.mjs), 터지는 효과는 [Canvas](public/lib/effects.mjs), 배경음은 [Web Audio](public/lib/music.mjs), 두 사람의 합주는 [직접 합성한 소리](public/lib/chorus.mjs)로 만들었습니다. 제목 글꼴은 [Jua](https://github.com/google/fonts/tree/main/ofl/jua)에서 필요한 글자를 추려 [OFL 1.1](public/jua.txt)에 따라 함께 제공합니다. 공개판은 Cloudflare Pages에서 동작하고, 매주 월요일 오전 9시 이후 첫 접속 때 새 자료를 확인합니다. 새 판이 준비될 때까지 지난 측정 날짜를 표시합니다.
+
+[주소별 제목과 설명](server/site/model.mjs), [첫 HTML과 원문 링크](server/site/html.mjs), [공유 그림 생성](server/site/build.mjs)은 같은 판을 사용해요. [여가](https://juljulpang.pages.dev/category/leisure/), [음악 앱](https://juljulpang.pages.dev/question/music/), [FLO](https://juljulpang.pages.dev/brand/music/2981e5008e5d/)를 각각 열면 설명과 첫 판이 달라집니다. [사이트맵](https://juljulpang.pages.dev/sitemap.xml)에서 현재 주소를 볼 수 있어요.
+
+<p>
+  <a href="docs/empty.png"><img src="docs/empty.png" width="31%" alt="결과가 없을 때의 안내와 새 판 확인"></a>
+  <a href="docs/slow.png"><img src="docs/slow.png" width="31%" alt="데이터를 기다리는 동안 표시하는 안내"></a>
+  <a href="docs/retry.png"><img src="docs/retry.png" width="31%" alt="연결에 실패한 뒤 다시 시도할 수 있는 화면"></a>
+</p>
 
 [빈 판](docs/empty.png)에서는 새 측정을 확인할 수 있어요. [느린 연결](docs/slow.png)에서는 기다리는 동안 안내가 뜨고, [서버 오류](docs/retry.png)에서는 **다시 시도**를 눌러 재개합니다. 게임 파일이 열리지 않을 때는 **게임 다시 열기**를 누르세요.
 

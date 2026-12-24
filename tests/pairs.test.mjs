@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {pairDeck, pairProgress} from '../public/lib/pairs.mjs'
+
+const rows=values=>values.map((line,lane)=>({lane,stops:[...line].map((id,i)=>({rank:i+1,id,name:id}))}))
+const board=rows(['ABC','ACD','EBA','FBC'])
+const previous=rows(['CBA','DAC','BEA','BCF'])
+test('한 답 안에서 가장 얕은 순위로 두 이름을 찾고 같은 쌍을 한 번만 센다',()=>{
+  const d=pairDeck(board,previous)
+  assert.equal(d.total,15)
+  assert.equal(d.two,4)
+  assert.equal(d.oldTwo,3)
+  assert.equal(d.get('A','B'),d.get('B','A'))
+  assert.equal(d.get('A','B').now.depth,2)
+  assert.equal(d.get('A','B').past.depth,3)
+  assert.equal(d.get('D','A').now.depth,3)
+  assert.equal(d.get('F','D').now.depth,0)
+  assert.equal(d.get('D','D'),undefined)
+  for (const c of d.cards) {
+    const at=k=>board.some(r=>[c.a,c.b].every(a=>r.stops.slice(0,k).some(s=>s.id===a.id)))
+    assert.equal(c.now.depth,at(2)?2:at(3)?3:0)
+  }
+})
+test('같은 3개씩인 두 주만 비교하고 불완전한 줄이나 이름 중복은 배제한다',()=>{
+  for(const old of [null,rows(['ABC']),rows(['ACD','ABC','EBA','FBC']),rows(['AAA','ACD','EBA','FBC'])])
+    assert.equal(pairDeck(board,old).oldTwo,null)
+  assert.equal(pairDeck(rows(['AAB'])),null)
+  assert.equal(pairDeck(rows(['AB'])),null)
+  assert.equal(pairDeck([board[0],board[0]]),null)
+  assert.equal(pairDeck(rows(['ABC','DEF','GHI','JKL'])),null)
+})
+test('첫 답만 기록하고 새 판과 분리한다. 저장 차단 시에도 계속 푼다',()=>{
+  const d=pairDeck(board)
+  const data=new Map(),store=()=>({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)})
+  const p=pairProgress(d,'x',store)
+  const card=p.next()
+  assert.ok(!p.mark(card,4))
+  assert.ok(p.mark(card,0))
+  assert.ok(!p.mark(card,card.now.depth))
+  assert.equal(p.hits,0)
+  assert.equal(pairProgress(d,'x',store).tried,1)
+  assert.equal(pairProgress(d,'y',store).tried,0)
+  for(const c of d.cards) p.mark(c,c.now.depth)
+  assert.equal(p.hits,14)
+  assert.equal(p.next(),undefined)
+  const memory=pairProgress(d,'z',()=>{throw Error('blocked')})
+  assert.ok(memory.mark(card,card.now.depth))
+  assert.equal(memory.saved,false)
+  assert.equal(memory.hits,1)
+})
+
+test('같은 판을 미리 연 두 탭에서 각 쌍의 첫 답을 따로 보존한다',()=>{
+  const deck=pairDeck(board)
+  const data=new Map(),store=()=>({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)})
+  const open=()=>pairProgress(deck,'two-tabs',store)
+  const a=open(), b=open()
+  const [ab,ac,ad]=deck.cards
+  assert.ok(a.mark(ab,ab.now.depth))
+  assert.ok(b.mark(ac,ac.now.depth))
+  assert.equal(open().hits,2)
+  assert.equal(b.mark(ab,0),false)
+  assert.equal(a.next(),ad)
+  assert.ok(a.mark(ad,0))
+  assert.equal(b.mark(ad,ad.now.depth),false)
+  assert.equal(open().tried,3)
+  assert.equal(open().hits,2)
+})

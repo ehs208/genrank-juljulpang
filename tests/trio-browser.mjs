@@ -49,7 +49,8 @@ try {
   const {url}=local
   browser=await createRequire(import.meta.url)('playwright')[engine].launch(engine==='chromium'?
     {args:['--mute-audio','--autoplay-policy=user-gesture-required'],executablePath:process.env.CHROMIUM_PATH}:{})
-  const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',locale:'ko-KR'})
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',locale:'ko-KR'})
+  const p=await context.newPage()
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.on('request',r=>{if(!r.url().startsWith(url))errors.push('outside request')})
@@ -75,6 +76,44 @@ try {
   assert.ok(topBack.x>=0 && topBack.x+topBack.width<=320 && topBack.y>=0 && topBack.y<125)
   await tap('#trio header [data-jump=game]')
   assert.equal(await p.evaluate(()=>document.activeElement.id),'game')
+  // Two friends pick B and C. These two appear together in a single
+  // answer at depth 2 in the second edition and only at depth 3 before.
+  await p.goto(url+'#pair')
+  await node('.pair-choice').first().waitFor()
+  assert.equal(await node('.pair-choice').count(),6)
+  const sibling=await p.context().newPage()
+  await sibling.goto(url+'#pair')
+  await sibling.locator('.pair-choice').first().waitFor()
+  await tap('.pair-choice[aria-label="B"]')
+  await tap('.pair-choice[aria-label="C"]')
+  await tap('[data-guess="2"]')
+  assert.match(await node('.pair-round').innerText(),/1개 정답/)
+  assert.match(await node('.pair-hint').innerText(),/2위/)
+  await tap('[data-period=past]')
+  assert.match(await node('.pair-hint').innerText(),/3위/)
+  await tap('[data-period=now]')
+  for (const name of ['D','F']) await sibling.locator('.pair-choice[aria-label="'+name+'"]').tap()
+  await sibling.locator('[data-guess="0"]').tap()
+  await sibling.locator('[data-period=past]').tap()
+  assert.match(await sibling.locator('.pair-hint').innerText(),/3위 안에 함께 나온 답이 없어요/)
+  assert.match(await sibling.locator('.pair-round').innerText(),/2개 정답/)
+  await sibling.close()
+  await tap('.pair-forward')
+  await tap('[data-guess="0"]')
+  await tap('#close')
+  await p.reload()
+  await node('.pair-round').waitFor()
+  assert.match(await node('.pair-round').innerText(),/3쌍 도전/)
+  await tap('#close')
+  for (const [width,height] of [[568,320],[640,360],[844,390]]) {
+    await p.setViewportSize({width,height})
+    const box=await node('.pair-open').evaluate(button=>{
+      const text=document.createRange()
+      text.selectNodeContents(button)
+      return {lines:new Set([...text.getClientRects()].map(r=>r.top)).size,width:button.offsetWidth}
+    })
+    assert.ok(box.width>=54 && box.lines===1,JSON.stringify({width,height,box}))
+  }
   await p.setViewportSize({width:390,height:844})
   await p.goto(url)
   await node('#game:not([inert]) .front').first().waitFor()

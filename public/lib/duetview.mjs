@@ -10,7 +10,7 @@ import { scoreNotes, synthesize, encodeWav } from './chorus.mjs'
 
 const artist=(board,row)=>serviceName(board.services[row.lane],board.services)
 const prompt='친구와 두 판씩, 덜 누른 쪽이 선곡!'
-const rule='맨 아래 하나를 콕! 같은 이름도 팡!'
+const rule='맨 아래 하나를 콕! 같은 이름은 함께 팡!'
 
 function label(player) {
   const record=el('span','vinyl')
@@ -304,7 +304,7 @@ export function proofView(board,duo,{counts,byTopic,flipShapes}) {
   return box
 }
 
-function choosePlayer(board,track,services) {
+function choosePlayer(board,track,services,openPairs) {
   const list=el('div','player-search')
   const q=board.questions.find(row=>row.topic==='music')
   list.append(el('h3','',track.player+'P가 고른 곡, '+track.title),
@@ -326,6 +326,12 @@ function choosePlayer(board,track,services) {
     action.append(symbol('eject'))
     a.append(info,action)
     links.append(a)
+  }
+  if (openPairs) {
+    const play=el('button','player-pair','두 앱을 고르면 어느 AI에 같이 뜰까?')
+    play.type='button'
+    play.onclick=()=>openPairs(track)
+    list.append(play)
   }
   list.append(links,el('p','player-caveat','1~3위에 나온 앱 중 검색 가능한 곳만 골랐어요. 가장 앞에 나온 예시를 하나씩 표시해요.'))
   const sleeve=document.getElementById('dig')
@@ -594,13 +600,19 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   return body
 }
 
-export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore,mix}) {
+export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore,mix,pairs}) {
   const duo=mix ? replayMix(book,mix) : session(book,(encore?'encore:':'')+board.reference)
   if (!duo) return null
   let view,lock=0,timer=0,clip,playing,frame=0
+  function openPairs(track) {
+    if (!pairs) return
+    playing?.stop()
+    dialog('우리 앱, 둘 다 뜰까?',pairs.launch(track))
+    syncSource(pairs.origin)
+  }
   function picker(track,services) {
     playing?.stop()
-    dialog('어디서 찾을까요?',choosePlayer(board,track,services))
+    dialog('어디서 찾을까요?',choosePlayer(board,track,services,pairs?openPairs:null))
     syncSource(source(board,'music'))
   }
   function recording() {
@@ -659,11 +671,27 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
         const home=button('기본 대결로','duet','replay')
         view.root.querySelector('[data-action=solo]').replaceWith(home)
       }
+      if (pairs && !duo.stage) {
+        const controls=view.root.querySelector('.controls')
+        const pair=button('앱 짝 맞히기','pairs','','pair-open')
+        pair.setAttribute('aria-haspopup','dialog')
+        pair.setAttribute('aria-label','앱 짝 맞히기, 우리 앱 둘 다 뜰까?')
+        controls.classList.add('with-pairs')
+        controls.children[0].after(pair)
+      }
       view.update(duo.state,false,duo.temporary)
       main.replaceChildren(view.root)
     } else {
       view=null
       main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo,picker))
+    }
+    if (phase==='done' && pairs) {
+      const action=button('두 앱이 한 답에 같이 뜰까?','pairs','','pair-result')
+      action.setAttribute('aria-haspopup','dialog')
+      const stamp=el('b','',pairs.deck.total+'쌍')
+      action.prepend(stamp)
+      action.append(symbol('next'))
+      main.querySelector('.duet-result').append(action)
     }
     footer()
     article(duo.match,book,phase==='done')
@@ -684,6 +712,10 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     step.ranks.forEach((rank,i)=>ring('hit',i+1,size,rank))
     if (size>1) ring('clear',size,size)
     view.update(state,true,duo.temporary)
+    if (!duo.temporary && state.path.length===1 && !duo.stage && duo.phase==='play') {
+      const name=[...step.item.name].length<=10?step.item.name+' ':''
+      view.root.querySelector('.occasion').textContent=name+size+'개 팡! 한 수에 한 박!'
+    }
     nudge(step.item.name+' '+size+'개. '+(level().total-state.removed)+'개 남음')
     if (duo.phase!=='play') {
       timer=setTimeout(()=>{
@@ -694,6 +726,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     }
   }
   const actions={
+    pairs(){openPairs(duo.currentTracks?.[0])},
     pickmatch(){
       playing?.stop()
       dialog('대결 고르기',chooseMatch(board,book,duo,syncSource,index=>{
