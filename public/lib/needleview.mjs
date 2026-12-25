@@ -90,7 +90,7 @@ export function digPoster(board,group,before,previousWeek,then,now) {
     <div class="platter">${player()}<div><strong class="dig-score">0개 / ${record.total}개</strong><span class="dig-spent">0번 누름</span><span class="dig-memory"></span>
     <p class="dig-feedback" role="status" aria-atomic="true">어느 AI부터 볼까요?</p></div></div>
     <div class="deck" role="group" aria-label="추천을 1위부터 한 칸씩 읽기">${strip}</div>
-    <div class="dig-tools"><button type="button" data-rewind disabled>한 수 뒤로</button><button type="button" data-clue disabled>다음 한 수</button><button type="button" data-respin disabled>처음부터</button></div>
+    <div class="dig-tools"><button type="button" data-rewind disabled>한 수 뒤로</button><button type="button" data-clue disabled>힌트 보기</button><button type="button" data-respin disabled>처음부터</button></div>
     <button type="button" data-lineup hidden>${icon('note')}이 셋으로 합주하기</button>
     <div class="collected"></div>
     <div class="dig-fact"><h3>${esc(q.question)}</h3><p>${premise}</p><p>2위까지만 보면 <b>${count}</b></p>${compare}</div>

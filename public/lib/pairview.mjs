@@ -35,7 +35,7 @@ export function pairQuiz(board,group,before) {
   const origin=source(board,'music')
   const who=lane=>serviceName(board.services[lane],board.services)
   const oldWeek=deck.oldTwo===null?'':new Date(Date.parse(board.week)-7*86400000).toISOString().slice(0,10)
-  function launch(track) {
+  function launch(track,tracks=[],onSong=()=>{}) {
     const root=el('div','pair-quiz')
     const head=el('div','pair-round')
     const title=el('h3','','각자 앱 하나씩 골라요')
@@ -50,11 +50,43 @@ export function pairQuiz(board,group,before) {
     const note=el('p','pair-note')
     const stamp=el('p','pair-stamp')
     stamp.append('측정 주 '+date(board.week)+' ',link('출처: GenRank.com',origin))
-    root.append(head,sub,rack,stage,note,stamp)
+    root.append(head,sub)
+    const songs=el('div','pair-songs')
+    function selectSong(value) {
+      track=value
+      onSong(value.player)
+      for (const button of songs.children) {
+        button.setAttribute('aria-pressed',String(+button.dataset.player===track.player))
+      }
+      const search=stage.querySelector('.pair-search')
+      if (search) fillSearch(search)
+    }
+    if (tracks.length===2) {
+      songs.setAttribute('role','group')
+      songs.setAttribute('aria-label','어느 곡을 찾을까요?')
+      for (const t of tracks) {
+        const button=press(t.player+'P  '+t.title,'pair-song-choice',()=>selectSong(t))
+        button.dataset.player=t.player
+        songs.append(button)
+      }
+      selectSong(track||tracks[0])
+      root.append(songs)
+    }
+    root.append(rack,stage,note,stamp)
+    function fillSearch(search) {
+      const ids=selected.map(item=>item.id)
+      search.replaceChildren()
+      for (const place of destinations(group.q,track.title)) {
+        if (ids.includes(place.item.id)) search.append(link(place.label+'에서 찾기',place.href))
+      }
+      const label=stage.querySelector('.pair-song')
+      if (label) label.textContent=track.title
+      if (!search.childElementCount) search.textContent='고른 앱에서 이 곡을 바로 검색할 수 없어요.'
+    }
     const prompt=()=>{
-      note.textContent=progress.saved?
-        '첫 답만 기록해요. 이번 주 '+deck.total+'쌍을 맞혀 보세요.':
-        '저장이 꺼져 있어요. 이 화면에서 계속 풀 수 있어요.'
+      note.textContent=!progress.saved?'저장이 꺼져 있어요. 이 화면에서 계속 풀 수 있어요.':
+        progress.tried===deck.total?deck.total+'쌍을 모두 풀었어요! 새 측정이 열리면 다시 도전해요.':
+        '첫 답만 기록해요. 이번 주 '+deck.total+'쌍을 맞혀 보세요.'
     }
     const selected=[]
     const buttons=deck.items.map((item,i)=>{
@@ -141,6 +173,8 @@ export function pairQuiz(board,group,before) {
       const tabs=el('div','pair-dates')
       function showRanks(period) {
         const result=period==='past'?past:now
+        if (stamp.querySelector('a')) stamp.querySelector('a').textContent=period==='past'?
+          '출처: GenRank.com (최신 원문)' : '출처: GenRank.com'
         sub.textContent=period==='past'?
           (result.best?'그 주에는 '+who(result.best.lane)+'의 '+result.depth+'위 안에 함께 있어요.':'그 주엔 3위 안에 함께 나온 답이 없어요.'):summary
         body.replaceChildren()
@@ -178,10 +212,8 @@ export function pairQuiz(board,group,before) {
       stage.replaceChildren(boardView)
       if (track) {
         const search=el('div','pair-search')
-        for(const place of destinations(group.q,track.title)) {
-          if ([a.id,b.id].includes(place.item.id)) search.append(link(place.label+'에서 찾기',place.href))
-        }
-        if (search.childElementCount) stage.append(el('p','pair-song',track.title),search)
+        stage.append(el('p','pair-song',track.title),search)
+        fillSearch(search)
       }
       stage.append(actions,story)
       note.textContent=(fresh?'':'다시 푼 쌍이에요. ')+(pending?'':'전부 풀었어요! 새 측정이 열리면 다시 도전해요.')+
@@ -194,5 +226,5 @@ export function pairQuiz(board,group,before) {
     pick()
     return root
   }
-  return {launch,origin,deck}
+  return {launch,origin,deck,group,before:deck.oldTwo===null?null:before}
 }

@@ -1,3 +1,5 @@
+import { bluffDeck } from './bluff.mjs'
+import { bluffView } from './bluffview.mjs'
 import { el, button, symbol, stageView, skins, source } from './view.mjs'
 import { destinations } from './players.mjs'
 import { glove, jelly } from './art.mjs'
@@ -11,6 +13,7 @@ import { scoreNotes, synthesize, encodeWav } from './chorus.mjs'
 const artist=(board,row)=>serviceName(board.services[row.lane],board.services)
 const prompt='친구와 두 판씩, 덜 누른 쪽이 선곡!'
 const rule='맨 아래 하나를 콕! 같은 이름은 함께 팡!'
+const saveWarning='저장 실패! 새로고침하면 최근 수가 사라져요.'
 
 function label(player) {
   const record=el('span','vinyl')
@@ -84,12 +87,12 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1,showT
     instruction.classList.toggle('first-touch',!state.path.length)
     if (state.removed===level.total) {
       title.textContent=state.path.length+'번에 다 비웠어!'
-      tip.textContent=['친구에게 폰을 건네주세요.','이제 두 판을 맞바꿔요.','1P에게 폰을 돌려주세요.','다음 곡을 고를 사람은?'][stage]
+      tip.textContent=temporary?saveWarning:['친구에게 폰을 건네주세요.','이제 두 판을 맞바꿔요.','1P에게 폰을 돌려주세요.','다음 곡을 고를 사람은?'][stage]
       caption.hidden=true
     } else if (state.path.length) {
       title.replaceChildren(player+'P, ',el('em','',(level.total-state.removed)+'개'),' 남았어!')
       tip.textContent=rule
-      caption.textContent=temporary?'새로고침하면 이 수가 사라져요.':stage===0 && state.path.length===1?'한 수에 한 박! 끝나면 둘의 합주를 들어요.':
+      caption.textContent=stage===0 && state.path.length===1?'한 수에 한 박! 끝나면 둘의 합주를 들어요.':
         ['이 판을 비우고 폰을 넘겨요.','이 판 다음엔 1P가 푼 판에 도전해요.',
         '이 판을 비우면 1P 차례예요.','다 비우면 두 판 합계로 승부해요.'][stage]
     } else {
@@ -99,7 +102,13 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1,showT
       caption.textContent=!stage?prompt:stage>=2?'친구가 푼 판이에요. 두 판 합계로 승부해요.':
         match.changed<0 ? '같은 판을 좌우만 바꿨어요.' :
         artist(board,match.boards[0].rows[match.changed])+' 대신 '+artist(board,level.rows[match.changed])+' 한 줄만 바뀌었어요.'
+      if (!stage && root.querySelector('.quick-open') && level.topic==='music' &&
+          new Set(level.rows.map(row=>row.stops[0].id)).size===2) {
+        title.replaceChildren('두 개부터 눌러도 ',el('em','','질까?'))
+        caption.textContent='직접 두 판씩, 덜 누른 쪽이 선곡!'
+      }
     }
+    if (temporary && !caption.hidden && (state.path.length || stage)) caption.textContent=saveWarning
   }
   update(initial(level))
   return {root,update,pop:view.pop}
@@ -140,7 +149,7 @@ function passScreen(duo) {
   const title=['2P에게 폰을 넘겨요','이제 판을 맞바꿔요','1P에게 폰을 넘겨요'][i]
   const info=[same?'같은 판을 좌우만 바꿨어요.':'AI 한 줄만 바뀌어요.',
     '2P가 그대로 1P의 첫 판을 풀어요.','이번에는 2P가 풀었던 판이에요.'][i]
-  const note=['두 판 모두 최소 '+duo.match.boards[0].par+'번. 기록은 잠시 비밀!',
+  const note=duo.temporary?saveWarning:['두 판 모두 최소 '+duo.match.boards[0].par+'번. 기록은 잠시 비밀!',
     '같은 두 판을 풀고 합계로 겨뤄요.','다 비우면 두 사람의 합주가 완성돼요.'][i]
   if (i===1) art.replaceChildren(mascot(2),symbol('replay'),mascot(1))
   if (i===2) art.replaceChildren(mascot(2),symbol('next'),mascot(1))
@@ -439,7 +448,7 @@ function recordingStrip(duo) {
   return strip
 }
 
-function outcome(board,duo,picker) {
+function outcome(board,duo,picker,hasQuick) {
   const {winner,taps,rounds}=duo.result
   const box=el('section','duet-result')
   const intro=el('div','result-title')
@@ -452,6 +461,11 @@ function outcome(board,duo,picker) {
     line.append(b)
   }
   const panel=el('div','pick-song')
+  if (duo.temporary) {
+    const warning=el('p','duet-unsaved','저장 실패! 새로고침하면 최근 기록이 사라져요.')
+    warning.setAttribute('role','alert')
+    panel.append(warning)
+  }
   const who=duo.remaining?.[0]
   if (who) {
     const input=el('input')
@@ -478,7 +492,7 @@ function outcome(board,duo,picker) {
       if (!e.isComposing && e.key==='Enter') { e.preventDefault(); save.click() }
     }
     controls.append(input,save)
-    const note=el('p','track-note',(!winner&&!picked?'두 곡을 담고':'곡을 담고')+' 검색할 앱을 골라요.')
+    const note=el('p','track-note',!winner&&hasQuick?'두 곡을 담고 한 수 승부로 순서를 정해요.':(!winner&&!picked?'두 곡을 담고':'곡을 담고')+' 검색할 앱을 골라요.')
     note.id='pick-note'
     input.setAttribute('aria-describedby',note.id)
     panel.append(turn,controls,note)
@@ -520,7 +534,7 @@ function outcome(board,duo,picker) {
   open.setAttribute('aria-haspopup','dialog')
   const unique=flip && routes.every(r=>r[0].moves<r[1].moves)
   const first=unique && routes.map(r=>r[0].item.name).join(' → ')
-  const clue=first && first.length<=24?'첫 수는 '+first:
+  const clue=first && first.length<=24?'최선의 첫 수는 '+first:
     turn?turn.record+'번 걸린 판을 '+turn.level.par+'번에?':choice
   compare.append(heading,el('strong','',clue),open)
   const actions=el('div','duet-actions')
@@ -604,10 +618,20 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
   const duo=mix ? replayMix(book,mix) : session(book,(encore?'encore:':'')+board.reference)
   if (!duo) return null
   let view,lock=0,timer=0,clip,playing,frame=0
+  const quick=pairs && !mix ? bluffDeck(book) : []
+  // A dated encore keeps its own progress, but shares the same puzzle.
+  // Don't reveal either route until both players have finished.
+  const other=quick.length && board.reference===document.body.dataset.recording ?
+    session(book,(encore?'':'encore:')+board.reference) : null
+  const underway=game=>game && game.phase!=='done' && (game.stage>0 || game.state.path.length>0)
+  const locked=()=>quick.length>0 && !!(underway(duo) || underway(other))
+  let activeSong,hand
   function openPairs(track) {
     if (!pairs) return
     playing?.stop()
-    dialog('우리 앱, 둘 다 뜰까?',pairs.launch(track))
+    const songs=duo.currentTracks||[]
+    const pick=track||songs.find(t=>t.player===activeSong)||songs[0]
+    dialog('우리 앱, 둘 다 뜰까?',pairs.launch(pick,songs,player=>{activeSong=player}))
     syncSource(pairs.origin)
   }
   function picker(track,services) {
@@ -656,6 +680,17 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     tick()
   }
   const level=()=>duo.level
+  function offerQuick() {
+    if (!quick.length || !view || duo.stage) return
+    const goal=view.root.querySelector('.goal')
+    goal.querySelector('[data-action="bluff"]')?.remove()
+    const later=locked()
+    const offer=button('한 수 승부','bluff','',later?'quick-later':'quick-open')
+    offer.setAttribute('aria-haspopup','dialog')
+    offer.append(el('small','',later?'전환 안내':'한 번씩 선택'))
+    offer.title=later?'지금 대결을 이어 가거나 그만두고 전환해요.':'첫 수를 숨기면 친구가 AI 한 줄을 골라요.'
+    goal.append(offer)
+  }
   function show(focus=true) {
     playing?.stop()
     clearTimeout(timer)
@@ -673,33 +708,59 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       }
       if (pairs && !duo.stage) {
         const controls=view.root.querySelector('.controls')
-        const pair=button('앱 짝 맞히기','pairs','','pair-open')
+        const pair=button('짝 맞히기','pairs','','pair-open')
+        pair.firstElementChild.prepend(el('span','pair-kind','앱 '))
         pair.setAttribute('aria-haspopup','dialog')
         pair.setAttribute('aria-label','앱 짝 맞히기, 우리 앱 둘 다 뜰까?')
         controls.classList.add('with-pairs')
         controls.children[0].after(pair)
       }
+      offerQuick()
       view.update(duo.state,false,duo.temporary)
       main.replaceChildren(view.root)
     } else {
       view=null
-      main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo,picker))
+      main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo,picker,quick.length && !locked()))
     }
     if (phase==='done' && pairs) {
-      const action=button('두 앱이 한 답에 같이 뜰까?','pairs','','pair-result')
+      const group=el('div','result-extras')
+      const action=button('앱 짝 맞히기','pairs','','pair-result')
       action.setAttribute('aria-haspopup','dialog')
-      const stamp=el('b','',pairs.deck.total+'쌍')
-      action.prepend(stamp)
-      action.append(symbol('next'))
-      main.querySelector('.duet-result').append(action)
+      action.prepend(el('b','',pairs.deck.total+'쌍'))
+      group.append(action)
+      if (quick.length && !locked()) {
+        const two=duo.currentTracks.length===2
+        const name=duo.firstTrack ? duo.firstTrack+'P 먼저, 새 승부' : two?'두 곡 순서 정하기':'한 수 승부'
+        const play=button(name,'bluff','','bluff-result')
+        if (duo.firstTrack) play.onclick=()=>{hand=null}
+        play.setAttribute('aria-haspopup','dialog')
+        group.append(play)
+      }
+      const picked=main.querySelector('.pick-song')
+      if (picked.querySelector('.picked+.picked')) picked.after(group)
+      else main.querySelector('.duet-result').append(group)
     }
     footer()
     article(duo.match,book,phase==='done')
     if (focus) {
-      if (phase==='play'||phase==='pass') window.scrollTo(0,0)
+      window.scrollTo(0,0)
       main.focus({preventScroll:true})
       nudge((phase==='play'?duo.player+'P 차례. ':'')+main.querySelector('h2').textContent)
     }
+  }
+  // A double tap on the handoff button can otherwise enter the other
+  // player's first move at the same coordinates on the new board.
+  function startTurn() {
+    show()
+    const stage=view.root
+    stage.inert=true
+    stage.setAttribute('aria-disabled','true')
+    lock=performance.now()+420
+    timer=setTimeout(()=>{
+      stage.inert=false
+      stage.removeAttribute('aria-disabled')
+    },420)
+    ring('start')
   }
   function tap(col) {
     if (!view || performance.now()<lock) return
@@ -712,6 +773,10 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     step.ranks.forEach((rank,i)=>ring('hit',i+1,size,rank))
     if (size>1) ring('clear',size,size)
     view.update(state,true,duo.temporary)
+    if (!duo.stage && state.path.length===1) {
+      hand=null
+      if (quick.length) { offerQuick(); footer() }
+    }
     if (!duo.temporary && state.path.length===1 && !duo.stage && duo.phase==='play') {
       const name=[...step.item.name].length<=10?step.item.name+' ':''
       view.root.querySelector('.occasion').textContent=name+size+'개 팡! 한 수에 한 박!'
@@ -726,15 +791,61 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
     }
   }
   const actions={
-    pairs(){openPairs(duo.currentTracks?.[0])},
+    pairs(){openPairs()},
+    bluff(){
+      if (!quick.length) return
+      if (locked()) {
+        const swap=underway(duo) && !underway(other) && duo.phase==='play' && duo.stage===0 && !duo.temporary
+        const note=el('p','explain',swap ?
+          '한 수 승부에는 풀이가 나와요. 전환하면 지금 대결의 기록은 지워지고, 선곡표는 남아요.' :
+          '첫 수의 풀이가 나와서 두 사람의 대결이 끝나야 열려요.')
+        const resume=button('대결 이어 하기','dismiss','next','primary')
+        resume.onclick=()=>{
+          sheet.close()
+          if (underway(duo)) main.focus({preventScroll:true})
+          else location.hash=encore?'':'#encore-'+board.week
+        }
+        if (swap) {
+          const change=el('button','quick-switch','대결 그만두고 한 수 승부')
+          change.onclick=()=>{
+            if (!duo.leave()) {
+              note.textContent='기록을 지울 수 없어요. 지금 대결을 마쳐 주세요.'
+              change.remove()
+              return
+            }
+            hand=null
+            show(false)
+            actions.bluff()
+          }
+          dialog('대결을 바꿀까요?',note,resume,change)
+        } else dialog('대결을 먼저 마쳐요',note,resume)
+        return
+      }
+      playing?.stop()
+      const songs=duo.currentTracks
+      const key=JSON.stringify([...songs].sort((a,b)=>a.player-b.player))
+      if (!hand || hand.index!==duo.index || hand.songs!==key) {
+        const onOrder=player=>{
+          if (!duo.orderTracks(player)) return
+          activeSong=player
+          show(false)
+          syncSource(pairs.origin)
+          return !duo.temporary
+        }
+        hand={index:duo.index,songs:key,
+          view:bluffView(board,quick,pairs.group,pairs.before,songs,onOrder)}
+      }
+      dialog(songs.length===2?'어느 곡부터 들을까?':'한 수 승부',hand.view)
+      syncSource(pairs.origin)
+    },
     pickmatch(){
       playing?.stop()
       dialog('대결 고르기',chooseMatch(board,book,duo,syncSource,index=>{
         if (!duo.next(index)) return
+        activeSong=hand=null
         sheet.close()
         clip=null
-        show()
-        ring('start')
+        startTurn()
       }))
     },
     listen,
@@ -794,7 +905,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       a.remove()
       setTimeout(()=>URL.revokeObjectURL(url),60000)
     },
-    pass(){if (duo.pass()) { show(); ring('start') }},
+    pass(){if (duo.pass()) startTurn()},
     'previous-duet'(){
       if (!duo.back()) return
       sheet.close()
@@ -802,7 +913,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       show()
       window.scrollTo(0,0)
     },
-    round(){duo.next();clip=null;show();ring('start')},
+    round(){duo.next();clip=activeSong=hand=null;startTurn()},
     tracks(){dialog('두 사람의 선곡표',trackList(duo,()=>show(false)))},
     proof(){
       if (duo.phase!=='done') return
@@ -828,6 +939,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       if (!input) return
       const player=duo.remaining[0]
       if (duo.record(input.value)) {
+        hand=null
         const name=input.value.trim()
         show()
         nudge('선곡표에 '+name+' 담았어요.')
@@ -842,7 +954,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       }
     }
   }
-  return {show,tap,actions,level,album:!!duo.album,stop(){clearTimeout(timer);playing?.stop()},
+  return {show,tap,actions,level,quick:!!quick.length,get quickLocked(){return locked()},album:!!duo.album,stop(){clearTimeout(timer);playing?.stop()},
     idle:()=>duo.phase==='play' && !duo.stage && !duo.state.path.length,
     guide:()=>[el('h3','','스피커 하나, 친구 둘. 다음 곡은 누가?'),
       el('p','',prompt),el('p','','한 줄은 각 AI의 답변에 나온 순서예요. 맨 아래가 1위예요. '+rule),

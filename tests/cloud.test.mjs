@@ -391,3 +391,26 @@ test('구문만 맞는 손상된 D1 행은 페이지와 판 데이터를 모두 
     .bind(JSON.stringify({...live,opener}),JSON.stringify(previous),1).run()
   assert.deepEqual((await read(db)).current,live)
 })
+
+test('두 주의 저장 행에 내부 관리 필드가 들어가도 공개용 데이터에는 나오지 않는다',async t=>{
+  const {db}=await setup(t)
+  const {refresh,read}=await service()
+  await refresh({db,key:token,now:()=>now,fetchImpl:replies()})
+  const expected=await read(db)
+  function annotated(raw) {
+    const board=structuredClone(raw)
+    board.testNote='private'
+    const question=board.questions[0]
+    question.testNote='private'
+    for (const line of [...question.lines,...(question.answers||[])]) {
+      line.testNote='private'
+      line.stops[0].testNote='private'
+    }
+    return JSON.stringify(board)
+  }
+  await db.prepare('UPDATE publication SET current_json=?,previous_json=? WHERE slot=?')
+    .bind(annotated(expected.current),annotated(expected.previous),1).run()
+  const result=await read(db)
+  assert.deepEqual(result.current,expected.current)
+  assert.deepEqual(result.previous,expected.previous)
+})

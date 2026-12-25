@@ -68,6 +68,18 @@ function openingMatches(board,duel) {
   })
 }
 
+// Keep extra storage fields out of the public JSON, even if a future
+// maintenance job adds them to an otherwise valid publication.
+function publicBoard({state,week,reference,version,services,questions}) {
+  const rows=lines=>lines.map(({lane,domains,stops})=>({
+    lane,domains,stops:stops.map(({id,name,rank})=>({id,name,rank}))
+  }))
+  return {state,reason:state==='archive'?'previous':'',week,reference,version,services,
+    questions:questions.map(({topic,slug,question,lines,answers})=>({
+      topic,slug,question,lines:rows(lines),...(answers?{answers:rows(answers)}:{})
+    }))}
+}
+
 export async function read(db) {
   const row=await db.prepare('SELECT week,current_json,previous_json,retry,failures,ticket,budget FROM publication WHERE slot=?').bind(1).first()
   if (!row) throw Error('Missing publication')
@@ -80,9 +92,9 @@ export async function read(db) {
       (previous!==null && (!isPreviousWeek(previous.week,row.week) ||
         !validBoard(previous,previous.reference,time)))) throw Error('Invalid saved edition')
   if (opener?.duel && !openingMatches(current,opener.duel)) throw Error('Invalid saved duet')
-  if (previous) delete previous.opener
   const limited=row.retry>0 && !row.ticket && JSON.parse(row.budget).retryAt===row.retry
-  return {current,previous,opener,retry:row.retry,failed:row.failures>0,checking:!!row.ticket,limited}
+  return {current:publicBoard(current),previous:previous && publicBoard(previous),opener,
+    retry:row.retry,failed:row.failures>0,checking:!!row.ticket,limited}
 }
 
 export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {

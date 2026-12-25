@@ -41,7 +41,7 @@ const sourceTopic = () => duo?.level().topic ?? currentLevel()?.topic ??
 const prior = () => board && board.week !== weekAt(Date.now())
 const currentMix=()=>location.pathname===homePath ? mixRequest(location.hash,document.body.dataset.encore) : null
 const concertDate=()=>edition.site && location.pathname===homePath &&
-  /^#(?:trio|dig|pair)-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
+  /^#(?:trio|dig|pair|bluff)-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1]
 const encoreDate = () => edition.site && location.pathname===homePath &&
   (/^#encore-(\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1] || concertDate() || currentMix()?.encore)
 const weekly=$('monday')
@@ -97,6 +97,9 @@ function footerAction() {
   const current = foot.querySelector('button')
   const home = !duo && board && (seed || invite || board.state === 'archive')
   const hidePicker=duo && (duo.album || main.querySelector('[data-action="pickmatch"]'))
+  const teaser=document.querySelector('.quick-lead')
+  const locked=duo?.quickLocked
+  if (teaser) teaser.hidden=!!locked
   const action = hidePicker ? undefined : duo ? 'pickmatch' : home ? 'home' : currentLevel() ? 'choose' : undefined
   // The dialog returns focus to its opener even after switching tabs.
   if (current?.dataset.action === action) return
@@ -376,9 +379,10 @@ async function load() {
   const encore=encoreDate()
   const monday=location.pathname===homePath && location.hash==='#monday'
   const performanceDate=concertDate()
+  const bluff=location.pathname===homePath && (location.hash==='#bluff'||(!!performanceDate && location.hash.startsWith('#bluff-')))
   const pairing=location.pathname===homePath && (location.hash==='#pair'||(!!performanceDate && location.hash.startsWith('#pair-')))
   const digging=location.hash==='#dig'||(!!performanceDate && location.hash.startsWith('#dig-'))
-  const band=location.pathname===homePath && (location.hash==='#trio'||pairing||digging||!!performanceDate)
+  const band=location.pathname===homePath && (location.hash==='#trio'||pairing||bluff||digging||!!performanceDate)
   const home=!location.hash || monday || (band && !performanceDate)
   if (performanceDate && performanceDate!==document.body.dataset.encore) return showError('edition-changed')
   const link = mix || parseLink(monday || band || encore || location.hash==='#solo'?'':location.hash)
@@ -412,10 +416,8 @@ async function load() {
     if (performanceDate && data.reference!==document.body.dataset.recording) return showError('edition-changed')
     if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
     board = data
-    if (home) {
-      showEncore()
-      updateNotice(board.update)
-    }
+    if (home) showEncore()
+    if (home || (!encore && !mix && !link.ref)) updateNotice(board.update)
     checkedAt = Date.now()
     picks = selections(board.reference,undefined,board.week)
     pool = candidates(board)
@@ -432,14 +434,16 @@ async function load() {
       duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix,pairs:trio?.pairs})
       if (duo) {
         duo.show(!monday && !band)
-        if (pairing && trio?.pairs) {
+        if (bluff && duo.quick) {
+          duo.actions.bluff()
+        } else if (pairing && trio?.pairs) {
           duo.actions.pairs()
-        } else if (band && trio && !pairing) {
+        } else if (band && trio && !pairing && !bluff) {
           const section=digging?$('dig')||trio.root:trio.root
           section.focus({preventScroll:true})
           section.scrollIntoView({block:'start'})
         } else if (band || (monday && (!weekly || weekly.hidden))) {
-          const note=el('p','',pairing?'이번 측정은 짝을 비교할 음악 앱이 부족해요. 선곡전으로 시작하세요.':band?'이번에는 세 곳을 비교할 판이 없어요. 아래 선곡전으로 시작해 보세요.':'이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
+          const note=el('p','',bluff?'이번 측정에는 첫 수의 승패가 뒤집히는 음악 앱 조합이 없어요. 아래 선곡전으로 시작하세요.':pairing?'이번 측정은 짝을 비교할 음악 앱이 부족해요. 선곡전으로 시작하세요.':band?'이번에는 세 곳을 비교할 판이 없어요. 아래 선곡전으로 시작해 보세요.':'이번에는 첫 수를 겨룰 판이 없어요. 아래 선곡전으로 시작해 보세요.')
           note.id='week-missing'
           main.prepend(note)
           main.focus({preventScroll:true})
@@ -909,6 +913,11 @@ const actions = {
   load, share, card, home:()=>board ? actions.solo() : latest()
 }
 document.addEventListener('click',e=>{
+  if (duo?.quick && e.target.closest('.quick-lead a[href="#bluff"]')) {
+    e.preventDefault()
+    duo.actions.bluff()
+    return
+  }
   const target = e.target.closest('button')
   if (!target || target.disabled) return
   if (target.dataset.col !== undefined) return turn(+target.dataset.col)

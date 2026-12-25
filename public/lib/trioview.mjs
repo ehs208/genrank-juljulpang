@@ -54,10 +54,11 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
   const club=get('.club'),controls=get('.trio-controls')
   const line=get('.trio-line'),label=get('.concert-label')
   const before=previous(group,root.dataset.before)
-  const title=archived?'앙코르 미션':currentWeek?'이번 주 미션':'지난 미션'
+  const period=archived?'앙코르':!currentWeek?'지난':before?'두 주':'이번 주'
+  const title=period+' 미션'
   get('.trio-current').hidden=!archived
   get('header strong').textContent=title
-  jump.querySelector('i').textContent=archived?'앙코르 ':currentWeek?'이번 주 ':'지난 '
+  jump.querySelector('i').textContent=period+' '
   const hint=title+', AI 세 곳으로 합주하기'+(before?', '+get('[data-concert] span').textContent:'')
   jump.setAttribute('aria-label',hint)
   jump.title=hint

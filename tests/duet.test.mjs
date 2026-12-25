@@ -453,3 +453,65 @@ test('저장소가 막힌 대결과 용량이 다시 생겨 저장한 대결을 
   assert.equal(s.temporary,false)
   assert.deepEqual(open().state.path,s.state.path)
 })
+
+test('동점 뒤 정한 곡 순서만 선곡표와 직전 결과에 남고 곡을 빼면 다시 정한다',()=>{
+  const book=duetBook(pool)
+  let data=null
+  const open=()=>session(book,'order',()=>({getItem:()=>data,setItem:(_,s)=>{data=s}}))
+  let s=open()
+  assert.equal(s.orderTracks(2),false)
+  for(const board of [...s.match.boards,...s.match.boards]) {
+    for(const col of firstMoves(board)[0].path) s.tap(col)
+    s.pass()
+  }
+  const score=s.result
+  assert.ok(s.record('달빛'))
+  assert.equal(s.orderTracks(1),false)
+  assert.ok(s.record('야상곡'))
+  assert.equal(s.orderTracks('2'),false)
+  assert.ok(s.orderTracks(2))
+  s=open()
+  assert.equal(s.firstTrack,2)
+  assert.deepEqual(s.currentTracks.map(t=>t.title),['야상곡','달빛'])
+  assert.deepEqual(s.result,score)
+  assert.ok(s.next())
+  s=open()
+  assert.deepEqual(s.tracks.map(t=>t.player),[2,1])
+  assert.ok(s.back())
+  assert.equal(s.firstTrack,2)
+  assert.deepEqual(s.tracks,s.currentTracks)
+  assert.ok(s.erase(0))
+  assert.deepEqual(s.remaining,[2])
+  assert.ok(s.record('새 곡'))
+  assert.equal(open().firstTrack,0)
+  assert.deepEqual(open().tracks.map(t=>t.player),[1,2])
+})
+
+test('직접 풀던 첫 판은 지우기에 성공해야 한 수 승부의 풀이로 넘어간다',()=>{
+  let data=null,blocked=false
+  const book=duetBook(pool)
+  const load=()=>session(book,'discard',()=>({
+    getItem:()=>data,setItem:(_,s)=>{if(blocked) throw Error('full');data=s}
+  }))
+  const game=load()
+  assert.equal(game.leave(),false)
+  game.tap(1)
+  blocked=true
+  assert.equal(game.leave(),false)
+  assert.deepEqual(load().state.path,[1])
+  assert.deepEqual(game.state.path,[1])
+  blocked=false
+  assert.equal(game.leave(),true)
+  assert.deepEqual(load().state.path,[])
+  for(const level of [...game.match.boards,...game.match.boards]) {
+    for(const col of firstMoves(level)[0].path)game.tap(col)
+    assert.equal(game.leave(),false)
+    game.pass()
+  }
+  assert.ok(game.record('달빛'))
+  assert.ok(game.next())
+  game.tap(2)
+  assert.equal(game.leave(),true)
+  assert.equal(load().tracks[0].title,'달빛')
+  assert.deepEqual(load().state.path,[])
+})

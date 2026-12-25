@@ -13,7 +13,7 @@ export function finding({counts,byTopic={},flipShapes}) {
 }
 
 const pattern=b=>b.rows.map(r=>r.stops.map(t=>t.id).join(',')).sort().join('/')
-const shape=(a,b)=>a.topic+':'+[pattern(a),pattern(b)].sort().join('|')
+export const shape=(a,b)=>a.topic+':'+[pattern(a),pattern(b)].sort().join('|')
 
 // Keep every selectable AI pairing. In automatic play exhaust different
 // puzzles before using the same sequences from another combination of AIs.
@@ -244,22 +244,28 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
   const key='juljulpang:duet:2:'+reference
   const empty=()=>players.map(()=>[])
   let index=0, stage=0, paths=empty(), past=[], picks=['','']
-  let match=matchup(book), previous=null
+  let match=matchup(book), previous=null, first=0
   if (!match) return null
   const validPicks=(result,values)=>[1,2].map(n=>result.winner && n!==result.winner ?
     '' : trackName(values?.[n-1]))
+  const validFirst=(tracks,n)=>tracks.every(Boolean) && [1,2].includes(n) ? n : 0
+  function ordered(values,lead) {
+    const list=values.flatMap((title,i)=>title?[{player:i+1,title}]:[])
+    return lead===2 ? list.reverse() : list
+  }
   function lastResult(item) {
     if (!Number.isInteger(item?.index)) return null
     const pair=matchup(book,item.index)
     const result=pair && finalScore(pair,item.paths)
     if (!result) return null
     const saved=validPicks(result,item.picks)
-    const tracks=saved.flatMap((title,i)=>title?[{player:i+1,title}]:[])
+    const lead=validFirst(saved,item.first)
+    const tracks=ordered(saved,lead)
     if (tracks.some(({player,title},i)=>{
       const last=past.at(i-tracks.length)
       return last?.player!==player||last.title!==title
     })) return null
-    return {index:item.index,paths:item.paths,picks:saved}
+    return {index:item.index,paths:item.paths,picks:saved,first:lead}
   }
   let temporary=false
   try {
@@ -280,7 +286,10 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
         if (Array.isArray(x.past)) past=x.past.filter(t=>[1,2].includes(t?.player)&&trackName(t.title))
           .slice(-30).map(t=>({player:t.player,title:trackName(t.title)}))
         const result=finalScore(match,paths)
-        if (result) picks=validPicks(result,x.picks)
+        if (result) {
+          picks=validPicks(result,x.picks)
+          first=validFirst(picks,x.first)
+        }
         if (!stage&&!paths[0].length) previous=lastResult(x.previous)
       }
     }
@@ -288,12 +297,12 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
   let state=replay(match.boards[stage%2],paths[stage])
   function save() {
     try {
-      storage().setItem(key,JSON.stringify({index,stage,paths,past,picks,previous}))
+      storage().setItem(key,JSON.stringify({index,stage,paths,past,picks,first,previous}))
       temporary=false
     } catch { temporary=true }
   }
   function additions() {
-    return picks.flatMap((title,i)=>title?[{player:i+1,title}]:[])
+    return ordered(picks,first)
   }
   return {
     get temporary(){return temporary},
@@ -308,12 +317,20 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     get paths(){return paths.map(path=>path.slice())},
     get tracks(){return [...past,...additions()]},
     get currentTracks(){return additions()},
+    get firstTrack(){return first},
+    orderTracks(player){
+      if (!validFirst(picks,player)) return false
+      first=player
+      save()
+      return true
+    },
     get canReturn(){return !!previous},
     back(){
       if (!previous) return false
       index=previous.index
       paths=previous.paths
       picks=previous.picks
+      first=previous.first
       past=past.slice(0,past.length-additions().length)
       previous=null
       stage=players.length-1
@@ -355,15 +372,29 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
       if (!Number.isInteger(i) || i<0 || i>=this.tracks.length) return false
       previous=null
       if (i<past.length) past.splice(i,1)
-      else picks[this.tracks[i].player-1]=''
+      else {
+        picks[this.tracks[i].player-1]=''
+        first=0
+      }
       save()
+      return true
+    },
+    // Discard the first board only with explicit confirmation. If the old
+    // taps can still be restored, keep the solution closed.
+    leave(){
+      if (temporary || stage || !state.path.length || this.phase!=='play') return false
+      try { storage().setItem(key,JSON.stringify({index,stage,paths:empty(),past})) }
+      catch { return false }
+      paths=empty()
+      state=initial(this.level)
       return true
     },
     next(target=book.next[index]){
       if (!Number.isInteger(target) || target<0 || target>=book.games.length) return false
-      if (this.phase==='done') previous={index,paths,picks}
+      if (this.phase==='done') previous={index,paths,picks,first}
       past=this.tracks.slice(-30)
       picks=['','']
+      first=0
       stage=0
       paths=empty()
       index=target

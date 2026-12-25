@@ -1,3 +1,4 @@
+import {majority, majorityNote} from '../../public/lib/bluff.mjs'
 import { weekHTML, compareTopThree } from './monday.mjs'
 import { pairDeck } from '../../public/lib/pairs.mjs'
 import { trios, priorRows, priorOrder } from '../../public/lib/trio.mjs'
@@ -58,7 +59,13 @@ export function render(template,site,board,page,frame='',previous=null) {
   const old=band && priorRows(band,compareTopThree(board,previous,band.topic))
   const pairs=band?.topic==='music' && pairDeck(band.rows,old)
   const score=pairs && (pairs.oldTwo==null ? '2위 안에 나란히 든 건 '+pairs.two+'쌍이에요.' :
-    'AI마다 상위 세 앱은 그대로인데 2위 안에서 만난 조합은 '+previous.week+'의 '+pairs.oldTwo+'쌍에서 '+board.week+'의 '+pairs.two+'쌍으로 바뀌었어요.')
+    'AI마다 상위 세 앱은 그대로인데 2위 안에서 만난 조합은 <time>'+previous.week+'</time>의 '+pairs.oldTwo+'쌍에서 <time>'+board.week+'</time>의 '+pairs.two+'쌍으로 바뀌었어요.')
+  const duelIntro=pairs && page.duel?.match.kind==='flip' && page.duel.match.boards[0].topic==='music' &&
+    page.duel.match.boards.every(level=>level.rows.length===3 && level.total===9 && level.starts===2)
+    ? '<aside class="pair-lead quick-lead"><h2>친구 몰래 첫 수를 골라요</h2>'+
+      '<p>폰을 넘기면 친구가 AI 한 줄을 바꿔요. 더 빨리 비우는 첫 수가 선곡권을 따요.</p>'+
+      '<a href="#bluff">한 수 승부 시작</a><p>'+majorityNote(majority(band.rows))+'</p>'+
+      '<small>측정 주 '+board.week+' <a href="'+esc(source(board,'music'))+'" target="_blank" rel="noopener noreferrer">출처: GenRank.com</a></small></aside>' : ''
   const pairIntro=!pairs?'':'<aside class="pair-lead"><h2>우리 앱, 둘 다 뜰까?</h2><p>'+
     pairs.lanes+'곳의 AI가 고른 앱 '+pairs.items.length+'개. 두 개씩 짝을 지으면 '+pairs.total+'쌍이에요. '+score+
     ' 3위까지 봐도 '+(pairs.total-pairs.three)+'쌍은 한 답에 함께 나오지 않아요.</p>'+
@@ -84,6 +91,7 @@ export function render(template,site,board,page,frame='',previous=null) {
     .replace('  <canvas id="spark"',()=> `  <div class="more-plays">${jump}<button class="read-journal" type="button" data-jump="journal">${page.duel?(weekly?'추천 원문과 질문':'AI 추천 원문과 다른 질문'):page.kind==='brand' ? esc(page.label)+' 추천 근거' : page.live?'추천 순서와 다른 질문':'이 판의 풀이와 다른 질문'}<span aria-hidden="true">${icon('next')}</span></button></div>
   </div>
   ${intro}
+  ${duelIntro}
   ${pairIntro}
   ${stage}
   ${weekly}

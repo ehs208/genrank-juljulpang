@@ -354,12 +354,17 @@ export function weekPlay(panel,pool,board) {
     reply.dataset.correct=String(right)
     reply.replaceChildren(heading,text,steps,first)
   }
+  const playWeek=panel.querySelector('.play-week')
+  const weekTitle=panel.querySelector('#monday-title')
   function toggle(old) {
+    const date=board.week.replaceAll('-','.')
+    weekTitle.textContent=old?'지난주에는 어떻게 골랐을까?':level.par+'번에 깨려면 뭘 먼저 누를까?'
+    playWeek.textContent=old?date+' 판으로 7판 시작':'이 판으로 7판 시작'
     tables.forEach((table,i)=>table.hidden=i!==old)
     for (const tab of tabs) tab.setAttribute('aria-pressed',String(Number(tab.dataset.old)===old))
     for (const button of choices) button.disabled=!!old
     reply.hidden=!!old
-    legend.textContent=old?'전주 판이에요. 이번 날짜를 눌러 도전하세요.':'이번 판에서 첫 수를 골라요'
+    legend.textContent=old?'지난주 비교용이에요. '+date+' 판에서 도전하세요.':'이번 판에서 첫 수를 골라요'
   }
   for (const tab of tabs) {
     tab.disabled=false
@@ -367,7 +372,11 @@ export function weekPlay(panel,pool,board) {
   }
   for (const button of choices) button.onclick=()=>{
     const chosen=option(button.dataset.predict)
-    if (chosen) show(chosen)
+    if (!chosen) return
+    show(chosen)
+    // Reveal the answer to this tap, without scrolling on saved answers.
+    const verdict=reply.querySelector('p').getBoundingClientRect()
+    if (verdict.bottom>innerHeight-12) window.scrollBy(0,Math.ceil(verdict.bottom-innerHeight+12))
   }
   toggle(0)
   if (pick) show(pick)
