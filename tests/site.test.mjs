@@ -230,6 +230,11 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   const files=await fs.readdir(target,{recursive:true})
   assert.ok(files.includes('404.html')&&files.includes('robots.txt')&&files.includes('sitemap.xml'))
   assert.equal(files.filter(x=>x.endsWith('index.html')).length,built.pages)
+  for (const file of files.filter(x=>x.endsWith('index.html'))) {
+    const kind=file==='index.html'?'home':file.split(/[\\/]/)[0]
+    assert.ok(['home','brand','category','question'].includes(kind))
+    assert.ok((await fs.readFile(join(target,file),'utf8')).includes('data-page-kind="'+kind+'"'),file)
+  }
   assert.equal(files.filter(x=>x.endsWith('.png')).length,built.pages)
   assert.ok(files.every(x=>!/(server|tests|\.env|cache|sqlite|README|genrank\.json)/i.test(x)))
   const html=await fs.readFile(join(target,'index.html'),'utf8')

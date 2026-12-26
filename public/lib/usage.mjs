@@ -11,7 +11,7 @@ const actions=new Set(frequent.map(k=>'act_'+k))
 export const steps = [
   ...actions,'entry_home','entry_apps','entry_song','entry_turn','entry_quiz','entry_beat',
   'entry_puzzle','entry_cafe','entry_pizza','entry_other','active_10','active_30','active_60',
-  'music_practice','music_compare','music_more','seen_turn','seen_change','wav',
+  'music_practice','resume_turn','music_compare','music_more','seen_turn','seen_change','wav',
   'song_ready','manual_select','search_from_editor','search_from_link','new_pair',
   'music_weekly','replay_change','compare_order','evidence_link','storage_unavailable',
   ...topics.flatMap(t=>['evidence','after_pick','after_hint','use',
@@ -61,7 +61,7 @@ export function journey(emit) {
         picked.add(topic)
         phase='picked'
       }
-      if (step===topic+'_result' || topic!=='music' && step==='act_'+topic+'_restore') {
+      if (step===topic+'_result' || step==='resume_turn' || topic!=='music' && step==='act_'+topic+'_restore') {
         phase='result'
         if (step===topic+'_result' && picked.has(topic)) emit(topic+'_after_pick')
         if (step===topic+'_result' && hinted.has(topic)) emit(topic+'_after_hint')
@@ -167,11 +167,14 @@ export function startUsage(origin) {
     method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
     keepalive:true,redirect:'error',headers:{'X-Play-Step':code}
   }),screen))
-  reached('entry_'+entry(location.hash))
+  // Static and freshly generated pages share the same fixed category.
+  const page=document.documentElement.dataset
+  const kind=page.pageKind || page.live
+  if (kind==='home' || location.hash) reached('entry_'+entry(location.hash))
   watchTime()
   scan=watchSections()
   window.addEventListener('pagehide',()=>reached('exit'),{once:true})
-  reached('js_'+document.documentElement.dataset.live)
+  reached('js_'+kind)
   document.addEventListener('click',e=>{
     if (!(e.target instanceof Element) || e.target.closest(':disabled,[inert]')) return
     if (e.target.closest('[data-out-map]')) {

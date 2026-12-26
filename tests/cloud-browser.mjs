@@ -35,6 +35,9 @@ let browser,server,mf
 try {
   await exportSite({target,site,board:current,now:publicationStart(current.week)})
   await pack(target,site,{usage:true})
+  const prerendered=await readFile(join(target,'index.html'),'utf8')
+  assert.ok(prerendered.includes('data-page-kind="home"'))
+  assert.ok(!prerendered.includes('data-live='))
   const local=await preview(target,0)
   server=local.server
   const script=await readFile(join(target,'_worker.js'),'utf8')

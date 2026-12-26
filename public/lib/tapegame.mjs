@@ -164,6 +164,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
     m.stats=crossings(m.side.rows,m.pair)
     m.depth=m.gift?.depth || m.stats.jump
     m.statsResult=false
+    m.turnDraft=null
     m.composing=false
     m.receiving=false
     draw()
@@ -205,9 +206,23 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
   function changePeriod(side) {
     action('switch_period')
     const {pair,draft,composing}=m
+    // Only a continuous editing session may resume the original turn.
+    // The other period never inherits a win or the chosen playback range.
+    const turn=composing && (hasTurn(m) ? {
+      side:m.side,depth:m.depth,answer:m.answer,firstAnswer:m.firstAnswer
+    } : m.turnDraft)
     reset(side,pair)
     m.draft=draft
-    if (composing) paper(false)
+    if (!composing) return
+    if (turn && side===turn.side) {
+      m.playedSide=side
+      m.answer=turn.answer
+      m.firstAnswer=turn.firstAnswer
+      m.depth=turn.depth
+      m.statsResult=true
+      reached('resume_turn')
+    } else m.turnDraft=turn
+    paper(false)
   }
   function clearSongError(input) {
     input.removeAttribute('aria-invalid')

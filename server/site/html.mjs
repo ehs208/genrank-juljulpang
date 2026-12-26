@@ -84,7 +84,7 @@ export function render(template,site,board,page,frame='',previous=null) {
     board.questions.find(q=>q.topic==='music')])
   const prior=side && previous ? priorTrack(side,liveSide(previous)) : ''
   const tape=page.kind==='home' ? firstView(board,root,side,prior) : ''
-  const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${tape?' data-tape="loading"':''}>`
+  const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-page-kind="${page.kind}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${tape?' data-tape="loading"':''}>`
   const intro=`<noscript><p class="noscript">퍼즐 조작에는 자바스크립트가 필요해요. 아래에서 추천 순서와 풀이를 볼 수 있어요.</p></noscript>`
   // A link can specify a different pair while the modules are in flight.
   // The CSP allows this constant script by hash. It never copies link text.
