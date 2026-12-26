@@ -12,12 +12,12 @@ import { renderer } from '../site/renderer.mjs'
 import { validBoard } from '../../public/lib/http.mjs'
 
 export const rules={version:1,include:['/','/index.html','/category/*','/question/*','/brand/*',
-  '/sitemap.xml','/data/*','/og/*'],exclude:[]}
+  '/sitemap.xml','/app.mjs','/robots.txt','/usage','/data/*','/og/*'],exclude:[]}
 
-export async function compile({site,template,baseline,sheet}) {
+export async function compile({site,template,baseline,sheet,usage=false}) {
   const {build}=createRequire(import.meta.url)('esbuild')
   const source='import {pages} from "./pages.mjs"\nexport default pages('+
-    JSON.stringify({site,template,baseline,sheet})+')'
+    JSON.stringify({site,template,baseline,sheet,usage})+')'
   const result=await build({stdin:{contents:source,resolveDir:fileURLToPath(new URL('.',import.meta.url)),
     sourcefile:'edition.mjs'},platform:'node',format:'esm',bundle:true,target:'es2022',minify:true,
     write:false,legalComments:'none',logLevel:'silent',metafile:true})
@@ -28,10 +28,11 @@ export async function compile({site,template,baseline,sheet}) {
 }
 
 // A deployment switch must not mix different versions of imported game modules.
-async function browserCode(assets) {
+async function browserCode(assets,origin) {
   const {build}=createRequire(import.meta.url)('esbuild')
   const result=await build({
     absWorkingDir:fileURLToPath(new URL('../../public/',import.meta.url)),
+    define:{__USAGE_ORIGIN__:JSON.stringify(origin)},
     entryPoints:['app.mjs'],platform:'browser',format:'esm',bundle:true,target:'es2022',
     minify:true,charset:'utf8',write:false,legalComments:'none',logLevel:'silent',metafile:true
   })
@@ -40,7 +41,7 @@ async function browserCode(assets) {
   return result.outputFiles[0].contents
 }
 
-export async function pack(dir,site) {
+export async function pack(dir,site,{usage=false}={}) {
   site=siteUrl(site)
   if (new URL(site).pathname!=='/') throw Error('Cloudflare Pages needs a root site')
   const publicData=join(dir,'data')
@@ -58,7 +59,7 @@ export async function pack(dir,site) {
   const assets=await publicFiles()
   const entry=join(dir,'app.mjs')
   if (!(await readFile(entry)).equals(assets.get('app.mjs'))) throw Error('Mismatched game')
-  const app=await browserCode(assets)
+  const app=await browserCode(assets,usage?new URL(site).origin:'')
   const painter=await renderer(assets)
   let sheet
   try { sheet=await painter.covers([main,previous]) } finally {await painter.close()}
@@ -72,7 +73,7 @@ export async function pack(dir,site) {
   if (replay.week!==week || !html.includes('data-recording="'+replay.reference+'"') || !validBoard(replay,'',Date.parse(week+'T00:00:00+09:00'))) throw Error('Invalid encore')
   const order=html.match(/<body [^>]*data-prelude="([^"]+)"/)?.[1] || ''
   const template=withReplay(assets.get('index.html').toString('utf8'),replay,order)
-  const worker=await compile({site,template,baseline:main.reference,sheet})
+  const worker=await compile({site,template,baseline:main.reference,sheet,usage})
   const opts={flag:'wx',mode:0o600}
   await writeFile(join(dir,'_worker.js'),worker,opts)
   await writeFile(join(dir,'_routes.json'),JSON.stringify(rules),opts)
@@ -84,7 +85,7 @@ export async function pack(dir,site) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
   try {
-    const info=await pack(resolve(process.env.SITE_DIR||'dist'),process.env.SITE_URL)
+    const info=await pack(resolve(process.env.SITE_DIR||'dist'),process.env.SITE_URL,{usage:process.env.PLAY_COUNTS==='1'})
     console.log('Cloudflare Pages',info.week,info.bytes+' bytes')
   } catch (error) {
     console.error('Cloudflare Pages 빌드 실패. 새 출력 경로와 주간 자료, esbuild 및 브라우저를 확인하세요.')

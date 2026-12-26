@@ -1260,7 +1260,7 @@ html[data-site] body{display:block}
 .trio-notes+.trio-notes li::before{background:#155250}
 
 /* The same rounded headline paint on the cabinet, intermission and record sleeve. */
-@font-face{font-family:Jua;src:url("jua.woff2") format("woff2");font-display:swap;font-weight:400}
+@font-face{font-family:Jua;src:url("jua.woff2?v=2") format("woff2");font-display:swap;font-weight:400}
 :root{--headline:Jua,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
 :is(.goal,.handoff,.result-title,.notice,.win,.end,#monday,#trio,#dig) h2,#journal>h2,
 #trio h2,.song-proof strong,.sheet-head h2,.dig-score{

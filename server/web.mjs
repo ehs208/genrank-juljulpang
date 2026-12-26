@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../public/', import.meta.url))
 const publicNames = new Set([
   'index.html', 'style.css', 'tape.css', 'app.mjs', 'icon.svg', 'jua.woff2', 'jua.txt',
   ...['start', 'article', 'catalog', 'game', 'draw', 'sound', 'music', 'view', 'http', 'art', 'share', 'insights',
-    'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview','needle','needleview','players','pairs','pairview','bluff','bluffview','ranks','pressing','tape','tapeart','tapeview','tapegame','tapeplayer','tapesound','beat','beatview',
+    'effects', 'levels', 'storage', 'duet', 'duetview', 'chorus','trio','trioart','trioview','needle','needleview','players','pairs','pairview','bluff','bluffview','ranks','pressing','tape','tapeart','tapeview','tapegame','tapeplayer','tapesound','beat','beatview','usage',
     'outing','outingart','outingdata','outingview'].map(name => 'lib/' + name + '.mjs')
 ])
 

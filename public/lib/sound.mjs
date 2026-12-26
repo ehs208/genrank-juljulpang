@@ -1,3 +1,4 @@
+import {action} from './usage.mjs'
 import { createMusic } from './music.mjs';
 
 // D 장조 오음계. 젤리가 터지는 순서와 실제 추천 순위를 두 성부로 나눈다.
@@ -218,9 +219,16 @@ function device() {
 // Play the two paths once. Pause the backing track without changing the
 // player's music/effects settings, even when the tab disappears mid-phrase.
 export function playRecording({ samples, rate }, onEnd) {
-  if (!canActivate()) return null;
+  let started=false,completed=false
+  if (!canActivate()) {
+    action('audio_fail')
+    return null
+  }
   const run = device();
-  if (!run || run.recording || !resume(run)) return null;
+  if (!run || run.recording || !resume(run)) {
+    action('audio_fail')
+    return null
+  }
   const { audio } = run;
   let source;
   const recording = {
@@ -231,6 +239,7 @@ export function playRecording({ samples, rate }, onEnd) {
       try { source.onended = null; source.stop(); source.disconnect(); } catch {}
       if (run.music && !globalThis.document?.hidden) startMusic(run);
       changed(run);
+      if (started) action(completed?'audio_end':'audio_stop')
       onEnd();
     }
   };
@@ -243,12 +252,18 @@ export function playRecording({ samples, rate }, onEnd) {
     source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
-    source.onended = recording.stop;
+    source.onended = () => {
+      completed=true
+      recording.stop()
+    };
     recording.start = audio.currentTime;
     source.start(recording.start);
+    started=true
+    action('audio_start')
     notify();
     return recording;
   } catch {
+    action('audio_fail')
     recording.stop();
     return null;
   }

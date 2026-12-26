@@ -295,3 +295,49 @@ test('짧은 주의 남는 박에는 마지막 AI의 불이 더 켜지지 않는
       assert.equal(slotAt(events,e.start+e.duration),-1)
   }
 })
+
+test('비교에서 공개한 답은 연습으로 남고 먼저 겨룬 짝의 승패는 지켜진다',()=>{
+  const memory=new Map(), storage=()=>({setItem:(k,v)=>memory.set(k,v),getItem:k=>memory.get(k)})
+  const weekly=liveSide(current)
+  const one=answers(weekly,storage),other=answers(weekly,storage)
+  one.reveal([0,1])
+  assert.equal(one.recent(),null)
+  assert.equal(other.mark([1,0],false),null)
+  assert.equal(answers(weekly,storage).book.get('01'),null)
+  assert.equal(answers(fixed,storage).book.has('01'),false)
+  assert.equal(other.mark([2,1],true),true)
+  one.reveal([1,2])
+  assert.equal(one.book.get('12'),true)
+  assert.equal(other.mark([1,2],false),true)
+  const blocked=answers(weekly,()=>{throw Error('blocked')})
+  blocked.reveal([1,2])
+  assert.equal(blocked.mark([2,1],true),null)
+  assert.equal(blocked.temporary,true)
+})
+
+test('기록을 다시 열면 첫 승부의 좌우 순서도 복원한다',()=>{
+  const memory=new Map(), storage=()=>({setItem:(k,v)=>memory.set(k,v),getItem:k=>memory.get(k)})
+  const game=answers(fixed,storage)
+  game.mark([2,1],18)
+  game.mark([1,2],19)
+  assert.deepEqual(answers(fixed,storage).order([1,2]),[2,1])
+  assert.deepEqual(answers(fixed,storage).order([0,1]),[0,1])
+  const session=new Map(),off=()=>{throw Error('blocked')}
+  answers(fixed,off,session).mark([2,1],18)
+  const reopened=answers(fixed,off,session)
+  assert.deepEqual(reopened.order([1,2]),[2,1])
+  assert.equal(reopened.mark([1,2],19),18)
+  assert.equal(answers(fixed,off).book.size,0)
+})
+
+test('첫 곡을 부탁한 링크만 선택 화면을 연다',()=>{
+  const ref='8'.repeat(20)
+  for (const title of ['','!pick','여행 / 첫 곡']) {
+    const ask=giftHash([1,0],title,4,ref,true)
+    assert.deepEqual(readGift(ask),{pair:[1,0],title,depth:4,ref,pick:true})
+    const gift=giftHash([1,0],title,4,ref)
+    assert.equal(readGift(gift).pick,undefined)
+    assert.notEqual(ask,gift)
+  }
+  assert.equal(readGift('#tape/1/01!invalid/곡'),null)
+})

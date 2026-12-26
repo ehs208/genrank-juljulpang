@@ -11,15 +11,15 @@ const date=day=>day.slice(5).replace('-','.')
 const stamp=side=>side.first===side.last?side.last:side.first+' ~ '+date(side.last)
 const action=(key,label,type='tp-text')=>`<button type="button" class="${type}" data-tp="${key}">${label}</button>`
 const original=(latest=false)=>`<a class="tp-source" href="${questionPages.music}" target="_blank" rel="noopener noreferrer" aria-description="음악 앱 질문의 최신 원문을 새 탭에서 열기">${latest?'최신 원문　':''}출처: GenRank.com${icon('eject')}</a>`
-export function sourceLine(side,result=false) {
+export function sourceLine(side,result=false,latest=true) {
   const note=result && !side.weekly?'<br>주별 AI와 측정 방식이 달라요.':''
-  return `<div class="tp-source-line"><span>측정 주 ${stamp(side)}${note}</span>${original(true)}</div>`
+  return `<div class="tp-source-line"><span>측정 주 ${stamp(side)}${note}</span>${original(latest)}</div>`
 }
 const rangeText=side=>side.weekly?date(side.first)+' 측정':'9주간'
 const dateCount=side=>rangeText(side)+' AI 답변 '+side.rows.length+'개'
 const modes=m=>m.gift || !m.board ? '' : `<div class="tp-modes" role="group" aria-label="측정 기간">
   <button type="button" data-tp="fixed" aria-pressed="${!m.side.weekly}">9주 모음</button>
-  ${m.live?`<button type="button" data-tp="live" aria-pressed="${m.side.weekly}">${date(m.live.last)} 주간판<small>월요일 9시 확인</small></button>`:''}</div>`
+  ${m.live?`<button type="button" data-tp="live" aria-pressed="${m.side.weekly}">${date(m.live.last)} 주간판</button>`:''}</div>`
 
 const symbols={
   'side-a':'<path d="M9 17V6l11-2v11M9 10l11-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5"/>',
@@ -29,13 +29,13 @@ const symbols={
 export function topicTabs(current='side-a') {
   return `<nav class="tp-choices" aria-label="친구와 정할 것">
     ${[['side-a','첫 곡'],['cafe','카페'],['pizza','피자']].map(([key,label])=>
-      `<a href="#${key}"${key===current?' aria-current="page"':''}>
+      `<a data-topic="${key}" href="#${key==='side-a'?'':key}"${key===current?' aria-current="page"':''}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">${symbols[key]}</svg>${label}</a>`).join('')}
   </nav>`
 }
 
 function challengeLine(challenge) {
-  return `<p id="tp-question" class="tp-stakes">AI가 추천한 앱 3개에<br>${challenge?'두 앱이 몇 번 같이 나왔을까?':'두 앱이 같이 나온 적 있을까?'}</p>`
+  return `<p id="tp-question" class="tp-stakes">${challenge?'AI 추천 3위 안에 몇 번 같이 들었을까?':'AI 추천 3위 안에 둘 다 든 적은?'}</p>`
 }
 
 function intro(m,stats) {
@@ -49,13 +49,13 @@ function intro(m,stats) {
     action(key,label,'tp-key')
   const message=m.missed && gift?'이 주간판을 열 수 없어 같은 두 앱으로 9주 모음을 열었어요.':
     m.before?apps[m.before.shared].short+' 하나를 그대로 두고 짝만 바꿨어요.':
-    gift?.title?'친구가 한 곡을 담아 보냈어요.':gift?'친구가 고른 두 앱이에요.':''
+    gift?.pick?'친구가 첫 곡을 부탁했어요.':gift?.title?'친구가 한 곡을 담아 보냈어요.':gift?'친구가 고른 두 앱이에요.':''
   const delta=side.weekly && m.beats && !gift && weekDelta(m.weeks,pair,3)
   const launch=delta && beatDeck(m.weeks,pair)[0]
   const played=m.saved.has(pairId(m.pair))
   const first=played && correctGuess(m.saved.get(pairId(m.pair)),stats.counts[3])
-  const stakes=played?`다시 풀어도 첫 곡은 ${first?'내':'친구'} 차례예요.`:
-    '내가 맞히면 내 곡, 틀리면 친구 곡!'
+  const stakes=m.saved.get(pairId(pair))===null?'비교에서 답을 본 짝이에요. 이번엔 연습!':played?`다시 풀어도 첫 곡은 ${first?'내':'친구'} 차례예요.`:
+    '퀴즈를 맞히면 <strong>내 곡</strong>, 틀리면 <strong>친구 곡</strong>!'
   const teaser=challenge ?
     `답 ${stats.total}개에 ${stats.solo[0]}번과 ${stats.solo[1]}번. 최소 ${challenge.least}번은 겹쳐요.` :
     delta ? `${date(m.weeks.days[0])} 대비 AI ${delta.rows.length}곳 중 ${delta.changed}곳의 음이 달라요` :
@@ -64,13 +64,11 @@ function intro(m,stats) {
     <div class="tp-ask">
       ${message?`<p class="tp-incoming">${message}</p>`:''}
       <h2 tabindex="-1" id="tp-title">${gift?'친구가 보낸 <em>음악 퀴즈</em>':'여행 <em>첫 곡</em>, 누가 고를까?'}</h2>
-      ${gift?'':`<p class="tp-rule">${stakes}</p>`}
-      <p class="tp-scope">${teaser}</p>
+      ${gift?'<p class="tp-rule">친구 퀴즈는 연습으로 풀어요.</p>':`<p class="tp-rule">${stakes}</p>`}
+      ${challenge||delta||gift?`<p class="tp-scope">${teaser}</p>`:''}
     </div>
     <div class="tp-motor">
       ${cassette(pair,hints,!gift,side.weekly?'B':'A')}
-      ${gift?'':m.plain?'<p>먼저 이 두 앱으로 맞혀 보세요. 곧 바꿀 수 있어요.</p>':
-        '<p>왼쪽은 내 앱, 오른쪽은 친구 앱을 골라요.</p>'}
     </div>
     <div class="tp-choose">
       ${challengeLine(challenge)}
@@ -79,15 +77,26 @@ function intro(m,stats) {
           `<button type="button" class="tp-key" data-tp="count" data-guess="${n}">${n}번</button>`
         ).join(''):choice('yes',pickIcon(true)+'있다')+choice('no',pickIcon(false)+'없다')}
       </div>
+    </div>
+    <div class="tp-ref">
+      <details class="tp-clue">
+        <summary>힌트 보기</summary>
+        <p>${dateCount(side)}</p>
+        <q>${esc(side.question)}</q>
+        ${hints?`<p>${pair.map((id,i)=>apps[id].short+' 3위 안 '+hints[i]+'번').join(', ')}</p>`:''}
+        <p>한 답의 첫 세 자리에 둘 다 있으면 한 번으로 세요. 원문 링크는 최신 답을 열어요.</p>
+      </details>
+      ${sourceLine(side,false,false)}
+    </div>
+  </div>
+  <div class="tp-more">
       ${m.gift || !m.saved.size?'':action('book',scoreText(m),'tp-record')}
       ${recentBeat(m)}
-      ${gift?.title ? action('gift',icon('note')+'곡명과 검색 링크 보기') :
+      ${gift?.pick ? action('write',icon('note')+'내 첫 곡 고르기') : gift?.title ? action('gift',icon('note')+'곡명과 검색 링크 보기') :
         launch ? `<div class="tp-shortcuts">
           ${action('ear',icon('play')+(pairId(launch.pair)===pairId(pair)?'다른 음 찾기':'다른 짝으로 도전'))}
           ${action('write',icon('note')+'한 곡 보내기')}
-        </div>` : action('write',icon('note')+'앱이 다른 친구에게 한 곡 보내기')}
-    </div>
-    <div class="tp-ref"><q>${esc(side.question)}</q>${sourceLine(side)}</div>
+        </div>` : action('write',icon('note')+'한 곡 보내기')}
   </div>`
 }
 
@@ -132,7 +141,8 @@ function routes({board,base}) {
 }
 
 function scoreText({side,saved}) {
-  const known=mixFor(side).filter(pair=>saved.has(pairId(pair)))
+  const known=mixFor(side).filter(pair=>saved.get(pairId(pair))!=null)
+  if (!known.length) return '비교에서 본 짝 보기'+icon('next')
   const won=known.filter(p=>correctGuess(saved.get(pairId(p)),crossings(side.rows,p).counts[3])).length
   return `<span>${side.weekly?date(side.last):'9주'} 내 기록</span> ${known.length}쌍 중 ${won}쌍 정답 ${icon('next')}`
 }
@@ -140,15 +150,16 @@ function scoreText({side,saved}) {
 function progress({side,saved,pair,progress:record}) {
   const sequence=mixFor(side)
   if (!sequence.length) return ''
-  const known=sequence.filter(p=>saved.has(pairId(p)))
+  const known=sequence.filter(p=>saved.get(pairId(p))!=null)
+  const seen=sequence.filter(p=>saved.get(pairId(p))===null).length
   const correct=p=>correctGuess(saved.get(pairId(p)),crossings(side.rows,p).counts[3])
   const right=known.filter(correct).length
-  return `<details class="tp-book"><summary>맞힌 짝 ${right}개 <span>${known.length} / ${sequence.length} 도전</span></summary>
+  return `<details class="tp-book"><summary>맞힌 짝 ${right}개 <span>${known.length} / ${sequence.length} 도전${seen?', 연습 '+seen:''}</span></summary>
     <p>${record?.temporary?'이 화면에 머무는 동안만':'이 기기에서'} 첫 답만 기록해요. 다시 풀어도 첫 곡 차례는 그대로예요. 주간판은 새 측정 주에 다시 시작해요.</p>
     <div>${allPairs.filter(p=>sequence.some(t=>pairId(p)===pairId(t))).map(p=>{
       const key=pairId(p)
-      const status=saved.has(key)?correct(p)?'정답, 내 곡':'오답, 친구 곡':'도전'
-      return `<button type="button" data-pair="${key}" aria-current="${pairId(pair)===key}"><span>${labelPair(p)}</span>${status}</button>`
+      const status=saved.get(key)===null?'답을 본 짝, 연습':saved.has(key)?correct(p)?'정답, 내 곡':'오답, 친구 곡':'도전'
+      return `<button type="button" data-pair="${key}" aria-current="${pairId(pair)===key}"><span>${labelPair(saved.has(key)?record.order(p):p)}</span>${status}</button>`
     }).join('')}</div>
   </details>`
 }
@@ -159,11 +170,11 @@ export function opener(m) {
   return `<div class="tp-wrap">
     <header class="tp-head">
       <div class="tp-logo" role="heading" aria-level="1"><a href="${esc(m.base || './')}" aria-label="줄줄팡! 처음으로">${wordmark()}</a></div>
-      ${modes(m)}
       ${m.gift?'':topicTabs()}
     </header>
     <div class="tp-pane">${intro(m,stats)}</div>
     ${m.plain?withoutScript(stats,m.pair):''}
+    ${modes(m)}
     ${weekInvitation(m)}
     <div class="tp-bottom">
       ${m.board ? `<a class="tp-duel" href="#duel">${icon('play')}둘이서 젤리 퍼즐</a>` :
@@ -326,7 +337,7 @@ function periods({live,pair,depth,side}) {
   }
   const within=fixed.rows.some(r=>r.week===live.last)
   return `<div class="tp-vs">
-    <p>${depth}위까지 함께 나온 답</p>
+    <p>${depth}위까지 함께 나온 답 / 전체 답</p>
     <div>${line(fixed)}${line(live)}</div>
     <small>${date(fixed.first)} ~ ${date(fixed.last)} 모음에 ${date(live.last)} 측정이 ${within?'포함돼요.':'없어요.'}</small>
   </div>`
@@ -355,7 +366,7 @@ export function discovery(m) {
   const {side}=m
   const good=correctGuess(m.answer,counts[3])
   const first=correctGuess(m.firstAnswer,counts[3])
-  const retry=good===first?'':first?' (첫 답은 정답)':' (첫 답은 오답)'
+  const retry=m.firstAnswer===null || good===first?'':first?' (첫 답은 정답)':' (첫 답은 오답)'
   const reply=typeof m.answer==='number' ? m.answer+'번' : m.answer?'있다':'없다'
   const mark=m.compare ? (side.weekly?date(side.last)+' 주간판':'9주 모음') :
     `${good?'정답!':'아쉽다!'} 내 답은 ${reply}${retry}`
@@ -364,21 +375,28 @@ export function discovery(m) {
     ${sourceLine(side,true)}`
 }
 
+export function hasTurn(m) {
+  return m.statsResult && !m.gift && m.side===m.playedSide && m.firstAnswer!==null
+}
+
 export function result(m) {
   const {stats,side,pair,gift}=m
   const {counts,first}=stats
   const won=correctGuess(m.firstAnswer,m.stats.counts[3])
-  const offer=m.compare || gift?'한 곡 보내기':won?'내 첫 곡 고르기':'친구 곡 고르기'
-  const suggestion=first<0?'처음 듣는 곡은?':`${first}위 → ${first}번 트랙?`
+  const practice=m.firstAnswer===null
+  const offer=!hasTurn(m)?'한 곡 보내기':won?'내 첫 곡 고르기':'친구에게 선곡 맡기기'
+  const suggestion=first<0?'처음 듣는 곡은?':`첫 만남 ${first}위 → ${first}번 트랙?`
   return `<div class="tp-out">
     <div class="tp-win">
       <div class="tp-discovery">${discovery(m)}</div>
       <div class="tp-actions">
         ${action('listen',icon('play')+'<span><b>'+m.depth+'위까지</b> '+(side.weekly?'3':'9')+'초 듣기</span>','tp-send')}
-        ${gift?.title?action('gift',icon('note')+'친구의 곡명 보기','tp-next'):
+        ${gift?.title && !gift.pick?action('gift',icon('note')+'친구의 곡명 보기','tp-next'):
           action('write',icon('share')+`<span>${offer}<small>${suggestion}</small></span>`,'tp-next')}
       </div>
-      ${m.gift || (m.compare && side!==m.playedSide)?'':`<p class="tp-turn">첫 곡은 ${won?'내가':'친구가'} 골라요.　<b>${won?'나 → 친구':'친구 → 나'}</b></p>`}
+      ${m.gift || (m.compare && side!==m.playedSide)?'':practice?
+        '<p class="tp-turn">이미 답을 본 짝이라 선곡권은 걸지 않아요.</p>':`<p class="tp-turn">첫 곡은 ${won?'내가':'친구가'} 골라요.　<b>${won?'나 → 친구':'친구 → 나'}</b></p>`}
+      ${hasTurn(m) && !won?action('pass',icon('share')+'선곡권 링크 복사'):''}
       <p class="tp-how">높은 음은 ${apps[pair[0]].short}, 낮은 음은 ${apps[pair[1]].short}.<br>두 앱이 같이 나오면 두 소리가 겹쳐요.<br><span class="tp-range">${m.depth}위까지 두 앱이 함께 나온 답 ${counts[m.depth]}개</span></p>
       <div class="tp-links">
         ${action('next',(m.contrast?apps[m.contrast.other].short+' 넣어보기':'다음 짝')+icon('next'))}

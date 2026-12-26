@@ -46,7 +46,7 @@ export function cassette(pair,solo,editable=true,side='A') {
       </select>` : ''
     return `<div class="tp-deckside"><div class="tp-label">${text}${picker}</div>
       <div class="tp-reel">${wheel()}<div>${jelly(colors[id])}</div></div>
-      <span>${solo?`3위 안 ${solo[i]}번`:i?'낮은 음':'높은 음'}</span></div>`
+      <span>${editable?(i?'친구':'나'):solo?`3위 안 ${solo[i]}번`:i?'낮은 음':'높은 음'}</span></div>`
   })
   return `<div class="tp-cassette">${hardware()}${knobs.join('')}
     <span class="tp-stamp" aria-hidden="true">SIDE ${side}</span></div>`

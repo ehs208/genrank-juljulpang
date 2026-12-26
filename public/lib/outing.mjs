@@ -71,7 +71,7 @@ export function makeOuting(board,topic) {
 
 function quiz(total,solo,count3) {
   if (solo[0]+solo[1]<=total) return {
-    kind:'together',prompt:'AI가 고른 세 곳에 두 가게가 같이 나온 적 있을까?',
+    kind:'together',prompt:'AI 추천 3위 안에 둘 다 든 적은?',
     choices:['있다','없다'],answer:count3?'있다':'없다'
   }
   // At least one match is certain. Hide individual totals until after the guess.
@@ -79,7 +79,7 @@ function quiz(total,solo,count3) {
   const offset=(solo[0]*solo[1]+total)%options.length
   const choices=[count3,options[offset],options[(offset+1)%options.length]]
   return {
-    kind:'count',prompt:`AI 답 ${total}개 중 두 가게가 같이 3위 안에 든 건 몇 번일까?`,
+    kind:'count',prompt:`AI 답 ${total}개 중 둘 다 3위 안에 든 건?`,
     choices:choices.sort((a,b)=>a-b).map(n=>n+'번'),answer:count3+'번'
   }
 }

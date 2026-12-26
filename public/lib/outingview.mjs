@@ -1,3 +1,4 @@
+import {reached,action} from './usage.mjs'
 import {makeOuting,outingRound} from './outing.mjs'
 import {outingArt} from './outingart.mjs'
 import {esc} from './article.mjs'
@@ -44,12 +45,12 @@ function scorebook(day) {
   }
 }
 
-function source(day) {
+function source(day,compact=false) {
   return `<div class="out-source">
-    <p>“${esc(day.question)}”</p>
+    ${compact?'':`<p>“${esc(day.question)}”</p>`}
     <div class="tp-source-line"><span>${day.fixed?'고정판':'주간판'}　측정 주 ${esc(day.week)}</span>
     <a class="tp-source" href="${esc(day.source)}" target="_blank" rel="noopener noreferrer">출처: GenRank.com${icon('eject')}</a></div>
-    <p>질문 원문은 최신 결과로 열려요.</p>
+    ${compact?'':'<p>질문 원문은 최신 결과로 열려요.</p>'}
   </div>`
 }
 
@@ -71,19 +72,18 @@ function quiz(day,round,played) {
   const ranked=round.kind==='count'
   return `<div class="out-play">
     <div class="out-intro">
-      <h2 id="out-title" tabindex="-1">${cafe?'어느 카페 갈까?':'피자 어디서 시킬까?'}</h2>
-      <p>이름을 눌러 각자 한 곳씩 골라요.</p>
+      <h2 id="out-title" tabindex="-1">${cafe?'어느 <em>카페</em> 갈까?':'어느 <em>피자</em> 시킬까?'}</h2>
+      <p class="out-rule">${played?'다시 풀어도 첫 승부는 그대로예요.':
+        '퀴즈를 맞히면 <strong>내 선택</strong>, 틀리면 <strong>친구 선택</strong>!'}</p>
     </div>
     ${contenders(day,round.pair)}
     <div class="out-question">
-      <p class="out-rule">${played?'다시 풀어도 첫 승부는 그대로예요.':
-        '내가 맞히면 <strong>왼쪽</strong>, 틀리면 <strong>오른쪽!</strong>'}</p>
       <h3 id="out-prompt">${esc(round.prompt)}</h3>
       <div class="tp-keys" role="group" aria-labelledby="out-prompt">
         ${round.choices.map(a=>`<button class="tp-key" type="button" data-out-answer="${esc(a)}">${ranked?'':a==='있다'?icon('check'):a==='없다'?icon('close'):''}${esc(a)}</button>`).join('')}
       </div>
     </div>
-    ${source(day)}
+    ${source(day,true)}
   </div>`
 }
 
@@ -140,12 +140,36 @@ function result(day,r,first,guess,next) {
       ${repeat?`<p>이번 답은 ‘${esc(guess)}’. 승자는 첫 답으로 정해요.</p>`:''}
       <a data-out-map class="tp-send" href="${esc(r.links[winner])}" target="_blank" rel="noopener noreferrer">네이버 지도에서 ${name} 찾기 ${icon('eject')}</a>
       <div class="out-next">
+        <button type="button" class="tp-text" data-out-invite aria-label="약속 문구와 지도 링크 복사">약속 복사</button>
         <button type="button" class="tp-text" data-out-again>후보 바꾸기</button>
         ${next?`<button type="button" class="tp-text" data-out-next>안 푼 두 곳 뽑기${icon('next')}</button>`:''}
       </div>
+      <div class="out-note" role="status"></div>
     </div>
     ${facts(day,r)}
   </div>`
+}
+
+async function copyPlan(root,topic) {
+  const note=root.querySelector('.out-note')
+  const title=root.querySelector('#out-title').textContent
+  const text=title+'\n'+root.querySelector('[data-out-map]').href
+  try {
+    await navigator.clipboard.writeText(text)
+    note.textContent='“'+title+'”와 지도 링크를 복사했어요.'
+    action(topic+'_invite')
+    if (note.isConnected) reached('use')
+  } catch {
+    action(topic+'_manual')
+    const field=document.createElement('textarea')
+    field.setAttribute('aria-label','약속 문구와 지도 링크')
+    field.readOnly=true
+    field.value=text
+    field.addEventListener('click',()=>{field.select();reached('manual_select')})
+    note.replaceChildren('아래 문구를 길게 눌러 복사하세요.',field)
+    field.focus()
+    field.select()
+  }
 }
 
 export function mountOuting(root,board,topic) {
@@ -188,19 +212,38 @@ export function mountOuting(root,board,topic) {
     if (!input) return
     const pair=current.pair.slice()
     pair[Number(input.dataset.outPlayer)]=input.value
-    if (outingRound(day,...pair)) show(pair,`[data-out-player="${input.dataset.outPlayer}"]`)
+    if (outingRound(day,...pair)) {
+      show(pair,`[data-out-player="${input.dataset.outPlayer}"]`)
+      reached(topic+'_pick')
+      action(topic+(input.dataset.outPlayer==='0'?'_left':'_right'))
+    }
   }
   root.onclick=e=>{
     const button=e.target.closest('button')
     if (!button) return
     const data=button.dataset
-    if ('outAnswer' in data) show(current.pair,'start',data.outAnswer)
-    if ('outAgain' in data) show(current.pair,'start')
-    if ('outNext' in data && next) show(next,'start')
+    if ('outInvite' in data) return copyPlan(root,topic)
+    if ('outAnswer' in data) {
+      action(topic+(first(current.pair)?'_retry':'_first'))
+      show(current.pair,'start',data.outAnswer)
+      reached(topic+'_result')
+      if (book.blocked) reached('storage_unavailable')
+    }
+    if ('outAgain' in data || ('outNext' in data && next)) {
+      if ('outNext' in data) reached('new_pair')
+      else action('retry_pair')
+      show('outNext' in data?next:current.pair,'start')
+      reached(topic+'_open')
+    }
     if ('outRecord' in data) {
       const saved=[...book.saved.values()][Number(data.outRecord)]
-      if (saved) show(saved.pair,'start',saved.guess)
+      if (saved) {
+        show(saved.pair,'start',saved.guess)
+        action(topic+'_restore')
+        reached('redraw')
+      }
     }
   }
   show(day.pair)
+  reached(topic+'_open')
 }

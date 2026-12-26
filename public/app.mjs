@@ -1,3 +1,4 @@
+import { startUsage, reached } from './lib/usage.mjs'
 import { playingArticle, weekPlay } from './lib/article.mjs'
 import { duetBook, mixRequest } from './lib/duet.mjs'
 import { duetGame } from './lib/duetview.mjs'
@@ -22,9 +23,14 @@ import { readGift, readSelection } from './lib/tape.mjs'
 const $ = id => document.getElementById(id)
 const main = $('game'), sheet = $('sheet')
 const edition = document.documentElement.dataset
+if (typeof __USAGE_ORIGIN__==='string') startUsage(__USAGE_ORIGIN__)
 const homePath = edition.site || location.pathname
 const entryCode = edition.course && edition.course!=='0' ? edition.course : 0
 document.addEventListener('click',event=>{
+  if (event.target.closest('.tp-choices [aria-current="page"]')) {
+    event.preventDefault()
+    return
+  }
   const link=event.target.closest('[data-jump]')
   if (!link) return
   if (edition.tape && link.dataset.jump==='game') {
@@ -342,6 +348,7 @@ function pauseChallenges() {
   for (const node of document.querySelectorAll('#trio,#dig,.trio-open')) node.hidden=true
 }
 function showError(reason,retryAt) {
+  reached('fallback')
   delete edition.tape
   if ($('puzzle-notes')) $('puzzle-notes').open=true
   const guide=document.querySelector('.entry-guide')
@@ -434,7 +441,6 @@ async function load() {
   if (guide) guide.hidden=!!location.hash
   const id = ++loadId
   const topic=outingTopic()
-  const previousBoard=board
   const album=location.pathname===homePath && location.hash==='#side-a'
   const tapeRoute=location.pathname===homePath && (topic || album || !location.hash || location.hash==='#beat' || !!readGift(location.hash) || !!readSelection(location.hash))
   const classic=location.pathname===homePath && location.hash==='#duel'
@@ -459,9 +465,7 @@ async function load() {
   const retained = main.inert && !!edition.site && (tapeRoute || classic)
   if (!retained) footer()
   if (album) {
-    const fromOuting=$('tape')?.querySelector('.tp-outing')
-    board=fromOuting && previousBoard?.reference===edition.issue ? previousBoard : null
-    mountTape(board,edition.site,'')
+    mountTape(null,edition.site,'')
     return
   }
   const food=topic && outingShell(topic)
@@ -670,6 +674,7 @@ function render() {
   footer()
   syncArticle()
   if (!currentLevel()) return showEnd()
+  reached('puzzle_open')
   const quick = game.index + 1
   const past = game.from ? {kept:game.from.done.records[game.index].score} : game.done
   const guide=document.querySelector('.entry-guide')
@@ -695,6 +700,7 @@ function turn(col) {
   if (sheet.open || !level || !view || performance.now() < lockUntil) return
   const result = play(level,game.current,col)
   if (!result) return
+  reached('puzzle_move')
   const { state, step } = result
   lockUntil = performance.now() + 118
   const count = step.lanes.length

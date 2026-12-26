@@ -57,7 +57,7 @@ async function fit(p,opening=false) {
 const game=p=>p.locator('#tape:not([inert]) .tp-outing')
 const choices=p=>game(p).locator('button[data-out-answer]')
 const pair=p=>game(p).locator('select[data-out-player]').evaluateAll(nodes=>nodes.map(s=>s.value))
-const tab=(p,name)=>p.locator('.tp-choices a[href$="#'+name+'"]').tap()
+const tab=(p,name)=>p.locator('.tp-choices a[data-topic="'+name+'"]').tap()
 const mark=n=>n?n+'위':'미확인'
 
 async function checkStart(p,outing) {
@@ -178,7 +178,7 @@ async function checkTopic(topic) {
   await tab(p,'side-a')
   await p.locator('#tape:not([inert]) .tp-key').first().waitFor()
   assert.equal(await game(p).count(),0)
-  assert.equal(await p.locator('.tp-choices [aria-current=page]').getAttribute('href'),'#side-a')
+  assert.equal(await p.locator('.tp-choices [aria-current=page]').getAttribute('href'),'#')
   await p.goBack()
   await game(p).locator('details.out-ledger').waitFor()
   await p.reload()
@@ -187,6 +187,17 @@ async function checkTopic(topic) {
   assert.equal(await ledger.locator('button').count(),2)
   await ledger.locator('[data-out-record="0"]').tap()
   assert.equal(await game(p).locator('a[data-out-map]').getAttribute('href'),mine)
+  const invitation=game(p).locator('[data-out-invite]')
+  const expected=await game(p).locator('#out-title').innerText()+'\n'+mine
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}))
+  await invitation.tap()
+  assert.equal(await game(p).locator('.out-note textarea').inputValue(),expected)
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
+    writeText:async value=>{window.copied=value}
+  }}))
+  await invitation.tap()
+  assert.equal(await p.evaluate(()=>window.copied),expected)
+  assert.match(await game(p).locator('.out-note').innerText(),/복사했어요/)
   const other=topic==='pizza'?'cafe':'pizza'
   await tab(p,other)
   await checkStart(p,makeOuting(board,other))

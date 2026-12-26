@@ -1,3 +1,4 @@
+import { count, eligible, requestStep, stepFrom } from './usage.mjs'
 import { siteHeaders } from '../headers.mjs'
 import { render, sitemap } from '../site/html.mjs'
 import { read, refresh, targetWeek } from './weekly.mjs'
@@ -10,8 +11,21 @@ const route=/^(?:(?:(?:category|question)\/[a-z]+|brand\/[a-z]+\/[a-f0-9]{12})(?
 const data=/^data\/(current|[a-f0-9]{20})\.json$/
 const image=/^og\/([a-f0-9]{20})-([a-z0-9-]+)\.png$/
 
-export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch}) {
+export function pages({site,template,baseline,sheet,usage=false,now=Date.now,fetchImpl=fetch}) {
   return {async fetch(request,env,ctx) {
+    const {pathname,search}=new URL(request.url)
+    const track=usage && eligible(request,site)
+    if (pathname==='/usage') {
+      const step=track && !search && stepFrom(request)
+      if (step) count(env.EDITION,ctx,now(),...step)
+      return new Response(null,{status:request.method==='POST'?204:404,
+        headers:{...siteHeaders,'Cache-Control':'no-store'}})
+    }
+    const res=await serve(request,env,ctx)
+    if (track) count(env.EDITION,ctx,now(),requestStep(pathname,request.method,res.status))
+    return res
+  }}
+  async function serve(request,env,ctx) {
     const url=new URL(request.url)
     const name=url.pathname.slice(1)
     const head=request.method==='HEAD'
@@ -82,5 +96,5 @@ export function pages({site,template,baseline,sheet,now=Date.now,fetchImpl=fetch
     if (!found) return missing()
     const page=routePage(current,found,state.opener)
     return respond(render(template,site,current,page,'',previous))
-  }}
+  }
 }

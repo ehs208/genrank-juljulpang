@@ -1,3 +1,4 @@
+import {reached,action} from './usage.mjs'
 import {icon} from './art.mjs'
 import {orderSplit} from './ranks.mjs'
 import {recordTape,slotAt} from './tapesound.mjs'
@@ -106,6 +107,7 @@ export function tapePlayer(root,m) {
     const track=recordTape(rows,m.depth)
     warn('',local)
     if (!track.samples.some(x=>x)) {
+      action('silent_range')
       warn('이 범위에 두 앱이 모두 없어 무음이에요. 다른 순위나 날짜를 골라 보세요.',local)
       return
     }
@@ -116,6 +118,7 @@ export function tapePlayer(root,m) {
       a.download='juljulpang-'+period+'-'+m.pair.join('')+'-'+m.depth+'.wav'
       root.append(a)
       a.click()
+      reached('wav')
       a.remove()
       setTimeout(()=>URL.revokeObjectURL(a.href),30000)
       return

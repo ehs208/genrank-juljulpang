@@ -19,7 +19,7 @@ export async function renderer(assets) {
       const url=route.request().url()
       if (url===base) return route.fulfill({contentType:'text/html; charset=utf-8',body:
         '<!doctype html><html lang="ko"><head><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/tape.css"></head><body></body></html>'})
-      const file=url.slice(base.length)
+      const file=url.slice(base.length).split('?')[0]
       if (!url.startsWith(base) || !assets.has(file)) return route.abort()
       return route.fulfill({body:assets.get(file),contentType:file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/javascript'})
     })
@@ -76,9 +76,9 @@ export async function renderer(assets) {
       async draw(board,pageData) {
         const {kind,question,level,item,code,label}=pageData
         const topic=topicsKO[question.topic]
-        const title=kind==='home'?'AI 추천 3위 안에 둘이 같이 나왔을까?':kind==='category'?label:
+        const title=kind==='home'?'첫 곡은 누가 고를까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
-        const subtitle=kind==='home'?'9주간 AI 답변으로 만든 9초 합주':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
+        const subtitle=kind==='home'?'첫 곡, 카페, 피자 내기 한 판':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
           board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel
         })

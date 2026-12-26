@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { exportSite } from '../server/site/build.mjs'
 import { preview } from '../server/site/preview.mjs'
+import {steps} from '../public/lib/usage.mjs'
+import { schema } from '../server/cloud/usage.mjs'
 import { pack } from '../server/cloud/package.mjs'
 import { prepare, read, targetWeek } from '../server/cloud/weekly.mjs'
 import { now as monday, current as nextWeek, prior, token, replies } from './cloud-fixture.mjs'
@@ -32,7 +34,7 @@ const target=join(dir,'dist')
 let browser,server,mf
 try {
   await exportSite({target,site,board:current,now:publicationStart(current.week)})
-  await pack(target,site)
+  await pack(target,site,{usage:true})
   const local=await preview(target,0)
   server=local.server
   const script=await readFile(join(target,'_worker.js'),'utf8')
@@ -185,6 +187,57 @@ try {
   assert.equal((await fetch(url+'data/'+'9'.repeat(20)+'.json')).status,404)
   assert.deepEqual(errors,[])
   assert.deepEqual(out,[])
+  // Serve a virtual HTTPS origin through the actual Worker. No packets leave the test.
+  await db.prepare(schema).run()
+  const visit=await browser.newPage({viewport,isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+  const posts=[],bad=[]
+  visit.setDefaultTimeout(6500)
+  await visit.route('**/*',async route=>{
+    const req=route.request(),headers=await req.allHeaders()
+    if (!req.url().startsWith(site)) {
+      bad.push('external request')
+      return route.abort()
+    }
+    if (req.method()==='POST') {
+      posts.push(headers['x-play-step'])
+      if (req.url()!==site+'usage' || headers.cookie || headers.referer ||
+          headers.origin!==new URL(site).origin || req.postDataBuffer()?.length) bad.push('unexpected payload')
+    }
+    const res=await mf.dispatchFetch(req.url(),{method:req.method(),headers})
+    await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),
+      body:Buffer.from(await res.arrayBuffer())})
+  })
+  await visit.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}}))
+  await visit.goto(site+'#apps/01')
+  await visit.locator('button[data-tp=no]').tap()
+  await visit.locator('.tp-turn').waitFor()
+  await visit.locator('[data-topic=cafe]').tap()
+  await visit.locator('[data-out-answer]').first().tap()
+  await visit.locator('[data-out-invite]').tap()
+  await visit.locator('.out-note').filter({hasText:/복사했어요/}).waitFor()
+  await visit.locator('[data-topic=pizza]').tap()
+  await visit.locator('[data-out-answer]').first().tap()
+  await visit.locator('[data-topic=cafe]').tap()
+  await visit.locator('[data-out-answer]').first().tap()
+  await visit.waitForLoadState('networkidle')
+  const wanted=['js_home','music_open','music_result','cafe_open','cafe_result','pizza_open','pizza_result',
+    'entry_apps','act_music_first','music_switch_result','act_cafe_first','act_cafe_retry',
+    'act_cafe_invite','cafe_use','cafe_switch_used','act_pizza_first','pizza_switch_result']
+  const readCounts=async()=> (await db.prepare('SELECT event, screen, SUM(hits) AS hits FROM play_counts GROUP BY event,screen').all()).results
+  let rows=await readCounts()
+  for(let i=0;i<30 && !wanted.every(event=>rows.some(r=>r.event===event));i++) {
+    await new Promise(resolve=>setTimeout(resolve,60))
+    rows=await readCounts()
+  }
+  assert.deepEqual(bad,[])
+  assert.ok(posts.every(code=>steps.some(k=>code===k+'.narrow')),JSON.stringify(posts))
+  for (const k of wanted) assert.equal(posts.filter(s=>s===k+'.narrow').length,1,k)
+  for (const event of [...wanted,'html_home','bundle']) {
+    const found=rows.find(r=>r.event===event)
+    assert.equal(found?.hits,1,JSON.stringify(rows))
+    assert.equal(found.screen,wanted.includes(event)?'narrow':'server')
+  }
+  await visit.close()
   // Replay Monday in a fresh runtime. Use the actual HTTP adapter with local responses.
   await mf.dispose()
   mf=new Miniflare(await runtime('Date.now=()=>'+monday+';\n'+script))

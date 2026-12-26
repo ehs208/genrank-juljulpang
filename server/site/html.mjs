@@ -114,5 +114,9 @@ export function render(template,site,board,page,frame='',previous=null) {
   ${tape?'<details id="puzzle-notes" open><summary>젤리 퍼즐에 쓴 질문과 추천 순서</summary>':''}
   ${journal(root,board,page)}
   ${tape?'</details>':''}
+  <details id="usage-note"><summary>이용 통계 안내</summary>
+    <p>공개판에서는 페이지 요청, 화면 크기별 진행 단계와 화면을 띄운 시간(10초, 30초, 1분 이상), 후보 변경과 재도전, 재생, 복사와 링크 클릭을 5분 단위로 합산해요. 진행 단계는 페이지당 한 번, 반복 동작은 종류별 최대 12번 세요.</p>
+    <p>통계에는 IP 주소, 개인 식별자, 고른 답과 곡명을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>
+  </details>
   <canvas id="spark"`)
 }
