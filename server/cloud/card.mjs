@@ -34,6 +34,7 @@ function chunk(name,data) {
 }
 
 export function drawCard(sheet,page,week) {
+  if (page.kind==='home' && sheet.home) return Buffer.from(sheet.home,'base64')
   const pixels=inflateSync(Buffer.from(sheet.background,'base64'),{maxOutputLength:1201*630})
   const {label,kind,question,visits}=page
   const key=kind==='home'?'AI 추천 젤리 퍼즐':label

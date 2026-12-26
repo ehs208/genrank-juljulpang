@@ -1,3 +1,4 @@
+import { questionPages, catalog } from './catalog.mjs'
 import { icon, jelly, glove } from './art.mjs'
 import { serviceName } from './insights.mjs'
 import { heads, take, position, solver } from './game.mjs'
@@ -27,6 +28,7 @@ export function button(text, action, image = '', css = 'soft') {
 }
 export function source(board, topic) {
   const q = board?.questions.find(q => q.topic === topic)
+  if (q && catalog[topic]===q.slug) return questionPages[topic]
   return 'https://www.genrank.com/ko-kr' + (q ? '/q/' + encodeURIComponent(q.slug) : '')
 }
 
@@ -66,7 +68,7 @@ export function stageView(level, board, index, rival, seed, past, focus = [], du
   const tag = retrying ? button('기록 복귀','cancel','','step') :
     el('span','step', (typeof seed==='string' ? '맞춤 ' : seed ? '새판 ' : '') + (index+1) + '/' + STAGES)
   const topic = button(topicsKO[level.topic] + (retrying ? '' : ' / 크게 보기'),'enlarge','','subject')
-  topic.setAttribute('aria-label',topicsKO[level.topic]+' AI 추천 순서 크게 보기')
+  topic.setAttribute('aria-description','AI 추천 순서 크게 보기')
   topic.setAttribute('aria-haspopup','dialog')
   topic.title = '이번 판 크게 보기'
   topic.append(symbol('search'))

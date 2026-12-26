@@ -1,0 +1,558 @@
+// A full exchange between two isolated listeners. No external service is opened.
+import {createRequire} from 'node:module'
+import {once} from 'node:events'
+import {readFile} from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import {webServer} from '../server/web.mjs'
+import {catalog} from '../public/lib/catalog.mjs'
+import {weekAt} from '../public/lib/http.mjs'
+import {apps} from '../public/lib/ranks.mjs'
+import {giftHash,readGift} from '../public/lib/tape.mjs'
+import {preview} from '../server/site/preview.mjs'
+
+const {chromium,webkit}=createRequire(import.meta.url)('playwright')
+const engine=process.env.ENGINE==='webkit'?webkit:chromium
+const board={
+  state:'cached',reason:'',reference:'c'.repeat(20),week:weekAt(Date.now()),version:'1.4',
+  services:['One','Two','Three','Four','Five','Six'],
+  questions:Object.entries(catalog).map(([topic,slug])=>({
+    topic,slug,question:'음악 앱 추천해 줘',
+    lines:['0231','2140','325','320','432','521'].map((ids,lane)=>({
+      lane,domains:[],stops:Array.from(ids,(n,i)=>({
+        name:apps[Number(n)].name,id:n.repeat(12),rank:i+1
+      }))
+    }))
+  }))
+}
+let server,browser,url
+const errors=[],network=[]
+const mobile={isMobile:true,hasTouch:true,viewport:{width:390,height:844},locale:'ko-KR',reducedMotion:'reduce'}
+const widths=[[320,480],[320,568],[360,740],[390,844],[414,896],[520,320],[568,320],[640,360],[844,390],[768,1024],[1024,768],[1440,900]]
+async function visitor() {
+  const p=await browser.newPage(mobile)
+  p.setDefaultTimeout(6000)
+  p.on('pageerror',e=>errors.push(e.message))
+  p.on('request',r=>{
+    if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push(r.url())
+    if (!r.url().startsWith('blob:')) network.push(r.url())
+  })
+  return p
+}
+
+async function fit(p,primary='') {
+  for (const [width,height] of widths) {
+    await p.setViewportSize({width,height})
+    const result=await p.evaluate(selector=>{
+      window.scrollTo(0,0)
+      const el=s=>document.querySelector(s)
+      const bounds=s=>el(s)?.getBoundingClientRect()
+      const visible=el=>el.offsetWidth && el.offsetHeight
+      const problems=[]
+      const size=document.documentElement.scrollWidth
+      if (size>innerWidth+1) problems.push('overflow '+size)
+      for (const b of document.querySelectorAll('#tape :is(button,a,select,input,summary)')) {
+        if (!visible(b) || b.closest('details:not([open])') && b.tagName!=='SUMMARY') continue
+        const box=b.getBoundingClientRect()
+        if (box.width && (box.left<-1 || box.right>innerWidth+1)) problems.push('outside '+b.outerHTML.slice(0,65))
+        if (box.top>=0 && box.bottom<innerHeight-1 && box.width>0) {
+          const at=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)
+          if (at && !b.contains(at)) problems.push('covered '+b.outerHTML.slice(0,65))
+        }
+      }
+      if (selector && (bounds(selector)?.bottom>innerHeight || !visible(el(selector)))) problems.push('primary below fold '+bounds(selector)?.bottom)
+      for(const motor of document.querySelectorAll('#tape .tp-deckside')) {
+        const reel=motor.querySelector('.tp-reel'), caption=motor.lastElementChild
+        if (reel.offsetTop+reel.offsetHeight>caption.offsetTop) problems.push('reel over print')
+      }
+      return problems
+    },primary)
+    assert.deepEqual(result,[],width+' x '+height+' '+primary+' '+result.join(', '))
+  }
+  await p.setViewportSize(mobile.viewport)
+}
+
+async function copyAt(p,selector) {
+  await p.locator(selector).tap()
+  const link=p.locator('.tp-copy input[readonly]')
+  const value=await link.inputValue()
+  assert.equal(new URL(value).origin,new URL(url).origin)
+  return value
+}
+
+try{
+  if (process.env.TAPE_DIR) {
+    ;({url,server}=await preview(process.env.TAPE_DIR,0))
+  } else if (process.env.TAPE_SITE) {
+    url=process.env.TAPE_SITE
+    assert.equal(url,'https://juljulpang.pages.dev/')
+  } else {
+    server=webServer(async()=>board)
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    url='http://127.0.0.1:'+server.address().port+'/'
+  }
+  browser=await engine.launch(engine===chromium?{executablePath:process.env.CHROMIUM_PATH,args:['--mute-audio']}:{})
+  const p=await visitor()
+  await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
+  const $=s=>p.locator(s)
+  const tap=s=>$(s).tap()
+  const listen='[data-tp="listen"]'
+  await p.goto(url)
+  await $('#tape:not([inert]) .tp-key').first().waitFor()
+  await p.evaluate(()=>document.fonts.ready)
+  assert.equal(await $('.tp-duel').getAttribute('href'),'#duel')
+  assert.match(await $('.tp-ask').innerText(),/62개/)
+  assert.match(await $('.tp-ref').innerText(),/2026-10-25/)
+  assert.equal(await $('.tp-ref a').getAttribute('href'),'https://www.genrank.com/ko-kr/q/'+catalog.music)
+  assert.equal(await $('[data-app="0"]').inputValue(),'0')
+  await fit(p,'.tp-keys')
+  await tap('[data-tp=no]')
+  assert.match(await $('#tp-title').innerText(),/정답.*0번.*22번/s)
+  assert.match(await $('.tp-win .tp-source-line').innerText(),/주별 AI와 측정 방식이 달라요/)
+  assert.match(await $('.tp-actions [data-tp=write]').innerText(),/4위 → 4번 트랙/)
+  assert.equal(await $('.tp-cells i').count(),62)
+  assert.equal(await $('.tp-added').count(),22)
+  assert.match(await $(listen).innerText(),/4위까지 9초 듣기/)
+  await fit(p,'.tp-actions')
+  await tap('[data-step="-1"]')
+  assert.equal(await $('[data-week-pick][aria-pressed=true]').getAttribute('data-week-pick'),'2026-12-13')
+  await tap('[data-step="1"]')
+  assert.equal(await $('[data-week-pick][aria-pressed=true]').getAttribute('data-week-pick'),'2026-12-20')
+  await tap(listen)
+  await $('.tp-now').first().waitFor({state:'attached'})
+  assert.equal(await $(listen).getAttribute('aria-pressed'),'true')
+  assert.match(await $('.tp-running').textContent(),/측정 .*함께/)
+  assert.equal(await $('.tp-running progress').getAttribute('max'),'9')
+  await tap('[data-depth="3"]')
+  assert.equal(await $(listen).getAttribute('aria-pressed'),'false')
+  assert.equal(await $('.tp-lit,.tp-added').count(),0)
+  assert.match(await $(listen).innerText(),/3위까지 9초 듣기/)
+  assert.equal(await $('.tp-running').count(),0)
+  assert.match(await $('.tp-range').textContent(),/3위.*0개/)
+  await tap('[data-depth="4"]')
+  await tap('[data-week-pick="2026-11-22"]')
+  assert.match(await $('.tp-witness').innerText(),/2026-11-22/)
+  await tap('.tp-values summary')
+  assert.equal(await $('.tp-values tbody tr').count(),8)
+  await tap('[data-tp=slow]')
+  await $('[data-week-pick="2026-11-22"] .tp-now').first().waitFor({state:'attached'})
+  assert.equal(await $('[data-tp=slow]').getAttribute('aria-pressed'),'true')
+  await tap('[data-tp=slow]')
+  assert.equal(await $('.tp-now').count(),0)
+  await fit(p)
+  await tap('[data-depth="5"]')
+  assert.equal(await $('.tp-lit,.tp-added').count(),31)
+  assert.match(await $('#tp-title').innerText(),/5위까지 보면 31번/)
+  assert.match(await $('.tp-finding').innerText(),/전체 62개 중 5위까지 읽힌 37개만 보면 0번 → 30번/)
+  assert.match(await $('.tp-labels').innerText(),/짧은 답에서도 1번/)
+  assert.match(await $('.tp-actions [data-tp=write]').innerText(),/4위 → 4번 트랙/)
+  const downloaded=p.waitForEvent('download')
+  await tap('[data-tp=save]')
+  const file=await downloaded
+  assert.match(file.suggestedFilename(),/^juljulpang-album-2026-10-25_2026-12-20-01-5\.wav$/)
+  const wav=await readFile(await file.path())
+  assert.equal(wav.length,432044)
+  await tap('[data-tp=write]')
+  assert.match(await $('.tp-letter').innerText(),/4번 트랙/)
+  for (const [width,height,text] of [[320,568,''],[360,640,'   '],[568,320,'..']]) {
+    await p.setViewportSize({width,height})
+    await $('#tp-song').fill(text)
+    await tap('[data-tp=make]')
+    assert.equal(await $('#tp-song').getAttribute('aria-invalid'),'true')
+    assert.match(await $('#tp-song').getAttribute('aria-describedby'),/tp-song-error/)
+    assert.match(await $('#tp-song-error').innerText(),/곡 제목/)
+    const shown=await p.evaluate(()=>{
+      const input=document.querySelector('#tp-song'),error=document.querySelector('#tp-song-error')
+      return document.activeElement===input && input.getBoundingClientRect().top>=0 &&
+        error.getBoundingClientRect().bottom<=innerHeight && error.offsetHeight>0
+    })
+    assert.ok(shown,'곡 입력칸과 안내가 함께 보여야 합니다')
+    assert.equal(await $('.tp-copy').innerText(),'')
+    await $('#tp-song').fill('달빛')
+    assert.equal(await $('#tp-song-error').innerText(),'')
+    assert.equal(await $('#tp-song').getAttribute('aria-invalid'),null)
+  }
+  await p.setViewportSize(mobile.viewport)
+  const title="달빛 / D & A <i> #2"
+  await $('#tp-song').fill(title)
+  const gift=await copyAt(p,'[data-tp=make]')
+  assert.deepEqual(readGift(new URL(gift).hash),{pair:[0,1],title,depth:5})
+  assert.equal(await $('.tp-preview a').count(),2)
+  await fit(p)
+  const other=await visitor()
+  await other.goto(gift)
+  await other.locator('#tape:not([inert]) [data-tp=gift]').tap()
+  assert.equal(await other.locator('.tp-track').textContent(),title)
+  assert.equal(await other.locator('.tp-track i').count(),0)
+  assert.match(await other.locator('.tp-listening').innerText(),/3위 안에선 0번, 5위까지는 31번/)
+  assert.match(await other.locator('.tp-sample').innerText(),/5위까지 62개 중 31개/)
+  await fit(other)
+  const hrefs=await other.locator('.tp-listen a').evaluateAll(links=>links.map(a=>a.href))
+  assert.equal(decodeURIComponent(new URL(hrefs[0]).pathname.slice(8)),title)
+  assert.equal(new URL(hrefs[1]).searchParams.get('query'),title)
+  await other.locator(listen).tap()
+  assert.equal(await other.locator(listen).getAttribute('aria-pressed'),'true')
+  await other.locator(listen).tap()
+  await fit(other)
+  await other.locator('[data-tp=back]').tap()
+  await other.locator('[data-tp=yes]').tap()
+  assert.equal(await other.locator('[data-depth][aria-pressed=true]').innerText(),'5위')
+  const heard=other.waitForEvent('download')
+  await other.locator('[data-tp=save]').tap()
+  assert.deepEqual(await readFile(await (await heard).path()),wav)
+  await other.locator('[data-tp=gift]').tap()
+  await other.locator('[data-tp=reply]').tap()
+  assert.equal(await other.locator('#tp-song').inputValue(),'')
+  for (const page of [p,other]){
+    const data=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))
+    assert.ok(!data.includes('달빛'))
+  }
+  assert.ok(network.every(href=>!href.includes('tape/1/') && !href.includes(encodeURIComponent('달빛'))))
+  await tap('[data-tp=back]')
+  await tap('[data-tp=write]')
+  assert.equal(await $('#tp-song').inputValue(),title)
+  await tap('[data-tp=back]')
+  // Comparing periods keeps the same rank, even if another jump is larger.
+  const compared=async k=>{
+    assert.equal(await $('[data-depth][aria-pressed=true]').getAttribute('data-depth'),String(k))
+    assert.match(await $('.tp-vs').innerText(),new RegExp(k+'위까지'))
+    assert.ok((await $(listen).innerText()).includes(k+'위까지'))
+    const values=await $('.tp-vs b').allInnerTexts()
+    assert.equal(values.length,2)
+    return values
+  }
+  await tap('[data-tp=switch]')
+  assert.match(await $('#tp-title').innerText(),/주간판/)
+  assert.equal(await $('.tp-cells i').count(),6)
+  assert.equal((await compared(5))[0],'31 / 62')
+  const weeklyDownload=p.waitForEvent('download')
+  await tap('[data-tp=save]')
+  const single=await weeklyDownload
+  assert.match(single.suggestedFilename(),/^juljulpang-week-\d{4}-\d\d-\d\d-01-5\.wav$/)
+  assert.equal((await readFile(await single.path())).length,144044)
+  await tap('[data-depth="6"]')
+  const held=await compared(6)
+  assert.equal(held[0],'33 / 62')
+  await tap('[data-tp=switch]')
+  assert.deepEqual(await compared(6),held)
+  await tap('[data-depth="4"]')
+  const four=await compared(4)
+  assert.equal(four[0],'22 / 62')
+  await tap('[data-tp=switch]')
+  assert.deepEqual(await compared(4),four)
+  await fit(p,'.tp-actions')
+  await tap('[data-depth="5"]')
+  await tap('[data-tp=write]')
+  assert.equal(await $('#tp-song').inputValue(),'')
+  const songless=await copyAt(p,'[data-tp=share]')
+  const pin=readGift(new URL(songless).hash)
+  assert.ok(pin.ref && pin.title==='' && pin.depth===5)
+  await other.goto(songless)
+  await other.locator('#tape:not([inert]) [data-tp=no]').tap()
+  assert.match(await other.locator(listen).innerText(),/3초/)
+  assert.equal(await other.locator('.tp-cells i').count(),6)
+  await tap('[data-tp=back]')
+  await tap('[data-tp=fixed]')
+  const otherApp=await $('[data-app="1"]').inputValue()
+  await $('[data-app="0"]').selectOption(otherApp)
+  assert.notEqual(await $('[data-app="1"]').inputValue(),otherApp)
+  await $('[data-app="0"]').selectOption('2')
+  await $('[data-app="1"]').selectOption('3')
+  assert.deepEqual(await $('[data-guess]').allInnerTexts(),['44번','45번','46번'])
+  await tap('[data-guess="45"]')
+  assert.match(await $('#tp-title').innerText(),/45번/)
+  assert.match(await $('.tp-actions [data-tp=write]').innerText(),/2위 → 2번 트랙/)
+  await p.reload()
+  await $('#tape:not([inert]) .tp-key').first().waitFor()
+  const shown=async()=>await $('[data-app]').evaluateAll(items=>items.map(item=>item.value))
+  const suggested=await shown()
+  await tap('[data-tp=live]')
+  assert.deepEqual(await shown(),suggested)
+  await tap('[data-tp=fixed]')
+  assert.deepEqual(await shown(),suggested)
+  await tap('.tp-book summary')
+  assert.equal(await $('[data-pair]').count(),15)
+  assert.match(await $('[data-pair="01"]').innerText(),/정답/)
+  await tap('[data-pair="01"]')
+  await tap('[data-tp=yes]')
+  assert.match(await $('.tp-book summary').innerText(),/맞힌 짝 2개/)
+  assert.match(await $('#tp-title').innerText(),/첫 답은 정답/)
+  await tap('[data-tp=write]')
+  await $('#tp-song').fill(title)
+  await tap('[data-tp=fixed]')
+  assert.equal(await $('#tp-song').inputValue(),title)
+  await tap('[data-tp=back]')
+  await tap('[data-tp=next]')
+  await tap('[data-tp=write]')
+  assert.equal(await $('#tp-song').inputValue(),'')
+  assert.doesNotMatch(await $('.tp-letter').innerText(),/트랙/)
+  await tap('[data-tp=back]')
+  assert.match(await $('#tp-title').innerText(),/몇 번 같이/)
+  assert.deepEqual(await $('[data-guess]').allInnerTexts(),['17번','18번','19번'])
+  await fit(p,'.tp-keys')
+  await tap('[data-guess="17"]')
+  assert.match(await $('#tp-title').innerText(),/아쉽다.*17번.*3위 안에 19번/s)
+  assert.match(await $('.tp-win p').first().innerText(),/지니뮤직 등장 19번.*Spotify 0번, 멜론 19번.*멜론.*62개 중 60번/s)
+  await tap('.tp-book summary')
+  assert.match(await $('[data-pair="12"]').innerText(),/오답/)
+  await tap('[data-pair="12"]')
+  await tap('[data-guess="19"]')
+  assert.match(await $('#tp-title').innerText(),/정답!.*첫 답은 오답/)
+  assert.match(await $('.tp-book summary').innerText(),/맞힌 짝 2개/)
+  await tap('[data-tp=live]')
+  await tap('[data-tp=write]')
+  await $('#tp-song').fill(title)
+  await tap('[data-tp=live]')
+  assert.equal(await $('#tp-song').inputValue(),title)
+  await tap('[data-tp=fixed]')
+  assert.equal(await $('#tp-song').inputValue(),title)
+  await tap('[data-tp=live]')
+  assert.equal(await $('#tp-song').inputValue(),title)
+  await tap('[data-tp=back]')
+  await tap('.tp-duel')
+  await $('.duet .front').first().waitFor()
+  await p.goBack()
+  await $('#tape:not([inert]) .tp-key').first().waitFor()
+  // The same two app totals imply the same question on every entry path.
+  const repeat=await visitor()
+  const options=()=>repeat.locator('[data-guess]').allInnerTexts()
+  const two=async()=>repeat.locator('[data-app]').evaluateAll(nodes=>nodes.map(n=>n.value).join(''))
+  await repeat.goto(url+'#apps/21')
+  await repeat.locator('#tape:not([inert]) .tp-key').first().waitFor()
+  assert.deepEqual(await options(),['17번','18번','19번'])
+  await repeat.locator('[data-tp=live]').tap()
+  assert.equal(await two(),'21')
+  await repeat.locator('[data-tp=fixed]').tap()
+  assert.equal(await two(),'21')
+  assert.deepEqual(await options(),['17번','18번','19번'])
+  await repeat.locator('[data-app="0"]').selectOption('0')
+  assert.equal(await repeat.locator('[data-tp=no]').count(),1)
+  await repeat.locator('[data-tp=no]').tap()
+  await repeat.reload()
+  await repeat.locator('#tape:not([inert]) .tp-key').first().waitFor()
+  await repeat.goto(url+'?next=1')
+  await repeat.locator('#tape:not([inert]) .tp-key').first().waitFor()
+  assert.equal(await two(),'02')
+  assert.deepEqual(await options(),['37번','38번','39번'])
+  await repeat.locator('[data-app="0"]').selectOption('4')
+  await repeat.locator('[data-app="1"]').selectOption('5')
+  await repeat.locator('[data-tp=live]').tap()
+  assert.equal(await two(),'45')
+  await repeat.locator('[data-tp=fixed]').tap()
+  assert.equal(await two(),'45')
+  await repeat.close()
+  const blocked=await visitor()
+  await blocked.addInitScript(()=>{
+    Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})
+    for (const key of ['AudioContext','webkitAudioContext']) Object.defineProperty(window,key,{value:undefined})
+  })
+  await blocked.goto(url)
+  await blocked.locator('#tape:not([inert]) [data-tp=no]').tap()
+  assert.match(await blocked.locator('.tp-caution').innerText(),/저장.*사라져요/)
+  await blocked.locator(listen).tap()
+  assert.match(await blocked.locator('.tp-copy').innerText(),/WAV/)
+  assert.match(await blocked.locator('.tp-book summary').innerText(),/맞힌 짝 1개/)
+  if (!process.env.TAPE_SITE && !process.env.TAPE_DIR) {
+    const offline=await visitor()
+    let requests=0
+    await offline.route(url+'api/game**',async route=>{
+      requests++
+      await route.fulfill({status:503,json:{state:'unavailable',reason:'missing-key'}})
+    })
+    await offline.goto(url+'#side-a')
+    await offline.locator('[data-tp=no]').tap()
+    assert.match(await offline.locator('.tp-readout').innerText(),/22/)
+    assert.equal(requests,0)
+    await offline.goto(url+'?new=1')
+    await offline.locator('#tape:not([inert]) .tp-key').first().waitFor()
+    assert.match(await offline.locator('.tp-monday').innerText(),/키가 없어 9주 모음/)
+    assert.equal(await offline.locator('[data-app="1"]').inputValue(),'2')
+    await offline.locator('[data-guess="38"]').tap()
+    assert.match(await offline.locator('#tp-title').innerText(),/38번.*51번/s)
+    assert.equal(requests,1)
+    assert.equal(await offline.locator('[data-tp=live]').count(),0)
+    await offline.goto(gift)
+    await offline.locator('[data-tp=gift]').tap()
+    assert.equal(await offline.locator('.tp-track').textContent(),title)
+    await offline.goto(songless)
+    await offline.locator('#tape:not([inert]) .tp-incoming').waitFor()
+    assert.match(await offline.locator('.tp-incoming').innerText(),/열 수 없어/)
+    const expired=new URL(songless)
+    expired.hash=giftHash([0,1],title,6,pin.ref)
+    await offline.goto(expired.href)
+    await offline.locator('#tape:not([inert]) [data-tp=gift]').tap()
+    assert.equal(await offline.locator('.tp-track').innerText(),title)
+    assert.match(await offline.locator('.tp-sample').innerText(),/6위까지 62개 중 33개/)
+    await offline.locator('[data-tp=back]').tap()
+    await offline.locator('[data-tp=no]').tap()
+    assert.equal(await offline.locator('[data-depth="6"]').getAttribute('aria-pressed'),'true')
+    await offline.goto(url+'#apps/02')
+    await offline.locator('[data-app="1"]').selectOption('4')
+    assert.equal(new URL(offline.url()).hash,'#apps/04')
+  }
+  if(await p.locator('[data-tp=ear]').count()){
+    const returner=await visitor()
+    const again=returner.locator('[data-tp=again]')
+    await returner.goto(url+'#apps/01')
+    await returner.locator('#tape:not([inert]) [data-tp=no]').tap()
+    await returner.goto(url+'?again=1')
+    await returner.locator('#tape:not([inert]) .tp-key').first().waitFor()
+    if (await again.count()) {
+      assert.match(await again.innerText(),/Spotify.*지니뮤직/)
+      assert.equal(await again.getAttribute('aria-expanded'),'false')
+      await returner.setViewportSize({width:320,height:568})
+      assert.ok((await again.boundingBox()).height<=80)
+      await again.tap()
+      await returner.locator('#tp-changed .tp-now').waitFor()
+      assert.equal(await again.getAttribute('aria-pressed'),'true')
+      assert.equal(await returner.locator('#tp-changed [data-take]').count(),2)
+      assert.equal(await returner.locator('#tp-changed .tp-source').getAttribute('href'),'https://www.genrank.com/ko-kr/q/'+catalog.music)
+      await again.tap()
+      assert.equal(await again.getAttribute('aria-pressed'),'false')
+      await returner.locator('[data-tp=live]').tap()
+      assert.equal(await again.count(),0)
+      assert.equal(await returner.locator('[data-app="1"]').inputValue(),'2')
+    }
+    await returner.close()
+    const ears=await visitor()
+    await ears.goto(url+'#beat')
+    await ears.locator('.bt-round').waitFor()
+    await fit(ears,'.bt-picks')
+    await ears.locator('[data-beat=play]').tap()
+    await ears.locator('.bt-sounding').first().waitFor()
+    await ears.locator('[data-beat=play]').tap()
+    assert.equal(await ears.locator('.bt-sounding').count(),0)
+    await ears.locator('[data-beat=see]').tap()
+    assert.equal(await ears.locator('.bt-note').count(),12)
+    const differences=await ears.locator('.bt-lines').evaluate(root=>[0,1,2].filter(i=>
+      root.querySelector('[data-bar="0'+i+'"]').textContent!==root.querySelector('[data-bar="1'+i+'"]').textContent))
+    assert.equal(differences.length,1)
+    await ears.locator('[data-choice="'+differences[0]+'"]').tap()
+    assert.match(await ears.locator('.bt-reveal h3').innerText(),/정답/)
+    await fit(ears)
+    if(await ears.locator('[data-beat=more]').count()){
+      await ears.locator('[data-beat=more]').tap()
+      assert.equal(await ears.locator('.bt-note').count(),0)
+    }
+    await ears.locator('[data-beat=leave]').tap()
+    assert.equal(new URL(ears.url()).hash,'')
+    await ears.locator('[data-tp=live]').tap()
+    assert.match(await ears.locator('.tp-ask p').last().innerText(),/AI \d+곳 중 \d+곳의 음/)
+    assert.equal(await ears.locator('.tp-choose [data-tp=ear]').count(),1)
+    await ears.locator('[data-tp=yes]').tap()
+    await ears.locator('[data-depth="3"]').tap()
+    await ears.locator('.tp-prior summary').tap()
+    assert.ok(await ears.locator('.tp-prior tbody tr').count())
+    const change=ears.locator('[data-tp=difference]').first()
+    const model=await change.innerText()
+    await change.tap()
+    await ears.locator('.tp-prior td.tp-now').first().waitFor({state:'attached'})
+    assert.equal(await change.getAttribute('aria-pressed'),'true')
+    await change.tap()
+    assert.equal(await change.getAttribute('aria-pressed'),'false')
+    assert.equal(await change.innerText(),model)
+    assert.equal(await ears.locator('.tp-now').count(),0)
+    await fit(ears)
+    await blocked.locator('[data-tp=ear]').tap()
+    await blocked.locator('[data-beat=play]').tap()
+    assert.match(await blocked.locator('.bt-audio').innerText(),/순위를 펼쳤어요/)
+    assert.equal(await blocked.locator('.bt-note').count(),12)
+  }
+  if(process.env.TAPE_DIR){
+    for(const status of [204,429]){
+      const compact=await visitor()
+      await compact.setViewportSize({width:320,height:568})
+      await compact.route('**/data/**',route=>route.fulfill({status,headers:{'Retry-After':'60'}}))
+      await compact.goto(url)
+      await compact.locator('#refresh-note').waitFor()
+      assert.ok((await compact.locator('#tape').boundingBox()).width<=320)
+      assert.ok(await compact.evaluate(()=>document.documentElement.scrollWidth<=320))
+      await compact.close()
+    }
+    // Hold the independent game bundle and the edition check in turn. Neither
+    // may eat a first tap or overwrite an answer with fresh state on arrival.
+    const late=await visitor()
+    let grantScript, grantStatus
+    const script=new Promise(resolve=>grantScript=resolve)
+    const status=new Promise(resolve=>grantStatus=resolve)
+    await late.route('**/app.mjs',async route=>{await script;await route.continue()})
+    await late.route('**/data/**',async route=>{
+      await status
+      await route.fulfill({status:503,body:'PRIVATE'})
+    })
+    await late.goto(url,{waitUntil:'commit'})
+    await late.locator('[data-music] [data-tp=live][disabled]').waitFor()
+    await late.locator('[data-tp=no]').tap()
+    await late.locator('#tape .tp-key input[value=no]:checked').waitFor({state:'attached'})
+    assert.match(await late.locator('#tp-loading').innerText(),/답을 골랐어요/)
+    grantScript()
+    await late.locator('.tp-out').waitFor()
+    assert.match(await late.locator('#tp-title').innerText(),/정답.*0번.*22번/s)
+    await late.locator('[data-depth="6"]').tap()
+    await late.locator('[data-tp=write]').tap()
+    await late.locator('#tp-song').fill(title)
+    grantStatus()
+    await late.locator('#refresh-note').waitFor()
+    assert.match(await late.locator('#refresh-note').innerText(),/서버가 응답하지/)
+    assert.doesNotMatch(await late.locator('#refresh-note').innerText(),/PRIVATE/)
+    assert.equal(await late.locator('#tp-song').inputValue(),title)
+    await late.locator('[data-tp=back]').tap()
+    assert.match(await late.locator('#tp-title').innerText(),/6위까지 보면 33번/)
+    await late.close()
+    // Neither a slow boot script nor a slow app may swallow a native choice.
+    for(const hash of ['', '#apps/01', '#apps/21']){
+      const cold=await visitor()
+      let release
+      const hold=new Promise(resolve=>release=resolve)
+      const delay=async route=>{await hold;await route.continue()}
+      await cold.route('**/lib/start.mjs',delay)
+      await cold.route('**/app.mjs',delay)
+      await cold.goto(url+hash,{waitUntil:'commit'})
+      const no=cold.locator('.tp-key[data-tp=no]')
+      if(hash==='#apps/21'){
+        await no.waitFor({state:'attached'})
+        await cold.locator('#tp-loading').waitFor()
+        assert.equal(await no.isVisible(),false)
+        assert.equal(await cold.locator('input[name=tp-opening]:checked').count(),0)
+        assert.doesNotMatch(await cold.locator('#tp-loading').innerText(),/답을 골랐어요/)
+      }else{
+        await no.tap()
+        const picked=await cold.locator('input[name=tp-opening]:checked').inputValue()
+        assert.equal(picked,'no')
+      }
+      assert.equal(await cold.locator('[data-app="1"]').isDisabled(),true)
+      release()
+      await cold.locator('html[data-tape=play]').waitFor({state:'attached'})
+      assert.equal(await cold.locator('.tp-out').count(),hash==='#apps/21'?0:1)
+      if(hash==='#apps/21')assert.equal(await cold.locator('[data-app="0"]').inputValue(),'2')
+      else assert.match(await cold.locator('#tp-title').innerText(),/정답.*0번.*22번/s)
+      await cold.close()
+    }
+    const active=JSON.parse(await readFile(process.env.TAPE_DIR+'/data/current.json'))
+    const {readdir}=await import('node:fs/promises')
+    const files=await readdir(process.env.TAPE_DIR+'/data')
+    const prior=files.find(f=>/^[0-9a-f]{20}\.json$/.test(f) && !f.startsWith(active.reference))
+    if (prior){
+      const past=JSON.parse(await readFile(process.env.TAPE_DIR+'/data/'+prior))
+      const old=await visitor()
+      await old.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
+      await old.goto(url+'#tape/1/01~4@'+past.reference+'/이전')
+      await old.locator('#tape:not([inert]) [data-tp=no]').tap()
+      const next=old.locator('[data-tp=next]')
+      const title=(await next.innerText()).replace(' 넣어보기','').trim()
+      await next.tap()
+      await old.locator('#tape:not([inert]) .tp-key').first().waitFor()
+      assert.ok((await old.locator('.tp-caution').innerText()).includes(past.week))
+      const chosen=await old.locator('[data-app]').evaluateAll(items=>items.map(item=>item.selectedOptions[0].text))
+      if(title!=='다음 짝')assert.ok(chosen.includes(title))
+      await old.locator('[data-tp=write]').tap()
+      const href=await copyAt(old,'[data-tp=share]')
+      assert.equal(readGift(new URL(href).hash).ref,past.reference)
+    }
+  }
+  assert.deepEqual(errors,[])
+  console.log(engine.name(),'두 앱과 9주 합주, '+widths.length+'개 화면 크기, 선물과 답장, 두 기기의 WAV 일치, 무음과 저장 제한 통과')
+} finally {
+  await browser?.close()
+  server?.close()
+}

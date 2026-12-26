@@ -307,6 +307,8 @@ try {
   assert.match(await text('.notice'), /다음 일요일/)
   failure = null
   await tap('load')
+  await visible('#tape .tp-keys')
+  await el('.tp-duel').tap()
   await visible('.front')
   await checkSource('#foot')
 

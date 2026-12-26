@@ -9,7 +9,7 @@ const mime={
   html:'text/html; charset=utf-8', css:'text/css; charset=utf-8', mjs:'text/javascript; charset=utf-8',
   woff2:'font/woff2', png:'image/png', svg:'image/svg+xml', xml:'application/xml', txt:'text/plain; charset=utf-8', json:'application/json'
 }
-const permitted=/^(?:(?:(?:category|question)\/[a-z]+\/|brand\/[a-z]+\/[0-9a-f]{12}\/)?index\.html|style\.css|jua\.(?:woff2|txt)|icon\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|sitemap\.xml|og\/[a-z0-9-]+\.png|encore\/\d{4}-\d\d-\d\d\.json|data\/(?:current|[0-9a-f]{20})\.json)$/
+const permitted=/^(?:(?:(?:category|question)\/[a-z]+\/|brand\/[a-z]+\/[0-9a-f]{12}\/)?index\.html|style\.css|tape\.css|jua\.(?:woff2|txt)|icon\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|sitemap\.xml|og\/[a-z0-9-]+\.png|encore\/\d{4}-\d\d-\d\d\.json|data\/(?:current|[0-9a-f]{20})\.json)$/
 
 export async function preview(dir,port=4173) {
   const root=await realpath(dir)

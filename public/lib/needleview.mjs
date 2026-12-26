@@ -83,7 +83,7 @@ export function digPoster(board,group,before,previousWeek,then,now) {
     '<p class="dig-dates">측정 주 '+date(board.week)+'</p>'
   const premise=old?'각 AI가 고른 상위 세 '+title+'은 두 주 내내 같아요.':rows.length+'곳의 1~3위만 모았어요.'
   return {jump:nav,caption,change,html:`<section id="dig" data-cutoff="2위까지 ${count}" tabindex="-1" aria-labelledby="dig-title">
-    <header><button type="button" data-jump="game">${icon('next')}선곡전</button><a href="${origin}" aria-label="${esc(q.question)} 원문, GenRank.com 새 탭" target="_blank" rel="noopener noreferrer">${esc(topicsKO[q.topic])} 원문 ${icon('eject')}</a></header>
+    <header><button type="button" data-jump="game">${icon('next')}선곡전</button><a href="${origin}" aria-description="${esc(q.question)} 원문, GenRank.com 새 탭" target="_blank" rel="noopener noreferrer">${esc(topicsKO[q.topic])} 원문 ${icon('eject')}</a></header>
     <h2 id="dig-title">${title} ${record.total}개를 <em>${record.minimum}번</em>에 찾을까?</h2>
     <p class="dig-rule">한 줄을 누르면 노란 칸이 열려요.</p>
     ${sides}
@@ -156,7 +156,7 @@ export function mountNeedle({root,group,board,before,listen,stop,lineup,linkTo,s
       const depth=depths[i]
       key.classList.remove('suggested')
       key.disabled=done||depth===3
-      key.setAttribute('aria-label',identify(row.lane)+', '+(depth===3?'다 읽음':'다음 '+(depth+1)+'위 '+row.stops[depth].name))
+      key.setAttribute('aria-description',depth===3?'다 읽음':'다음 '+(depth+1)+'위 '+row.stops[depth].name)
       for(const [j,cell] of [...key.querySelectorAll('.cut')].entries()) {
         const name=row.stops[j].name
         if (cell.textContent!==name) cell.textContent=name

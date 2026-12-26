@@ -222,6 +222,7 @@ try {
   }
   await p.setViewportSize({width:390,height:844})
   await p.goto(url)
+  await node('#tape:not([inert]) .tp-duel').tap()
   await node('#game:not([inert]) .front').first().waitFor()
   await node('.front').first().tap()
   await tap('.mast [data-jump=trio]')
@@ -359,7 +360,7 @@ try {
   await node('#trio [data-voice]:enabled').first().waitFor()
   assert.ok((await node('#trio').boundingBox()).y<25)
   await p.goto(url+'#p3/invalid')
-  await node('.notice').waitFor()
+  await node('.notice button').waitFor()
   await hiddenExtras()
   await p.goto(url+'#trio')
   await node('[data-concert]:enabled').waitFor()
@@ -445,7 +446,7 @@ try {
   await p.goto(url+'#solo')
   await node('.play:not(.duet)').waitFor()
   assert.match(await node('#refresh-note').innerText(),/예비판/)
-  await p.goto(url)
+  await p.goto(url+'#duel')
   await node('.duet .front').first().waitFor()
   await p.addInitScript(()=>{
     for (const key of ['AudioContext','webkitAudioContext']) Object.defineProperty(window,key,{value:undefined})

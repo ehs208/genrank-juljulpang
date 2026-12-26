@@ -4,6 +4,9 @@
 !public
 !public/index.html
 !public/style.css
+!public/tape.css
+!public/jua.txt
+!public/jua.woff2
 !public/icon.svg
 !public/app.mjs
 !public/lib

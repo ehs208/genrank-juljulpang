@@ -44,7 +44,7 @@ try {
     p.on('request',r=>{if (!r.url().startsWith(url)) errors.push('extra request')})
     p.on('pageerror',e=>errors.push(e.message))
     const node=s=>p.locator(s)
-    await p.goto(url+(blocked?'#monday':''))
+    await p.goto(url+(blocked?'#monday':'#duel'))
     await node('.duet .front').first().waitFor()
     if (!blocked) await node('[data-jump=monday]').tap()
     await node('#monday [data-predict]:enabled').first().waitFor()
@@ -97,7 +97,7 @@ try {
     if (!blocked) {
       for (const [state,text] of [['checking','확인 중'],['waiting','집계 중'],['failed','불러오지 못'],['ready','새 판'],['limited','요청 한도']]) {
         await p.route('**/data/**',r=>r.fulfill({status:200,json:{...make(false),update:{state,retryAt:Date.now()+60000}}}))
-        await p.goto(url+'?sync='+state)
+        await p.goto(url+'?sync='+state+'#duel')
         await node('.duet .front').first().waitFor()
         assert.ok((await node('#refresh-note').innerText()).includes(text))
         if (['failed','waiting','limited'].includes(state)) assert.match(await node('#refresh-note').innerText(),/한국 시간/)
@@ -108,7 +108,7 @@ try {
       }
       let reads=0
       await p.route('**/data/**',r=>r.fulfill({status:200,json:{...make(false),update:{state:++reads===1?'checking':'ready'}}}))
-      await p.goto(url+'?sync=finish')
+      await p.goto(url+'?sync=finish#duel')
       await node('.duet .front').first().tap()
       await node('#refresh-note a').waitFor({timeout:8000})
       assert.equal(await node('#refresh-note').count(),1)

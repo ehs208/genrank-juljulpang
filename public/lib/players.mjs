@@ -13,6 +13,13 @@ const providers=new Map([
   ['네이버 바이브',t=>({label:'바이브',href:'https://vibe.naver.com/search?'+new URLSearchParams({query:t})})]
 ])
 
+export function findSong(provider,raw) {
+  const title=trackName(raw)
+  if (!title || /^\.{1,2}$/.test(title) || typeof provider!=='string') return null
+  if (provider==='YouTube Music') return {label:'유튜브 뮤직',href:'https://music.youtube.com/search?'+new URLSearchParams({q:title})}
+  return providers.get(provider.toLowerCase())?.(title) ?? null
+}
+
 export function destinations(question,raw) {
   const title=trackName(raw)
   if (!title || /^\.{1,2}$/.test(title) || question?.topic!=='music') return []

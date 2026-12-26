@@ -86,6 +86,8 @@ try {
     }
   }
   await page.goto(root)
+  await see('#tape:not([inert]) .tp-keys')
+  await node('.tp-duel').tap()
   await see('.duet .front >> nth=0')
   await fit()
   assert.match(await node('.duet .tip').innerText(),/맨 아래 하나/)
@@ -454,7 +456,7 @@ try {
   assert.equal(await page.evaluate(()=>document.activeElement.id),'dig')
   await node('#dig [data-jump=game]').tap()
   assert.ok((await node('.picked').innerText()).includes(song))
-  assert.equal(page.url(),root)
+  assert.equal(page.url(),root+'#duel')
   assert.deepEqual(failures,[])
   console.log(engine.name(),'두 사람의 대결, 기록 복구, 검산, 선곡과 혼자 7판 통과')
 } finally {

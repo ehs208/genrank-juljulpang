@@ -67,6 +67,26 @@ function questionOK(q, n) {
   })
 }
 
+function servicesOK(services) {
+  return Array.isArray(services) && services.length >= 3 && services.length <= 6 &&
+    new Set(services).size === services.length && services.every(s => safe(s,120))
+}
+
+// The dated home page already contains the music answers. Validate the same
+// fields as the full edition without treating one question as a puzzle board.
+export function openingTrack(text,page) {
+  if (!page?.site || !validRef(page.issue) || !text || text.length>64000) return null
+  const time=Date.parse(page.week+'T00:00:00+09:00')
+  if (!Number.isFinite(time) || weekAt(time)!==page.week) return null
+  try {
+    const [ref,week,version,services,q]=JSON.parse(text)
+    if (ref!==page.issue || week!==page.week || typeof version!=='string' ||
+        !/^\d{1,4}(?:\.\d{1,4}){1,3}$/.test(version) || !servicesOK(services) ||
+        q?.topic!=='music' || !questionOK(q,services.length)) return null
+    return {reference:ref,week,version,services,questions:[q]}
+  } catch { return null }
+}
+
 export function validBoard(b, requested = '', now = Date.now()) {
   if (!b || !validRef(b.reference) || (requested && requested !== b.reference) ||
       !['live','cached','stale','archive'].includes(b.state) ||
@@ -74,8 +94,7 @@ export function validBoard(b, requested = '', now = Date.now()) {
   const recent = b.week === weekAt(now), last = b.week === weekAt(now - 7 * 86400000)
   if ((!recent && !last) || (b.state === 'archive' && (!requested || !last))) return false
   const { services, questions } = b
-  return Array.isArray(services) && services.length >= 3 && services.length <= 6 &&
-    new Set(services).size === services.length && services.every(s => safe(s,120)) &&
+  return servicesOK(services) &&
     Array.isArray(questions) && questions.length >= 3 && questions.length <= Object.keys(catalog).length &&
     questions.every(q => questionOK(q,services.length)) &&
     new Set(questions.map(q => q.topic)).size === questions.length

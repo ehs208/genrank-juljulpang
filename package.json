@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
-  "description": "AI마다 다른 추천 순서를 한꺼번에 비우는 퍼즐",
+  "description": "우리 음악 앱이 만나는 순간을 맞히고 9초 합주와 곡을 나누는 웹 게임",
   "engines": { "node": ">=22.13.0" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server/main.mjs",
@@ -14,6 +14,7 @@
     "test:cloud": "node tests/cloud-browser.mjs",
     "test:site": "node tests/site-browser.mjs && node tests/monday-browser.mjs && node tests/trio-browser.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:tape": "node tests/tape-browser.mjs",
     "test:duet": "node tests/duet-browser.mjs",
     "check:live": "node --env-file-if-exists=.env server/check.mjs",
     "check:key": "node --env-file-if-exists=.env server/check.mjs --fresh"

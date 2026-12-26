@@ -7,6 +7,10 @@ import { jellyDefs, wordmark, icon } from '../../public/lib/art.mjs'
 import { factory } from '../../public/lib/draw.mjs'
 import { source } from '../../public/lib/view.mjs'
 import { esc, journal } from '../../public/lib/article.mjs'
+import { entryGuide } from './entry.mjs'
+import { firstView } from '../../public/lib/tapeview.mjs'
+import { liveSide } from '../../public/lib/tape.mjs'
+import { priorTrack } from '../../public/lib/beat.mjs'
 export { esc }
 
 export function robots(site) {
@@ -75,14 +79,26 @@ export function render(template,site,board,page,frame='',previous=null) {
   const jump=weekly?'<button type="button" class="week-open" data-jump="monday">월요일마다 새 한 수</button>':''
   const record=page.live ? ' data-live="'+page.kind+'" data-topics="'+
     (page.questions||[q]).map(t=>t.topic).join(',')+'"' : level ? '' : ' data-record="yes"'
-  const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}>`
+  const side=page.kind==='home' ? liveSide(board) : null
+  const music=side && JSON.stringify([board.reference,board.week,board.version,board.services,
+    board.questions.find(q=>q.topic==='music')])
+  const prior=side && previous ? priorTrack(side,liveSide(previous)) : ''
+  const tape=page.kind==='home' ? firstView(board,root,side,prior) : ''
+  const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${tape?' data-tape="loading"':''}>`
   const intro=`<noscript><p class="noscript">퍼즐 조작에는 자바스크립트가 필요해요. 아래에서 추천 순서와 풀이를 볼 수 있어요.</p></noscript>`
+  // A link can specify a different pair while the modules are in flight.
+  // The CSP allows this constant script by hash. It never copies link text.
+  const guard=`<script>if(location.hash&&location.hash!=='#apps/01')document.documentElement.dataset.linked=''</script>`
   return template.replace('<html lang="ko">',head)
+    .replace('<meta charset="utf-8">',tag=>tape?tag+guard:tag)
     .replace(/  <meta name="description"[^>]*>[^]*?<\/title>/,()=> '  '+meta(page,site))
-    .replace(/(href|src)="(icon\.svg|style\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
+    .replace(/(href|src)="(icon\.svg|style\.css|tape\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
     .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyDefs()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
-    .replace('<div id="shell">','<div class="playground"><div id="shell">')
+    .replace('<div id="shell">',()=>(tape?
+      '<section id="tape" aria-label="줄줄팡 음악 앱 짝 맞히기"'+(music?' data-music="'+esc(music)+'"':'')+(prior?' data-prior="'+esc(prior)+'"':'')+'>'+tape+'</section>'+
+      '<p id="tp-loading" role="status"><span class="tp-wait">이번 주 추천을 확인하고 있어요.</span><span class="tp-queued">답을 골랐어요. 결과를 여는 중이에요.</span></p>':'')+
+      '<div class="playground">'+entryGuide(root,board,page)+'<div id="shell">')
     .replace('<div class="tools">',()=>'<div class="tools">'+(band?bandButton():''))
     .replace(/<main id="game"[^]*?<\/main>/,()=>'<main id="game" tabindex="-1" inert>'+still+'</main>'+
       '<div class="board-loading" role="status"><span>젤리 준비 중</span></div>')
@@ -95,6 +111,8 @@ export function render(template,site,board,page,frame='',previous=null) {
   ${pairIntro}
   ${stage}
   ${weekly}
+  ${tape?'<details id="puzzle-notes" open><summary>젤리 퍼즐에 쓴 질문과 추천 순서</summary>':''}
   ${journal(root,board,page)}
+  ${tape?'</details>':''}
   <canvas id="spark"`)
 }

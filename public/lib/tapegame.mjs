@@ -1,0 +1,349 @@
+import {icon} from './art.mjs'
+import {esc} from './article.mjs'
+import {apps,crossings,pairId,contrast,bestWitness} from './ranks.mjs'
+import {beatDeck,restoreTrack} from './beat.mjs'
+import {openBeat} from './beatview.mjs'
+import {answers,fixed,giftHash,labelPair,liveSide,mixFor,newGame,readGift,readSelection,songText} from './tape.mjs'
+import {opener,proof,result,giftEvidence,discovery} from './tapeview.mjs'
+import {cassette} from './tapeart.mjs'
+import {findSong} from './players.mjs'
+import {tapePlayer} from './tapeplayer.mjs'
+
+const button=(id,label,style='tp-text')=>`<button type="button" data-tp="${id}" class="${style}">${label}</button>`
+const playerLinks=(pair,title)=>pair.map(i=>{
+  const link=findSong(apps[i].name,title)
+  return link?`<a class="tp-next" rel="noreferrer noopener" target="_blank" href="${esc(link.href)}">${apps[i].short} 검색${icon('eject')}</a>`:''
+}).join('')
+
+function invitation(m,length) {
+  if (!m.statsResult && !m.gift?.title)
+    return `친구는 자기 앱에서 곡을 찾고, 두 앱으로 만든 ${length} 합주도 들을 수 있어요.`
+  const n=m.stats.first
+  if (n<0) return '읽은 답에선 못 만난 두 앱. 둘이 아직 함께 못 들어 본 곡은 어때요?'
+  return `두 앱이 처음 만난 건 ${n}위. 좋아하는 앨범의 ${n}번 트랙은 어때요?`
+}
+
+function message(m) {
+  const length=m.side.weekly?'3초':'9초'
+  const incoming=m.receiving
+  const title=incoming ? m.gift.title : m.draft
+  const editor=`<label for="tp-song">가수와 곡 제목</label>
+    <input id="tp-song" placeholder="예) 드뷔시 달빛" autocomplete="off" maxlength="80" value="${esc(title)}" aria-describedby="tp-song-error tp-privacy"/>
+    <div id="tp-song-error" role="alert"></div>
+    <p id="tp-privacy">링크에 두 앱과 입력한 글이 들어가요. 링크를 가진 사람은 누구나 볼 수 있어요.${m.side.weekly?' 주간판이 닫히면 같은 순위의 9주 모음으로 열려요.':''}</p>
+    ${button('make',icon('share')+'곡 담은 링크 복사','tp-send')}
+    <div class="tp-share-options">${button('share','곡명 없이 '+length+' 합주 링크 복사')}
+      ${navigator.share?button('native','공유 앱 열기'):''}</div>`
+  const together=m.stats.counts[3], n=m.stats.counts[m.depth]
+  const fact=m.depth===3?`3위 안에서 둘이 ${n}번 만났어요.`:
+    `두 앱은 3위 안에선 ${together}번, ${m.depth}위까지는 ${n}번 만났어요.`
+  const reply=`<p class="tp-track" dir="auto">${esc(title)}</p>
+    <p class="tp-listening">${m.missed?'9주 모음으로 열었어요. ':''}${fact}</p>
+    <p>이 곡의 검색 결과와 재생 여부는 앱마다 달라요.</p>
+    <div class="tp-listen">${playerLinks(m.pair,title)}</div>
+    ${button('listen',icon('play')+m.depth+'위까지 '+length+' 합주 듣기')}
+    ${button('reply','다른 곡으로 답장 쓰기','tp-send')}`
+  return `<div class="tp-note">
+    <div class="tp-paper">${cassette(m.pair,m.stats.solo,false,m.side.weekly?'B':'A')}
+      <p>${labelPair(m.pair)} / ${m.side.weekly?'주간판':'9주 모음'}</p>
+      ${incoming?giftEvidence(m,bestWitness(m.stats,m.depth)):''}
+    </div>
+    <div class="tp-letter">
+      <h2 tabindex="-1" id="tp-title">${incoming?'친구가 건넨 한 곡':'어떤 곡을 건넬까?'}</h2>
+      ${incoming ? reply : `<p>${invitation(m,length)}</p>${editor}`}
+      <div class="tp-copy" role="status"></div>
+      <div class="tp-preview"></div>
+      ${button('back',icon('undo')+(m.statsResult?'결과로 돌아가기':'문제로 돌아가기'))}
+    </div></div>`
+}
+
+function manual(box,url,pair,title) {
+  const label=document.createElement('label'), field=document.createElement('input')
+  label.textContent=labelPair(pair)+' / '+(title||'곡명 없는 합주')+'\n아래 주소를 길게 눌러 복사해 주세요.'
+  field.readOnly=true
+  field.value=url
+  field.addEventListener('click',()=>field.select())
+  label.append(field)
+  box.replaceChildren(label)
+  field.focus()
+  field.select()
+}
+
+export function mountTape(board,base,hash,replay=board,keyless=false) {
+  const gift=readGift(hash)
+  const selected=readSelection(hash)
+  const beatRoute=hash==='#beat'
+  if (hash && !gift && !selected && !beatRoute) return false
+  const weekly=liveSide(gift?.ref && gift.ref===replay?.reference ? replay : board)
+  const live=weekly && mixFor(weekly).length ? weekly : null
+  let root=document.getElementById('tape')
+  if (!root) {
+    root=document.createElement('section')
+    root.id='tape'
+    document.getElementById('shell').before(root)
+  }
+  const pick=s=>root.querySelector(s)
+  const books=[answers(fixed),live && answers(live)]
+  const pinned=gift?.ref && live && gift.ref===replay?.reference
+  const archived=pinned && board.reference!==live.reference
+  const m={board,base,live,gift,keyless,draft:'',statsResult:false,missed:!!gift?.ref && !pinned,archived}
+  m.recent=books[0].recent()
+  m.weeks=restoreTrack(live,root.dataset.prior)
+  m.beats=beatDeck(m.weeks,[0,1]).length
+  document.documentElement.dataset.tape='play'
+  root.setAttribute('role','main')
+  root.setAttribute('aria-label','줄줄팡 음악 앱 짝 맞히기')
+  root.removeAttribute('inert')
+
+  const player=tapePlayer(root,m)
+  let stopBeat
+  const stop=()=>{player.stop();stopBeat?.()}
+  root.ontapestop=stop
+  function ear() {
+    if (!m.beats) return
+    stop()
+    const composing=m.composing
+    const back=()=>{
+      stop()
+      if (location.hash==='#beat') history.replaceState(null,'',base||location.pathname)
+      if (m.statsResult) output()
+      else front(true)
+      if (composing) paper(false)
+    }
+    root.classList.add('tp-ear')
+    stopBeat=openBeat(root,m,back)
+  }
+  function draw() {
+    stopBeat?.()
+    stopBeat=null
+    root.classList.remove('tp-ear')
+    const status=pick('#refresh-note')
+    root.innerHTML=opener(m)
+    if (status) pick('.tp-head').after(status)
+  }
+  function setSide(side,pair) {
+    stop()
+    m.draft=''
+    m.side=side
+    m.progress=books[+side.weekly]
+    m.saved=m.progress.book
+    m.suggested=!pair
+    m.pair=pair || newGame(side,m.saved)
+    m.statsResult=false
+    m.expanded=false
+    m.week=''
+    m.compare=false
+    m.before=null
+  }
+  function front(focus=false) {
+    m.stats=crossings(m.side.rows,m.pair)
+    m.depth=m.gift?.depth || m.stats.jump
+    m.statsResult=false
+    m.composing=false
+    m.receiving=false
+    draw()
+    if (focus) top()
+  }
+  function top() {
+    window.scrollTo(0,0)
+    pick('#tp-title')?.focus({preventScroll:true})
+  }
+  function output() {
+    m.contrast=contrast(m.side.rows,m.pair,mixFor(m.side).filter(p=>!m.saved.has(pairId(p))))
+    m.composing=false
+    m.receiving=false
+    draw()
+    pick('.tp-pane').innerHTML=result(m)
+    top()
+  }
+  function paper(receiving) {
+    m.composing=!receiving
+    m.receiving=receiving
+    pick('.tp-pane').innerHTML=message(m)
+    top()
+    if (!receiving) pick('#tp-song').focus({preventScroll:true})
+  }
+  function leaveGift() {
+    if (m.gift || readSelection(location.hash)) history.replaceState(null,'',base||location.pathname)
+    m.gift=null
+    m.missed=false
+  }
+  function reset(side,pair) {
+    leaveGift()
+    setSide(side,pair)
+    front(true)
+  }
+  function changePeriod(side) {
+    const {pair,draft,composing}=m
+    reset(side,pair)
+    m.draft=draft
+    if (composing) paper(false)
+  }
+  function clearSongError(input) {
+    input.removeAttribute('aria-invalid')
+    pick('#tp-song-error').textContent=''
+  }
+  async function share(what) {
+    const copy=pick('.tp-copy')
+    const title=what==='share'?'':songText(m.draft)
+    const input=pick('#tp-song')
+    if (input) clearSongError(input)
+    if (what!=='share') {
+      if (!title) {
+        const error=pick('#tp-song-error')
+        copy.replaceChildren()
+        error.textContent=m.draft.trim()?'곡 제목을 글자나 숫자로 다시 적어 주세요.':'곡 제목을 입력해 주세요.'
+        input.setAttribute('aria-invalid','true')
+        input.focus({preventScroll:true})
+        if (input.getBoundingClientRect().top<0 || error.getBoundingClientRect().bottom>innerHeight)
+          input.scrollIntoView({block:'center'})
+        return
+      }
+      input.value=title
+      pick('.tp-preview').innerHTML=`<p>이렇게 찾아요</p><div class="tp-listen">${playerLinks(m.pair,title)}</div>`
+    }
+    const url=new URL(base||location.pathname,location.origin)
+    const label=m.side.weekly?'주간 퀴즈와 3초 합주':'9주 퀴즈와 9초 합주'
+    url.hash=giftHash(m.pair,title,m.depth,m.side.weekly ? m.side.reference : '')
+    if (what==='native' && navigator.share) {
+      try {
+        await navigator.share({title:'줄줄팡! '+labelPair(m.pair),url:url.href})
+        copy.textContent='공유 창을 닫았어요.'
+      } catch (e) {
+        if (e.name!=='AbortError') manual(copy,url.href,m.pair,title)
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(url.href)
+        copy.textContent=title?'곡 링크를 복사했어요. 친구에게 붙여 넣어 주세요.':label+' 링크를 복사했어요.'
+        if (copy.isConnected) copy.scrollIntoView({block:'nearest'})
+      } catch {manual(copy,url.href,m.pair,title)}
+    }
+  }
+  function adjust(selector) {
+    m.expanded=pick('.tp-values').open
+    const old=pick(selector)?.getBoundingClientRect().top
+    pick('.tp-read').outerHTML=proof(m)
+    pick('.tp-discovery').innerHTML=discovery(m)
+    pick('[data-tp=listen] b').textContent=m.depth+'위까지'
+    pick('.tp-range').textContent='합주　'+m.depth+'위까지 함께 울리는 답 '+m.stats.counts[m.depth]+'개'
+    const node=pick(selector)
+    node?.focus({preventScroll:true})
+    if (node && old!=null) window.scrollBy(0,node.getBoundingClientRect().top-old)
+    pick('[aria-live]').textContent=pick('.tp-readout').textContent+', '+pick('.tp-witness p').textContent
+  }
+
+  root.oninput=e=>{
+    if (e.target.id==='tp-song') {
+      m.draft=e.target.value
+      clearSongError(e.target)
+      pick('.tp-copy').replaceChildren()
+      pick('.tp-preview').replaceChildren()
+    }
+  }
+  root.onchange=e=>{
+    const {app}=e.target.dataset
+    if (app==null) return
+    const pair=m.pair.slice()
+    pair[Number(app)]=Number(e.target.value)
+    if (!apps[pair[Number(app)]]) return
+    if (pair[0]===pair[1]) pair[1-Number(app)]=m.pair[Number(app)]
+    m.draft=''
+    m.pair=pair
+    m.suggested=false
+    if (readSelection(location.hash)) history.replaceState(null,'','#apps/'+pair.join(''))
+    m.before=null
+    front()
+    pick('[data-app="'+app+'"]').focus({preventScroll:true})
+    pick('[aria-live]').textContent=labelPair(pair)+' 선택'
+  }
+  root.onclick=e=>{
+    const b=e.target.closest('button')
+    if (!b || !root.contains(b)) return
+    const {tp,pair,depth,weekPick,step,guess}=b.dataset
+    // Pressing the selected period again must not reset the pair or a draft.
+    if ((tp==='fixed' && !m.side.weekly) || (tp==='live' && m.side.weekly)) return
+    if (tp==='listen' || tp==='slow' || tp==='save' || tp==='difference' || tp==='again') return player.play(b)
+    stop()
+    if (pair) return reset(m.side,Array.from(pair,Number))
+    if (depth) {
+      m.depth=Number(depth)
+      m.week=''
+      return adjust('[data-depth="'+depth+'"]')
+    }
+    if (step) {
+      const weeks=[...new Set(m.stats.samples.map(s=>s.week))]
+      const active=pick('[data-week-pick][aria-pressed=true]').dataset.weekPick
+      const to=weeks[weeks.indexOf(active)+Number(step)]
+      if(!to)return
+      m.week=to
+      return adjust('[data-step="'+step+'"]')
+    }
+    if (weekPick) {
+      m.week=weekPick
+      return adjust('[data-week-pick="'+weekPick+'"]')
+    }
+    switch (tp) {
+      case 'ear': return ear()
+      case 'fixed': return changePeriod(fixed)
+      case 'live': return changePeriod(live)
+      case 'count':
+      case 'yes':
+      case 'no':
+        m.answer=tp==='count'?Number(guess):tp==='yes'
+        m.firstAnswer=m.progress.mark(m.pair,m.answer)
+        m.recent=m.pair
+        m.depth=m.gift?.depth || m.stats.jump
+        m.statsResult=true
+        output()
+        break
+      case 'gift': return paper(true)
+      case 'write':
+      case 'reply': return paper(false)
+      case 'share':
+      case 'native':
+      case 'make': return share(tp)
+      case 'back': return m.statsResult ? output() : front(true)
+      case 'switch': {
+        const other=m.side.weekly?fixed:live
+        const values=crossings(other.rows,m.pair)
+        m.draft=''
+        m.side=other
+        m.stats=values
+        m.compare=true
+        m.before=null
+        // Only the period changes. The dial still means the same rank.
+        m.week=''
+        m.expanded=false
+        m.progress=books[+other.weekly]
+        m.saved=m.progress.book
+        output()
+        break
+      }
+      case 'next': {
+        if (m.contrast) {
+          const before={...m.contrast,pair:m.pair}
+          leaveGift()
+          setSide(m.side,before.next)
+          m.before=before
+          return front(true)
+        }
+        const order=mixFor(m.side)
+        const i=order.findIndex(p=>pairId(p)===pairId(m.pair))
+        const after=order.slice(i+1).concat(order.slice(0,i+1))
+        const next=after.find(p=>!m.saved.has(pairId(p)) && pairId(p)!==pairId(m.pair)) || after[0]
+        return reset(m.side,next)
+      }
+    }
+  }
+  const pending=root.querySelector('input[name="tp-opening"]:checked')?.value
+  const early=(!hash || hash==='#apps/01') && ['yes','no'].includes(pending) && pending
+  setSide(pinned?live:fixed,gift?.pair || selected || (beatRoute || early ? [0,1] : null))
+  front()
+  if (early) pick('[data-tp="'+early+'"]').click()
+  if (beatRoute) {
+    if(m.beats) ear()
+    else pick('.tp-monday').textContent='두 주를 함께 들을 수 있는 자료가 부족해요. 지금은 9주 모음으로 즐겨 주세요.'
+  }
+  return true
+}

@@ -78,7 +78,13 @@ export function mountTrio(board,pool,rootPath,home,currentWeek,archived=false) {
     const showChange=!!(summary && finished)
     jump.classList.toggle('two-weeks',showChange)
     jump.title=showChange?summary.replace('|',', ')+', 두 주 비교하기':hint
-    jump.setAttribute('aria-label',jump.title)
+    if (showChange) {
+      jump.removeAttribute('aria-label')
+      jump.setAttribute('aria-description','두 주 비교하기')
+    } else {
+      jump.setAttribute('aria-label',hint)
+      jump.removeAttribute('aria-description')
+    }
   }
   const name=lane=>bandName(board,rows.find(r=>r.lane===lane))
   const choices=[]

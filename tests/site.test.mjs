@@ -90,7 +90,9 @@ test('선곡전의 첫 HTML에 서로 다른 실제 두 판, 순위와 출처를
   assert.equal(home.duel.match.kind,'flip')
   assert.equal(home.question.topic,'music')
   assert.equal(home.level.key,home.duel.match.boards[0].key)
-  assert.ok(home.title.includes('선곡'))
+  assert.ok(home.title.includes('음악 앱'))
+  assert.ok(home.description.includes('젤리 퍼즐'))
+  assert.ok(home.description.includes('AI 답변 62개로 9초 합주'))
   assert.ok(home.description.includes('친구'))
   const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
   const html=render(template,site,b,home)
@@ -124,6 +126,25 @@ test('첫 수 통계 안에서 그 범위의 질문 원문과 측정 주를 바�
       assert.equal(study.includes('/q/'+q.slug+'"'),inScope,page.path+' '+q.topic)
     }
   }
+})
+
+test('첫 화면에서 공유 주소를 먼저 구별하는 코드만 해시로 허용한다',async()=>{
+  const {pagePlan,release}=await model()
+  const {render}=await import('../server/site/html.mjs')
+  const {siteHeaders}=await import('../server/headers.mjs')
+  const {createHash}=await import('node:crypto')
+  const {readFile}=await import('node:fs/promises')
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const b=release(board(),null,now).current
+  const pages=pagePlan(b)
+  const home=render(template,site,b,pages.find(p=>p.kind==='home'))
+  const code=home.match(/<script>([^<]+)<\/script>/)?.[1]
+  assert.match(code||'',/location.hash/)
+  assert.ok(home.indexOf(code)<home.indexOf('<body>'))
+  const hash=createHash('sha256').update(code).digest('base64')
+  const rules=siteHeaders['Content-Security-Policy'].split(';').map(s=>s.trim())
+  assert.ok(rules.includes("script-src 'self' 'sha256-"+hash+"'"))
+  assert.doesNotMatch(render(template,site,b,pages.find(p=>p.kind!=='home')),/<script>/)
 })
 
 test('첫 HTML에서 출처와 주차, 직접 풀 질문과 경로의 차이를 읽고 같은 주소로 공유한다', async()=>{

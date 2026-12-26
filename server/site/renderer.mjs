@@ -18,7 +18,7 @@ export async function renderer(assets) {
     await page.route('**/*',route=>{
       const url=route.request().url()
       if (url===base) return route.fulfill({contentType:'text/html; charset=utf-8',body:
-        '<!doctype html><html lang="ko"><head><link rel="stylesheet" href="/style.css"></head><body></body></html>'})
+        '<!doctype html><html lang="ko"><head><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/tape.css"></head><body></body></html>'})
       const file=url.slice(base.length)
       if (!url.startsWith(base) || !assets.has(file)) return route.abort()
       return route.fulfill({body:assets.get(file),contentType:file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/javascript'})
@@ -28,6 +28,10 @@ export async function renderer(assets) {
     const available=await page.evaluate(async()=>{
       const {stageView}=await import('/lib/view.mjs')
       const {duelStage}=await import('/lib/duetview.mjs')
+      const {cassette}=await import('/lib/tapeart.mjs')
+      const {fixed}=await import('/lib/tape.mjs')
+      const {crossings}=await import('/lib/ranks.mjs')
+      await document.fonts.load('400 50px Jua','줄줄팡 음악 앱')
       const {initial}=await import('/lib/game.mjs')
       const {jellyDefs,jelly,wordmark}=await import('/lib/art.mjs')
       const ctx=document.createElement('canvas').getContext('2d')
@@ -42,6 +46,7 @@ export async function renderer(assets) {
         '</div><b></b><p></p><small></small></section><div class="toy"></div>'
       globalThis.draw=({board,level,code,focus,title,subtitle,duel})=>{
         const copy=document.querySelector('.copy'), toy=document.querySelector('.toy')
+        document.body.classList.toggle('tape-cover',!!duel)
         const label=copy.querySelector('b')
         label.textContent=title
         label.style.fontSize='70px'
@@ -53,7 +58,11 @@ export async function renderer(assets) {
         const view=duel?duelStage(board,duel.match):stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
         if (!duel) view.update(initial(level))
         const frame=view.root.outerHTML
-        toy.replaceChildren(view.root.querySelector('.machine'))
+        if (duel) {
+          const pair=[0,1]
+          toy.innerHTML=cassette(pair,crossings(fixed.rows,pair).solo,false)
+          copy.querySelector('small').textContent='측정 주 '+fixed.first+' ~ '+fixed.last+'   /   출처: GenRank.com'
+        } else toy.replaceChildren(view.root.querySelector('.machine'))
         return frame
       }
       return true
@@ -67,9 +76,9 @@ export async function renderer(assets) {
       async draw(board,pageData) {
         const {kind,question,level,item,code,label}=pageData
         const topic=topicsKO[question.topic]
-        const title=kind==='home'?'다음 곡은 누가 틀까?':kind==='category'?label:
+        const title=kind==='home'?'AI 추천 3위 안에 둘이 같이 나왔을까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
-        const subtitle=level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
+        const subtitle=kind==='home'?'9주간 AI 답변으로 만든 9초 합주':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
           board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel
         })
@@ -96,4 +105,10 @@ const styles=`
   .tile .label{font-family:inherit}
   .pointer{display:none}
   .front{pointer-events:none}
+  body.tape-cover{background:#fff5d9;color:#33233e}
+  .tape-cover .copy b{font-family:Jua,system-ui,sans-serif;font-weight:400;line-height:1.12;letter-spacing:-.02em}
+  .tape-cover .logo{width:298px}
+  .tape-cover .copy p{background:#ffcf52;font-size:30px;border-radius:15px}
+  .tape-cover .copy small{font-size:19px}
+  .tape-cover .toy{width:505px;padding:0;background:none;border-radius:0;box-shadow:none;transform:rotate(-5deg)}
 `

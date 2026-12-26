@@ -36,7 +36,7 @@ export function routePage(board,data,opener) {
     if (question) data={...data,level,question,study,duel,weekly,fork:decision(level)}
   }
   const {kind,label,question:q,questions,item,items,path}=data
-  const page={...data,live:true}
+  const page={...data,live:true,entityLinks:opener?.entityLinks}
   const topic=topicsKO[q.topic]
   const measure=board.week+' 측정. '
   let title,detail
@@ -53,12 +53,12 @@ export function routePage(board,data,opener) {
       title=topic+' AI 추천 퍼즐 | '+q.question
       detail=q.question+' '+n+'개 AI 답변에서 확인한 이름 '+items.length+'개로 순서를 비교하세요.'
     }
-  } else if(kind==='home' && page.duel) {
-    title='친구와 폰 하나로 하는 선곡전, AI 추천 젤리 퍼즐'
-    detail='친구와 '+topic+' 퍼즐을 두 판씩 풀고 합계가 적은 사람이 다음 곡을 골라요. 두 판 모두 최소 '+page.level.par+'번이에요.'
+  } else if(kind==='home') {
+    title='우리 음악 앱도 AI 추천 3위 안에 같이 나올까?'
+    detail='9주간 AI 답변 62개로 짝을 맞히고, 다른 앱을 쓰는 친구에게 한 곡을 건네세요. 둘이서 젤리 퍼즐도 할 수 있어요.'
   } else {
-    title=kind==='home'?'AI 추천 젤리 퍼즐':label+' AI 추천 퍼즐'
-    detail=(kind==='home'?'이번 측정의 ':label+' 주제의 ')+questions.length+'개 질문에 나온 추천 순서를 이용해 같은 이름을 한 번에 터뜨려 보세요.'
+    title=label+' AI 추천 퍼즐'
+    detail=label+' 주제의 '+questions.length+'개 질문에 나온 추천 순서를 이용해 같은 이름을 한 번에 터뜨려 보세요.'
   }
   page.description=measure+detail
   page.title=title+' | 줄줄팡!'

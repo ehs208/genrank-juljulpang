@@ -1,5 +1,6 @@
 // One D1 row publishes the game, incoming links and search pages together.
 // The table stores reduced editions and counts only. Raw API replies are transient.
+import { entityLinks } from '../source/links.mjs'
 import { randomUUID } from 'node:crypto'
 import { DAY, HOUR, SLUGS, SourceError, assemble, completedWeek, parsePart,
   isPreviousWeek, startKST, sunday } from '../source/edition.mjs'
@@ -38,7 +39,7 @@ export async function prepare(db,current,previous,budget=emptyBudget(startKST(cu
 
 // Calculate the weekly opener once, keeping the derived first-move counts
 // out of the browser payload. Old D1 records remain readable.
-function publication(board,previous) {
+function publication(board,previous,links) {
   const pool=candidates(board)
   if (!buildRun(board,0,pool)) throw new SourceError('no-game')
   const duel=openingDuel(pool)
@@ -48,7 +49,7 @@ function publication(board,previous) {
     study.example={topic:study.example.topic}
   }
   const weekly=chooseWeek(board,previous,pool,duel?.match)
-  return JSON.stringify({...board,opener:{duel,study,weekly}})
+  return JSON.stringify({...board,opener:{duel,study,weekly,entityLinks:links}})
 }
 
 // Check the cached opening rows against the published answers without
@@ -97,7 +98,7 @@ export async function read(db) {
     retry:row.retry,failed:row.failures>0,checking:!!row.ticket,limited}
 }
 
-export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
+export async function collect({key,budget,now=Date.now,fetchImpl=fetch,links={}}) {
   if (!/^grk_[!-~]+$/.test(key||'')) throw new SourceError('denied')
   const fetchPart=path=>{
     reserve(budget,now())
@@ -110,7 +111,9 @@ export async function collect({key,budget,now=Date.now,fetchImpl=fetch}) {
   for (let i=0;i<SLUGS.length;i+=4) {
     const group=await Promise.allSettled(SLUGS.slice(i,i+4).map(async slug=>{
       const part=await fetchPart('/questions/'+slug+'/results?language=ko&week='+week)
-      return part.missing ? null : parsePart(part.data,slug,week)
+      const ready=part.missing ? null : parsePart(part.data,slug,week)
+      if (ready) Object.assign(links,entityLinks(ready.question,part.data.entities))
+      return ready
     }))
     const failed=group.filter(x=>x.status==='rejected')
     if (failed.length) throw failed.sort((a,b)=>(b.reason.retryAt||0)-(a.reason.retryAt||0))[0].reason
@@ -164,10 +167,11 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
   if (!claim.meta.changes) return 'busy'
   let next,encoded
   try {
-    next=await collect({key,budget,now,fetchImpl})
+    const links={}
+    next=await collect({key,budget,now,fetchImpl,links})
     if (next.week!==target) throw new SourceError('pending')
     const old=prior.week===sunday(time-7*DAY) ? JSON.parse(prior.current_json) : null
-    encoded=publication(next,old)
+    encoded=publication(next,old,links)
   } catch (error) {
     const pending=error.reason==='pending'
     const failures=pending?0:Math.min(4,prior.failures+1)

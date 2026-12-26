@@ -62,8 +62,8 @@ function summary(page,board) {
   const text=study.comparable ? '첫 묶음의 크기를 고를 수 있는 '+study.comparable+'판 중 '+study.smaller+'판은 작은 묶음부터 누르는 게 빨라요.' :
     '실제 추천으로 만든 기본판 후보 '+study.playable+'개를 살펴보세요.'
   if (kind==='category') return [label+' AI 추천 퍼즐',week+' '+label+' 질문 '+page.questions.length+'개. '+text+' '+turn]
-  return ['줄줄팡! | 친구와 폰 하나로 하는 선곡전, AI 추천 젤리 퍼즐',
-    week+' 친구와 '+name+' 퍼즐을 두 판씩 풀고 합계가 적은 사람이 다음 곡을 골라요. '+turn]
+  return ['줄줄팡! | 우리 음악 앱도 AI 추천 3위 안에 같이 나올까?',
+    '2026년 10월 25일부터 12월 20일까지 AI 답변 62개로 9초 합주를 만들고 다른 앱을 쓰는 친구에게 한 곡을 건네세요. 주간 젤리 퍼즐은 '+week+'이에요.']
 }
 
 export function pagePlan(board,previous=null) {

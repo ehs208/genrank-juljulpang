@@ -14,7 +14,7 @@ export const categories=[
   {slug:'leisure',label:'영화와 음악, 웹소설',topics:['movie','music','novel']},
   {slug:'travel',label:'도시와 섬 여행',topics:['city','island']}
 ]
-export const home={path:'',label:'둘이서 선곡전'}
+export const home={path:'',label:'음악 앱 짝 맞히기'}
 export const group=g=>({path:'category/'+g.slug+'/',label:g.label})
 export const question=q=>({path:'question/'+q.topic+'/',label:topicsKO[q.topic]})
 export const brand=(q,item)=>({path:'brand/'+q.topic+'/'+item.id+'/',label:item.name})

@@ -57,7 +57,7 @@ export function duelStage(board,match,player=1,trackCount=0,stage=player-1,showT
   const subject=root.querySelector('.subject')
   subject.dataset.action='lines'
   subject.title='AI별 추천 순서와 측정 원문 보기'
-  subject.setAttribute('aria-label',topicsKO[level.topic]+' AI 추천 원문과 순서 보기')
+  subject.setAttribute('aria-description','AI 추천 원문과 순서 보기')
   subject.replaceChildren(topicsKO[level.topic]+' / AI 추천순',symbol('search'))
   const total=root.querySelector('.money')
   const original=el('a','origin','원문')
@@ -524,7 +524,7 @@ function outcome(board,duo,picker,hasQuick) {
   answer.href=source(board,duo.level.topic)
   answer.rel='noopener noreferrer'
   answer.target='_blank'
-  answer.setAttribute('aria-label',answer.textContent+' 추천 원문, GenRank.com 새 탭')
+  answer.setAttribute('aria-description','GenRank.com에서 추천 원문을 새 탭으로 열기')
   answer.append(' 원문',symbol('eject'))
   const heading=el('p','',title)
   heading.append(answer)
@@ -570,7 +570,7 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   start.onclick=()=>onStart(Number(variant.value))
   body.append(start)
   const date=document.body.dataset.encore
-  if (date && !location.hash) {
+  if (date && (!location.hash || location.hash==='#duel')) {
     const open=el('a','encore-link',date.replaceAll('-','.')+' 앙코르 대결 열기')
     open.href='#encore-'+date
     body.append(open)
@@ -803,7 +803,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
         resume.onclick=()=>{
           sheet.close()
           if (underway(duo)) main.focus({preventScroll:true})
-          else location.hash=encore?'':'#encore-'+board.week
+          else location.hash=encore?'#duel':'#encore-'+board.week
         }
         if (swap) {
           const change=el('button','quick-switch','대결 그만두고 한 수 승부')

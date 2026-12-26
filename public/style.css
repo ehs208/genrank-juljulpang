@@ -719,7 +719,8 @@ html[data-site] body{display:block}
 #journal .fine,#journal .credit,#journal details{color:#664859;font-size:clamp(13px,1.9vw,16px)}
 #journal .credit{display:flex;gap:2px 12px;align-items:center;flex-wrap:wrap;margin-top:9px;font-weight:740}
 .credit a{display:inline-flex;align-items:center;min-height:30px}
-.questions li{padding:10px 0}
+.questions li{padding:5px 0}
+.questions li>a{display:inline-flex;align-items:center;min-height:44px;max-width:100%}
 #journal .questions .credit{margin-top:0}
 .visits li{display:grid;grid-template-columns:minmax(75px,20%) 1fr;align-items:baseline;gap:10px;padding:6px 0}
 .fork-paths li{display:grid;grid-template-columns:clamp(57px,10vw,83px) 1fr;gap:13px;align-items:start;padding:10px 0}

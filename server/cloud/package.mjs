@@ -58,6 +58,10 @@ export async function pack(dir,site) {
   const painter=await renderer(assets)
   let sheet
   try { sheet=await painter.covers([main,previous]) } finally {await painter.close()}
+  // The home art describes the dated nine-week recording, independent of the live B side.
+  const homeArt=await readFile(join(dir,'og',main.reference+'-home.png'))
+  if (homeArt.length>450000 || homeArt.readUInt32BE(16)!==1200 || homeArt.readUInt32BE(20)!==630) throw Error('Invalid cover')
+  sheet.home=homeArt.toString('base64')
   const week=html.match(/<body data-encore="(\d{4}-\d\d-\d\d)" /)?.[1]
   if (!week) throw Error('Missing encore')
   const replay=JSON.parse(await readFile(join(dir,'encore',week+'.json'),'utf8'))

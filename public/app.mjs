@@ -4,7 +4,7 @@ import { duetGame } from './lib/duetview.mjs'
 import { mountTrio } from './lib/trioview.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
-import { getBoard, getEncore, weekAt, refreshNeeded } from './lib/http.mjs'
+import { getBoard, getEncore, weekAt, refreshNeeded, openingTrack } from './lib/http.mjs'
 import { buildRun, candidates, topicsKO, remix, entryFor } from './lib/levels.mjs'
 import { decision, heads, initial, play, replay, take } from './lib/game.mjs'
 import { el, button, stageView, source, symbol, skins, bestMoment, missed, citedBy, liveBonuses, breakdown, forkButton } from './lib/view.mjs'
@@ -14,6 +14,9 @@ import { soundOn, musicOn, effectsOn, ring, toggleSound, toggleMusic, toggleEffe
 import { discovery, newRecommendation, comparisonQuestion, insights, selections, serviceName, spotlight, turningPoint, pairedFact, missingServices, exclusionNote } from './lib/insights.mjs'
 import { challengeUrl, courseHash, fmt, offerShare, parseLink, readChallenge, resultCard, pairMarker, markedPair } from './lib/share.mjs'
 
+import { mountTape } from './lib/tapegame.mjs'
+import { readGift, readSelection } from './lib/tape.mjs'
+
 const $ = id => document.getElementById(id)
 const main = $('game'), sheet = $('sheet')
 const edition = document.documentElement.dataset
@@ -22,12 +25,22 @@ const entryCode = edition.course && edition.course!=='0' ? edition.course : 0
 document.addEventListener('click',event=>{
   const link=event.target.closest('[data-jump]')
   if (!link) return
+  if (edition.tape && link.dataset.jump==='game') {
+    location.hash='duel'
+    return
+  }
   const target=$(link.dataset.jump)
   target.focus({preventScroll:true})
   target.scrollIntoView({block:link.dataset.jump==='game'?'center':'start'})
 })
 $('factory').innerHTML = jellyDefs() + factory()
 $('mark').innerHTML = wordmark()
+const homeLogo=document.createElement('a')
+homeLogo.href=homePath
+homeLogo.setAttribute('aria-label','음악 앱 짝 맞히기로 돌아가기')
+const mark=$('mark')
+mark.replaceWith(homeLogo)
+homeLogo.append(mark)
 $('help').innerHTML = icon('help')
 $('close').innerHTML = icon('close')
 const burst = effects($('spark'))
@@ -273,6 +286,10 @@ function updateNotice({state,retryAt}={},follow=true) {
     limited:'새 자료 요청 한도에 도달했어요.',
     failed:'새 측정을 불러오지 못했어요.',
     backup:'최신 판을 확인할 수 없어 저장해 둔 예비판을 열었어요.',
+    offline:'인터넷 연결을 확인해 주세요.',
+    incomplete:'다음 판을 만들 만큼 답이 모이지 않았어요.',
+    delayed:'서버가 응답하지 않아요. 잠시 뒤 다시 확인해 주세요.',
+    invalid:'새 자료의 측정 날짜와 추천 순서를 확인할 수 없어요.',
     ready:'새 판이 준비됐어요.'
   }
   const shell=$('shell')
@@ -288,7 +305,7 @@ function updateNotice({state,retryAt}={},follow=true) {
     link.target='_blank'
     link.rel='noopener noreferrer'
     note.append(' ',link)
-  } else if (state==='backup') {
+  } else if (['backup','offline','incomplete','delayed','invalid'].includes(state)) {
     const retry=el('a','','최신 판 다시 확인')
     retry.href=homePath
     retry.target='_blank'
@@ -319,7 +336,8 @@ function updateNotice({state,retryAt}={},follow=true) {
     const at=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
     note.append(' 한국 시간 '+at.format(Math.ceil(retryAt/60000)*60000)+' 이후 접속하면 다시 확인해요.')
   }
-  shell.after(note)
+  if (edition.tape && $('tape')) $('tape').querySelector('.tp-head').after(note)
+  else shell.after(note)
 }
 function pauseChallenges() {
   trio?.dispose()
@@ -328,6 +346,10 @@ function pauseChallenges() {
   for (const node of document.querySelectorAll('#trio,#dig,.trio-open')) node.hidden=true
 }
 function showError(reason,retryAt) {
+  delete edition.tape
+  if ($('puzzle-notes')) $('puzzle-notes').open=true
+  const guide=document.querySelector('.entry-guide')
+  if (guide) guide.hidden=true
   pauseChallenges()
   const missing = ['invalid-key','missing-key','denied'].includes(reason)
   const limited = ['rate-limit','quota'].includes(reason)
@@ -341,7 +363,7 @@ function showError(reason,retryAt) {
     el('p','',badLink ? '주소가 잘렸거나 측정 자료가 바뀌었어요. 최신판을 새로 열어 주세요.' :
       sparse ? '검증된 추천으로 일곱 판을 만들 수 없어요. '+(edition.site ?
         '매주 월요일 오전 9시부터 새 측정을 확인해요.' : '한국시간으로 다음 일요일부터 새 측정을 확인해요.') :
-      missing ? '서버에서 GenRank 연결을 확인하고 있어요. 잠시 뒤 다시 열어 주세요.' :
+      missing ? '주간판과 젤리 퍼즐은 서버의 GenRank API 키 설정과 접근 권한을 확인한 뒤 다시 열어 주세요.' :
       limited ? '지금은 GenRank 요청 한도에 도달했어요. 잠시 뒤 다시 열어 주세요.' :
       reason==='pending' ? '이번 주 AI 추천을 집계하고 있어요.' :
       reason==='upstream' || reason==='timeout' ? '서버가 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.' :
@@ -354,13 +376,45 @@ function showError(reason,retryAt) {
       hour:'numeric',minute:'2-digit',second:'2-digit'}).format(Math.ceil(retryAt/1000)*1000)
     note.lastElementChild.before(el('p','retry-time','한국시간 '+next+'부터 다시 확인할 수 있어요.'))
   }
+  if (location.pathname===homePath && !location.hash) {
+    const fixed=el('a','fixed-link','저장된 9주 모음으로 바로 놀기')
+    fixed.href='#side-a'
+    note.append(fixed)
+  }
   main.inert=false
   main.replaceChildren(note)
   nudge(note.querySelector('h2').textContent+' '+note.querySelector('p').textContent)
   footer()
 }
+// The weekly request is only a status check on a complete, dated home page.
+// Never reset a choice, a recording in progress or a half-written gift on arrival.
+async function checkTrack(track,id) {
+  try {
+    const remote=await getBoard(track.reference)
+    if (id!==loadId) return
+    updateNotice(remote.update)
+  } catch(e) {
+    if (id!==loadId) return
+    const reason={'rate-limit':'limited','no-game':'incomplete','invalid-data':'invalid',
+      timeout:'delayed',upstream:'delayed',network:'offline'}
+    updateNotice({state:reason[e.message]||'backup',retryAt:e.retryAt})
+  }
+}
+
 async function load() {
+  $('tape')?.ontapestop?.()
+  const guide=document.querySelector('.entry-guide')
+  if (guide) guide.hidden=!!location.hash
   const id = ++loadId
+  const album=location.pathname===homePath && location.hash==='#side-a'
+  const tapeRoute=location.pathname===homePath && (album || !location.hash || location.hash==='#beat' || !!readGift(location.hash) || !!readSelection(location.hash))
+  const classic=location.pathname===homePath && location.hash==='#duel'
+  if ($('puzzle-notes')) $('puzzle-notes').open=!tapeRoute
+  if (tapeRoute && $('tape')) {
+    edition.tape='loading'
+    $('tape').inert=true
+    if ($('tp-loading')) $('tp-loading').textContent='이번 주 추천을 확인하고 있어요.'
+  } else delete edition.tape
   clearTimeout(statusTimer)
   pauseChallenges()
   $('refresh-note')?.remove()
@@ -373,8 +427,20 @@ async function load() {
   board = pool = game = levels = view = store = rival = null
   lockUntil = 0
   earlier = []
-  const retained = main.inert && !!edition.site && !location.hash
+  const retained = main.inert && !!edition.site && (tapeRoute || classic)
   if (!retained) footer()
+  if (album) {
+    mountTape(null,edition.site,'')
+    return
+  }
+  const track=tapeRoute && openingTrack($('tape')?.dataset.music,edition)
+  const requested=track && readGift(location.hash)?.ref
+  if (track && (!requested || requested===track.reference) && mountTape(track,edition.site,location.hash)) {
+    board=track
+    checkedAt=Date.now()
+    checkTrack(track,id)
+    return
+  }
   const mix=currentMix()
   const encore=encoreDate()
   const monday=location.pathname===homePath && location.hash==='#monday'
@@ -383,9 +449,9 @@ async function load() {
   const pairing=location.pathname===homePath && (location.hash==='#pair'||(!!performanceDate && location.hash.startsWith('#pair-')))
   const digging=location.hash==='#dig'||(!!performanceDate && location.hash.startsWith('#dig-'))
   const band=location.pathname===homePath && (location.hash==='#trio'||pairing||bluff||digging||!!performanceDate)
-  const home=!location.hash || monday || (band && !performanceDate)
+  const home=tapeRoute || classic || !location.hash || monday || (band && !performanceDate)
   if (performanceDate && performanceDate!==document.body.dataset.encore) return showError('edition-changed')
-  const link = mix || parseLink(monday || band || encore || location.hash==='#solo'?'':location.hash)
+  const link = mix || parseLink(tapeRoute || classic || monday || band || encore || location.hash==='#solo'?'':location.hash)
   if (!link) return showError('edition-changed')
   if (!location.hash && edition.record) {
     main.inert=false
@@ -406,6 +472,7 @@ async function load() {
     if (id !== loadId) return
     if (retained) main.replaceChildren(loading)
     desc.textContent = '추천 순서를 확인 중이에요. 첫 접속은 조금 더 걸릴 수 있어요.'
+    if (edition.tape && $('tp-loading')) $('tp-loading').textContent=desc.textContent
     nudge(desc.textContent)
   },3600)
   try {
@@ -416,6 +483,17 @@ async function load() {
     if (performanceDate && data.reference!==document.body.dataset.recording) return showError('edition-changed')
     if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
     board = data
+    let replay=board
+    const tapeRef=tapeRoute && readGift(location.hash)?.ref
+    if (tapeRef && tapeRef!==board.reference) {
+      try {replay=await getBoard(tapeRef)} catch {replay=null}
+      if (id!==loadId) return
+    }
+    if (tapeRoute && mountTape(board,edition.site,location.hash,replay)) {
+      checkedAt=Date.now()
+      updateNotice(board.update)
+      return
+    }
     if (home) showEncore()
     if (home || (!encore && !mix && !link.ref)) updateNotice(board.update)
     checkedAt = Date.now()
@@ -476,6 +554,15 @@ async function load() {
     init(link.seed,link.rival,false,link.marker)
   } catch(e) {
     if (id !== loadId) return
+    // The dated recording remains playable when the live measurement is down.
+    if (tapeRoute && !location.hash && e.message==='missing-key') {
+      mountTape(null,edition.site,'',null,true)
+      return
+    }
+    if (tapeRoute && (location.hash==='#beat' || readGift(location.hash) || readSelection(location.hash))) {
+      mountTape(null,edition.site,location.hash)
+      return
+    }
     showError(e.message,e.retryAt)
   } finally { clearTimeout(delay) }
 }
@@ -536,6 +623,8 @@ function render() {
   if (!currentLevel()) return showEnd()
   const quick = game.index + 1
   const past = game.from ? {kept:game.from.done.records[game.index].score} : game.done
+  const guide=document.querySelector('.entry-guide')
+  if (guide) guide.hidden=!!location.hash || game.index>0
   const focus = game.index === 0 ? openerFact?.pair ?? (!location.hash && edition.focus ? [edition.focus] : undefined) : undefined
   view = stageView(currentLevel(),board,game.index,rival,seed,past,focus)
   main.replaceChildren(view.root)
@@ -865,9 +954,10 @@ async function share() {
   }
 }
 function latest() {
-  if (location.pathname!==homePath) return location.assign(homePath)
+  const path=homePath+(location.hash.startsWith('#tape/')?'':'#duel')
+  if (location.pathname!==homePath) return location.assign(path)
   if (edition.site && !location.hash && !board) return location.reload()
-  history.replaceState(null,'',homePath)
+  history.replaceState(null,'',path)
   window.scrollTo(0,0)
   load()
 }
@@ -932,7 +1022,7 @@ document.addEventListener('click',e=>{
   }
 })
 document.addEventListener('keydown',e=>{
-  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select, #monday, #trio, #dig, #journal, .more-plays, .trio-open')) return
+  if (edition.tape || e.altKey || e.ctrlKey || e.metaKey || e.repeat || sheet.open || e.target.closest('input, textarea, select, #monday, #trio, #dig, #journal, .more-plays, .trio-open')) return
   if (duo) {
     if (/^[1-4]$/.test(e.key)) turn(Number(e.key)-1)
     return
@@ -944,7 +1034,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('hashchange',()=>{ window.scrollTo(0,0); load() })
 window.addEventListener('pageshow',audioButton)
 document.addEventListener('visibilitychange',()=>{
-  if (document.hidden || !board || encoreDate() || duo?.album) return
+  if (edition.tape || document.hidden || !board || encoreDate() || duo?.album) return
   const idle = !sheet.open && (duo ? duo.idle() : fresh && !invite && !seed)
   if (edition.site && prior()) {
     if (idle && (weekAt(checkedAt)!==weekAt(Date.now()) || Date.now()-checkedAt>=3600000)) location.reload()
