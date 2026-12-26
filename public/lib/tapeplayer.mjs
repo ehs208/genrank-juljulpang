@@ -1,4 +1,5 @@
 import {icon} from './art.mjs'
+import {orderSplit} from './ranks.mjs'
 import {recordTape,slotAt} from './tapesound.mjs'
 import {answerRecording,lastChange,weekDelta} from './beat.mjs'
 import {encodeWav} from './chorus.mjs'
@@ -64,11 +65,41 @@ export function tapePlayer(root,m) {
     }
     step()
   }
+  function reversed(button) {
+    const {example}=orderSplit(m.stats,m.depth)
+    if (!example) return
+    const track=recordTape([example.left,example.right],m.depth,{beat:1})
+    const alert=find('.tp-order-alert')
+    recording=playRecording(track,end)
+    if (!recording) {
+      alert.textContent='소리를 켤 수 없어요. 위의 두 답에서 순서를 비교해 보세요.'
+      return
+    }
+    alert.textContent=''
+    control=button
+    label=button.innerHTML
+    control.innerHTML=icon('stop')+'두 박 멈추기'
+    control.setAttribute('aria-pressed','true')
+    const cells=root.querySelectorAll('.tp-order li')
+    let last
+    const step=()=>{
+      if (!recording) return
+      const cell=cells[slotAt(track.events,recording.elapsed())]
+      if (cell!==last) {
+        last?.classList.remove('tp-now')
+        cell?.classList.add('tp-now')
+        last=cell
+      }
+      raf=requestAnimationFrame(step)
+    }
+    step()
+  }
   function play(button) {
     const local=button.dataset.tp==='slow'
     const same=button===control
     stop()
     if (same) return
+    if (button.dataset.tp==='reverse') return reversed(button)
     if (button.dataset.tp==='difference' || button.dataset.tp==='again') return difference(button)
     const week=local && button.dataset.date
     const rows=m.stats.samples.filter(s=>!week || week===s.week)
@@ -97,7 +128,7 @@ export function tapePlayer(root,m) {
     }
     control=button
     label=button.innerHTML
-    control.innerHTML=icon('stop')+'합주 멈추기'
+    control.innerHTML=icon('stop')+'소리 멈추기'
     control.setAttribute('aria-pressed','true')
     const scope=local?find('[data-week-pick="'+week+'"]'):root
     const cells=Array.from(scope.querySelectorAll(local?'i':'.tp-cells i'))

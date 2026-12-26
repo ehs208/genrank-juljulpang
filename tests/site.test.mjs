@@ -90,9 +90,9 @@ test('선곡전의 첫 HTML에 서로 다른 실제 두 판, 순위와 출처를
   assert.equal(home.duel.match.kind,'flip')
   assert.equal(home.question.topic,'music')
   assert.equal(home.level.key,home.duel.match.boards[0].key)
-  assert.ok(home.title.includes('음악 앱'))
+  assert.match(home.title,/첫 곡.*카페.*피자/)
   assert.ok(home.description.includes('젤리 퍼즐'))
-  assert.ok(home.description.includes('AI 답변 62개로 9초 합주'))
+  assert.match(home.description,/음악 앱.*AI 답변 62개.*지도/)
   assert.ok(home.description.includes('친구'))
   const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
   const html=render(template,site,b,home)
@@ -347,4 +347,28 @@ test('앞의 두 자리만 읽을 때 빠지는 이름을 집계하고 처음 �
   assert.deepEqual(firstSeen(short).later.map(i=>i.rank),[5])
   assert.equal(firstSeen(short).hits.length,2)
   assert.match(journal('/puzzle/',b,plan[0]),/8개 질문에서 2위까지만 읽으면/)
+})
+
+test('공개판과 그 직전판은 한국 시간 월요일 아침 9시에 함께 바뀐다', async()=>{
+  const {publicationStart}=await import('../server/source/publication.mjs')
+  const {release}=await model()
+  const sunday=Date.parse('2026-12-27T00:00:00+09:00')
+  const monday=Date.parse('2026-12-28T09:00:00+09:00')
+  const old=board()
+  const earlier={...old,state:'archive',week:'2026-12-13',reference:'d'.repeat(20)}
+  const next={...old,week:'2026-12-27',reference:'f'.repeat(20)}
+  for (const time of [sunday-1,sunday,sunday+3600000,monday-1]) {
+    const issue=publicationStart(old.week,time)
+    const result=release(old,earlier,issue)
+    assert.equal(result.current.week,'2026-12-20')
+    assert.equal(result.previous.week,'2026-12-13')
+    assert.throws(()=>publicationStart(next.week,time), /No current issue/)
+    assert.throws(()=>publicationStart(earlier.week,time), /No current issue/)
+    assert.throws(()=>release(old,{...earlier,week:'2026-12-06'},issue), /Invalid previous issue/)
+  }
+  assert.throws(()=>publicationStart(old.week,monday), /No current issue/)
+  assert.throws(()=>publicationStart('2027-01-03',monday), /No current issue/)
+  const updated=release(next,{...old,state:'archive'},publicationStart(next.week,monday))
+  assert.equal(updated.current.week,next.week)
+  assert.equal(updated.previous.week,old.week)
 })

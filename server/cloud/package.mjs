@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { readFile, writeFile, readdir, rename } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
+import { publicationStart } from '../source/publication.mjs'
 import { siteUrl } from '../site/model.mjs'
 import { withReplay } from '../site/html.mjs'
 import { publicFiles } from '../web.mjs'
@@ -46,7 +47,10 @@ export async function pack(dir,site) {
   const main=JSON.parse(await readFile(join(publicData,'current.json'),'utf8'))
   const prior=(await readdir(publicData)).filter(n=>/^[a-f0-9]{20}\.json$/.test(n)&&n!==main.reference+'.json')
   const previous=prior.length?JSON.parse(await readFile(join(publicData,prior[0]),'utf8')):null
-  if (!validBoard(main)||prior.length>1||(previous&&!validBoard(previous,previous.reference))) throw Error('Invalid release')
+  const issue=publicationStart(main.week)
+  if (main.state!=='cached' || !validBoard(main,'',issue) || prior.length>1 ||
+      (prior.length && (previous?.state!=='archive' || prior[0]!==previous.reference+'.json' ||
+        !validBoard(previous,previous.reference,issue)))) throw Error('Invalid release')
   const html=await readFile(join(dir,'index.html'),'utf8')
   if (!html.includes('rel="canonical" href="'+site+'"')||!html.includes('data-issue="'+main.reference+'"')) {
     throw Error('Mismatched publication')

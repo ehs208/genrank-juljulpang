@@ -3,7 +3,7 @@
 export function scoreTape(samples,depth,{beat}={}) {
   if (!Number.isInteger(depth) || depth<2 || depth>6 || !samples.length) throw Error('Invalid recording')
   const weeks=[...new Set(samples.map(s=>s.week))]
-  if(beat!=null && (!Number.isFinite(beat) || beat<=0 || beat>1 || weeks.length!==1 || ![1,3].includes(samples.length)))throw Error('Invalid beat')
+  if(beat!=null && (!Number.isFinite(beat) || beat<=0 || beat>1 || weeks.length!==1 || ![1,2,3].includes(samples.length)))throw Error('Invalid beat')
   const seconds=beat?beat*samples.length:weeks.length===1?3:1
   const events=weeks.flatMap((week,w)=>{
     const rows=samples.filter(s=>s.week===week)

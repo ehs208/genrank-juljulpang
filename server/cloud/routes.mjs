@@ -54,8 +54,8 @@ export function routePage(board,data,opener) {
       detail=q.question+' '+n+'개 AI 답변에서 확인한 이름 '+items.length+'개로 순서를 비교하세요.'
     }
   } else if(kind==='home') {
-    title='우리 음악 앱도 AI 추천 3위 안에 같이 나올까?'
-    detail='9주간 AI 답변 62개로 짝을 맞히고, 다른 앱을 쓰는 친구에게 한 곡을 건네세요. 둘이서 젤리 퍼즐도 할 수 있어요.'
+    title='친구와 퀴즈로 정하는 첫 곡, 카페, 피자'
+    detail='친구와 의견이 갈릴 때 AI 추천 퀴즈 한 판! 음악 앱은 9주간 AI 답변 62개로 겨뤄요. 첫 곡을 검색하거나 카페와 피자를 지도에서 찾아보세요.'
   } else {
     title=label+' AI 추천 퍼즐'
     detail=label+' 주제의 '+questions.length+'개 질문에 나온 추천 순서를 이용해 같은 이름을 한 번에 터뜨려 보세요.'

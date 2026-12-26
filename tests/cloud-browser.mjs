@@ -7,9 +7,10 @@ import assert from 'node:assert/strict'
 import { exportSite } from '../server/site/build.mjs'
 import { preview } from '../server/site/preview.mjs'
 import { pack } from '../server/cloud/package.mjs'
-import { prepare, read } from '../server/cloud/weekly.mjs'
+import { prepare, read, targetWeek } from '../server/cloud/weekly.mjs'
 import { now as monday, current as nextWeek, prior, token, replies } from './cloud-fixture.mjs'
 import { SLUGS } from '../server/source/edition.mjs'
+import { publicationStart } from '../server/source/publication.mjs'
 import { weekAt } from '../public/lib/http.mjs'
 import { catalog } from '../public/lib/catalog.mjs'
 
@@ -17,9 +18,9 @@ const require=createRequire(import.meta.url)
 const {Miniflare,convertV4MiniflareOptions}=require('miniflare')
 const {chromium,webkit}=require('playwright')
 const current={
-  state:'cached',reason:'',week:weekAt(Date.now()),reference:'3'.repeat(20),version:'1.2',
+  state:'cached',reason:'',week:targetWeek(Date.now()),reference:'3'.repeat(20),version:'1.2',
   services:['One','Two','Three','Four'],
-  questions:Object.entries(catalog).slice(0,5).map(([topic,slug])=>({
+  questions:Object.entries(catalog).slice(0,6).map(([topic,slug])=>({
     topic,slug,question:topic+' 다음 순서는?',
     lines:['ABCD','BCDA','BCDA','CDAB'].map((order,lane)=>({lane,domains:[],
       stops:[...order].map((name,i)=>({name,id:name.charCodeAt(0).toString(16).padStart(12,'0'),rank:i+1}))}))
@@ -30,7 +31,7 @@ const dir=await mkdtemp(join(tmpdir(),'jjp-cloud-'))
 const target=join(dir,'dist')
 let browser,server,mf
 try {
-  await exportSite({target,site,board:current})
+  await exportSite({target,site,board:current,now:publicationStart(current.week)})
   await pack(target,site)
   const local=await preview(target,0)
   server=local.server
@@ -79,6 +80,62 @@ try {
   assert.equal(await p.locator('#encore-jump').count(),0)
   await p.locator('.front').first().tap()
   assert.match(await p.locator('.turns').innerText(),/1번/)
+  // Start immediately with the music data in the HTML. A later status check
+  // must neither overwrite the result nor discard the song being typed.
+  const tape=await browser.newPage({viewport:{width:320,height:568},isMobile:true,hasTouch:true,locale:'ko-KR'})
+  tape.on('pageerror',e=>errors.push(e.message))
+  tape.setDefaultTimeout(6500)
+  await tape.clock.install()
+  const note=tape.locator('#refresh-note')
+  const checkNote=async text=>{
+    await note.filter({hasText:text}).waitFor()
+    assert.equal(await note.count(),1)
+    assert.ok((await note.innerText()).includes(current.week))
+    assert.ok(await tape.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  }
+  const requests='**/data/**'
+  let release
+  const paused=new Promise(resolve=>release=resolve)
+  await tape.route(requests,async r=>{await paused;await r.continue()})
+  await tape.goto(url+'#apps/01')
+  await tape.locator('#tape:not([inert]) [data-tp=no]').tap()
+  await tape.locator('[data-tp=write]').tap()
+  const song=tape.locator('#tp-song')
+  await song.fill('달빛')
+  await tape.clock.fastForward(4000)
+  await checkNote(/늦어지고/)
+  assert.equal(await song.inputValue(),'달빛')
+  release()
+  await note.waitFor({state:'detached'})
+  assert.equal(await song.inputValue(),'달빛')
+  await tape.unroute(requests)
+  for (const [name,reason,reply] of [
+    ['empty',/답이 모이지/,r=>r.fulfill({status:204})],
+    ['offline',/인터넷 연결/,r=>r.abort('internetdisconnected')],
+    ['error',/서버가 응답하지/,r=>r.fulfill({status:503,body:'PRIVATE'})]
+  ]) {
+    await tape.route(requests,r=>r.request().url().endsWith('/current.json')?reply(r):
+      r.fulfill({json:{...current,update:{state:'checking'}}}))
+    await tape.goto(url+'?sync='+name+'#apps/01')
+    await checkNote(/확인 중/)
+    await tape.locator('[data-tp=no]').tap()
+    await tape.clock.fastForward(4100)
+    await checkNote(reason)
+    assert.doesNotMatch(await note.innerText(),/PRIVATE/)
+    assert.equal(await note.locator('a').getAttribute('target'),'_blank')
+    assert.equal(await note.locator('a').getAttribute('href'),'/')
+    await tape.locator('[data-depth="4"]').tap()
+    assert.match(await tape.locator('#tp-title').innerText(),/22번/)
+    await tape.unroute(requests)
+  }
+  // An old gift can still play its fixed counterpart without a weekly board.
+  await tape.route(requests,r=>r.abort('internetdisconnected'))
+  await tape.goto(url+'#tape/1/01~4@'+'2'.repeat(20)+'/달빛')
+  await note.filter({hasText:/인터넷 연결.*저장된 9주 모음/}).waitFor()
+  await tape.locator('[data-tp=gift]').tap()
+  assert.equal(await tape.locator('.tp-track').innerText(),'달빛')
+  assert.match(await tape.locator('.tp-listening').innerText(),/9주 모음.*22번/)
+  await tape.close()
   const changed=JSON.parse(JSON.stringify(current).replaceAll('다음 순서는','새 측정 순서는'))
   changed.reference='5'.repeat(20)
   for (const q of changed.questions) for (const line of q.lines)
@@ -95,12 +152,15 @@ try {
   assert.equal(await p.locator('#encore-jump').count(),0)
   assert.doesNotMatch(await p.locator('#journal').innerText(),/새 측정 순서는/)
   assert.match(await p.locator('.turns').innerText(),/0번/)
+  // From Sunday until the Monday release the live issue still has last week's date.
+  const liveLabel=(current.week===weekAt(Date.now())?'측정 주 ':'지난 측정 ')+current.week.replaceAll('-','.')
+  const liveWeek=p.locator('#week').filter({hasText:liveLabel})
   await p.locator('[data-action=duet]').tap()
-  await p.waitForSelector('#week:has-text("측정 주")')
+  await liveWeek.waitFor()
   await p.locator('#encore-jump').tap()
   await p.waitForSelector('#week:has-text("앙코르")')
   await p.locator('[data-action=duet]').tap()
-  await p.waitForSelector('#week:has-text("측정 주")')
+  await liveWeek.waitFor()
   assert.match(await p.locator('#journal').innerText(),/새 측정 순서는/)
   await p.goto(url+'question/pizza/')
   await p.waitForSelector('#game:not([inert]) .front')

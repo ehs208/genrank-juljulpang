@@ -14,6 +14,8 @@ import { soundOn, musicOn, effectsOn, ring, toggleSound, toggleMusic, toggleEffe
 import { discovery, newRecommendation, comparisonQuestion, insights, selections, serviceName, spotlight, turningPoint, pairedFact, missingServices, exclusionNote } from './lib/insights.mjs'
 import { challengeUrl, courseHash, fmt, offerShare, parseLink, readChallenge, resultCard, pairMarker, markedPair } from './lib/share.mjs'
 
+import { topicTabs } from './lib/tapeview.mjs'
+import { mountOuting } from './lib/outingview.mjs'
 import { mountTape } from './lib/tapegame.mjs'
 import { readGift, readSelection } from './lib/tape.mjs'
 
@@ -279,8 +281,17 @@ function showData(focus = null, title = '맞춤판 만들기') {
   },{signal})
 }
 let statusTimer
+const slowAfter=3600
+function refreshFailure(error) {
+  const reasons={
+    'rate-limit':'limited',quota:'limited','no-game':'incomplete','invalid-data':'invalid',
+    pending:'waiting',timeout:'delayed',upstream:'delayed',network:'offline'
+  }
+  return {state:reasons[error.message]||'failed',retryAt:error.retryAt}
+}
 function updateNotice({state,retryAt}={},follow=true) {
   const words={
+    slow:'주간판 확인이 늦어지고 있어요.',
     checking:'새 측정을 확인 중이에요.',
     waiting:'새 측정은 아직 집계 중이에요.',
     limited:'새 자료 요청 한도에 도달했어요.',
@@ -298,32 +309,11 @@ function updateNotice({state,retryAt}={},follow=true) {
   const note=el('aside','')
   note.id='refresh-note'
   note.setAttribute('role','status')
-  note.append(el('strong','',words[state]),' 지금은 '+board.week+' 판으로 계속할 수 있어요.')
-  if (state==='ready') {
-    const link=el('a','','새 판 열기')
-    link.href=homePath
-    link.target='_blank'
-    link.rel='noopener noreferrer'
-    note.append(' ',link)
-  } else if (['backup','offline','incomplete','delayed','invalid'].includes(state)) {
-    const retry=el('a','','최신 판 다시 확인')
-    retry.href=homePath
-    retry.target='_blank'
-    retry.rel='noopener noreferrer'
-    note.append(' ',retry)
-  } else if (state==='checking') {
+  note.append(el('strong','',words[state]),board ? ' '+board.week+' 저장판으로 계속할 수 있어요.' :
+    outingTopic()?' 저장한 예시로 계속할 수 있어요.':' 저장된 9주 모음으로 계속할 수 있어요.')
+  if (state==='checking') {
     // Only refresh the message. A match in progress must keep its own board.
-    const check=async()=>{
-      if (!note.isConnected) return
-      let next
-      try {
-        const latest=await getBoard()
-        next=latest.week>board.week ? {state:'ready'} : latest.update
-      } catch {
-        next={state:'failed'}
-      }
-      if (note.isConnected) updateNotice(next||{state:'failed'},false)
-    }
+    const check=()=>{if (note.isConnected) checkTrack('',loadId)}
     if (follow) statusTimer=setTimeout(check,4000)
     else {
       const retry=el('button','','결과 확인')
@@ -335,6 +325,12 @@ function updateNotice({state,retryAt}={},follow=true) {
       retryAt<=Date.now()+31*86400000) {
     const at=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
     note.append(' 한국 시간 '+at.format(Math.ceil(retryAt/60000)*60000)+' 이후 접속하면 다시 확인해요.')
+  } else if (state!=='slow') {
+    const link=el('a','',state==='ready'?'새 판 열기':'최신 판 다시 확인')
+    link.href=homePath+(outingTopic()?location.hash:'')
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+    note.append(' ',link)
   }
   if (edition.tape && $('tape')) $('tape').querySelector('.tp-head').after(note)
   else shell.after(note)
@@ -388,17 +384,48 @@ function showError(reason,retryAt) {
 }
 // The weekly request is only a status check on a complete, dated home page.
 // Never reset a choice, a recording in progress or a half-written gift on arrival.
-async function checkTrack(track,id) {
+async function checkTrack(reference,id) {
+  const delay=setTimeout(()=>{
+    if (id===loadId) updateNotice({state:'slow'})
+  },slowAfter)
   try {
-    const remote=await getBoard(track.reference)
-    if (id!==loadId) return
-    updateNotice(remote.update)
+    const remote=await getBoard(reference)
+    if (id!==loadId || !board) return
+    // A poll can finish with the same edition and no outstanding update.
+    const newer=!reference && (remote.week>board.week ||
+      (remote.week===board.week && remote.reference!==board.reference))
+    if (newer && remote.update?.state!=='backup') updateNotice({state:'ready'})
+    else if (remote.update) updateNotice(remote.update,!!reference)
+    else $('refresh-note')?.remove()
   } catch(e) {
-    if (id!==loadId) return
-    const reason={'rate-limit':'limited','no-game':'incomplete','invalid-data':'invalid',
-      timeout:'delayed',upstream:'delayed',network:'offline'}
-    updateNotice({state:reason[e.message]||'backup',retryAt:e.retryAt})
+    if (id===loadId) updateNotice(refreshFailure(e))
+  } finally {clearTimeout(delay)}
+}
+
+const outingTopic=()=>location.pathname===homePath && ['#cafe','#pizza'].includes(location.hash) ?
+  location.hash.slice(1) : ''
+
+function outingShell(topic) {
+  let root=$('tape')
+  if (!root) {
+    root=el('section','')
+    root.id='tape'
+    $('shell').before(root)
   }
+  root.ontapestop=root.onchange=root.oninput=root.onclick=null
+  root.classList.remove('tp-ear')
+  root.inert=false
+  root.setAttribute('role','main')
+  root.setAttribute('aria-label','줄줄팡 '+(topic==='cafe'?'카페':'피자')+' 고르기')
+  root.innerHTML=`<div class="tp-wrap">
+    <header class="tp-head">
+      <div class="tp-logo" role="heading" aria-level="1"><a href="./" aria-label="줄줄팡! 처음으로">${wordmark()}</a></div>
+      ${topicTabs(topic)}
+    </header>
+    <div class="tp-outing"><p role="status">AI가 추천한 곳을 확인하고 있어요.</p></div>
+  </div>`
+  edition.tape='play'
+  return root.querySelector('.tp-outing')
 }
 
 async function load() {
@@ -406,8 +433,10 @@ async function load() {
   const guide=document.querySelector('.entry-guide')
   if (guide) guide.hidden=!!location.hash
   const id = ++loadId
+  const topic=outingTopic()
+  const previousBoard=board
   const album=location.pathname===homePath && location.hash==='#side-a'
-  const tapeRoute=location.pathname===homePath && (album || !location.hash || location.hash==='#beat' || !!readGift(location.hash) || !!readSelection(location.hash))
+  const tapeRoute=location.pathname===homePath && (topic || album || !location.hash || location.hash==='#beat' || !!readGift(location.hash) || !!readSelection(location.hash))
   const classic=location.pathname===homePath && location.hash==='#duel'
   if ($('puzzle-notes')) $('puzzle-notes').open=!tapeRoute
   if (tapeRoute && $('tape')) {
@@ -430,15 +459,18 @@ async function load() {
   const retained = main.inert && !!edition.site && (tapeRoute || classic)
   if (!retained) footer()
   if (album) {
-    mountTape(null,edition.site,'')
+    const fromOuting=$('tape')?.querySelector('.tp-outing')
+    board=fromOuting && previousBoard?.reference===edition.issue ? previousBoard : null
+    mountTape(board,edition.site,'')
     return
   }
-  const track=tapeRoute && openingTrack($('tape')?.dataset.music,edition)
+  const food=topic && outingShell(topic)
+  const track=tapeRoute && !topic && openingTrack($('tape')?.dataset.music,edition)
   const requested=track && readGift(location.hash)?.ref
   if (track && (!requested || requested===track.reference) && mountTape(track,edition.site,location.hash)) {
     board=track
     checkedAt=Date.now()
-    checkTrack(track,id)
+    checkTrack(track.reference,id)
     return
   }
   const mix=currentMix()
@@ -470,11 +502,15 @@ async function load() {
   }
   const delay = setTimeout(()=>{
     if (id !== loadId) return
+    if (food) {
+      food.querySelector('p').textContent='추천을 불러오는 중이에요. 다른 주제를 먼저 골라도 돼요.'
+      return
+    }
     if (retained) main.replaceChildren(loading)
     desc.textContent = '추천 순서를 확인 중이에요. 첫 접속은 조금 더 걸릴 수 있어요.'
     if (edition.tape && $('tp-loading')) $('tp-loading').textContent=desc.textContent
     nudge(desc.textContent)
-  },3600)
+  },slowAfter)
   try {
     const data = encore ? await getEncore(encore) :
       await getBoard(link.ref || (home && edition.issue) || '')
@@ -483,6 +519,12 @@ async function load() {
     if (performanceDate && data.reference!==document.body.dataset.recording) return showError('edition-changed')
     if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
     board = data
+    if (food) {
+      mountOuting(food,board,topic)
+      checkedAt=Date.now()
+      updateNotice(board.update)
+      return
+    }
     let replay=board
     const tapeRef=tapeRoute && readGift(location.hash)?.ref
     if (tapeRef && tapeRef!==board.reference) {
@@ -554,6 +596,12 @@ async function load() {
     init(link.seed,link.rival,false,link.marker)
   } catch(e) {
     if (id !== loadId) return
+    if (food) {
+      board=null
+      mountOuting(food,null,topic)
+      if (e.message!=='missing-key') updateNotice(refreshFailure(e))
+      return
+    }
     // The dated recording remains playable when the live measurement is down.
     if (tapeRoute && !location.hash && e.message==='missing-key') {
       mountTape(null,edition.site,'',null,true)
@@ -561,6 +609,7 @@ async function load() {
     }
     if (tapeRoute && (location.hash==='#beat' || readGift(location.hash) || readSelection(location.hash))) {
       mountTape(null,edition.site,location.hash)
+      updateNotice(refreshFailure(e))
       return
     }
     showError(e.message,e.retryAt)

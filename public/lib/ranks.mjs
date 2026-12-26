@@ -97,3 +97,29 @@ export function countChallenge({total,solo,counts}) {
 export function correctGuess(answer,count) {
   return typeof answer==='boolean' ? answer===(count>0) : answer===count
 }
+
+// Count answers separately from weeks. Only opposite orders within the same
+// measurement week are evidence of a split. Keep one original answer per side.
+export function orderSplit(stats,depth) {
+  const weeks=new Map()
+  let left=0, right=0, splitWeeks=0, example=null
+  for (const sample of stats.samples) {
+    const {week,meet,x,y}=sample
+    if (!meet || meet>depth) continue
+    if (!weeks.has(week)) weeks.set(week,{week,left:null,right:null})
+    const pair=weeks.get(week)
+    if (x<y) {
+      left++
+      pair.left??=sample
+    } else {
+      right++
+      pair.right??=sample
+    }
+  }
+  for (const pair of weeks.values()) {
+    if (!pair.left || !pair.right) continue
+    splitWeeks++
+    if (!example || pair.week>example.week) example=pair
+  }
+  return {left,right,sharedWeeks:weeks.size,splitWeeks,example}
+}

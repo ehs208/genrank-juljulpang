@@ -1,10 +1,10 @@
 import {icon} from './art.mjs'
 import {esc} from './article.mjs'
-import {apps,crossings,pairId,contrast,bestWitness} from './ranks.mjs'
+import {apps,crossings,pairId,contrast,bestWitness,correctGuess} from './ranks.mjs'
 import {beatDeck,restoreTrack} from './beat.mjs'
 import {openBeat} from './beatview.mjs'
 import {answers,fixed,giftHash,labelPair,liveSide,mixFor,newGame,readGift,readSelection,songText} from './tape.mjs'
-import {opener,proof,result,giftEvidence,discovery} from './tapeview.mjs'
+import {opener,proof,result,giftEvidence,discovery,sourceLine} from './tapeview.mjs'
 import {cassette} from './tapeart.mjs'
 import {findSong} from './players.mjs'
 import {tapePlayer} from './tapeplayer.mjs'
@@ -17,49 +17,57 @@ const playerLinks=(pair,title)=>pair.map(i=>{
 
 function invitation(m,length) {
   if (!m.statsResult && !m.gift?.title)
-    return `친구는 자기 앱에서 곡을 찾고, 두 앱으로 만든 ${length} 합주도 들을 수 있어요.`
+    return `친구는 자기 앱에서 곡을 찾고, 두 앱의 추천 순서를 ${length} 동안 소리로 들을 수 있어요.`
   const n=m.stats.first
   if (n<0) return '읽은 답에선 못 만난 두 앱. 둘이 아직 함께 못 들어 본 곡은 어때요?'
   return `두 앱이 처음 만난 건 ${n}위. 좋아하는 앨범의 ${n}번 트랙은 어때요?`
 }
 
+function previewLinks(m) {
+  const title=songText(m.draft)
+  return title ? `<p>바로 찾기</p><div class="tp-listen">${playerLinks(m.pair,title)}</div>` : ''
+}
+
 function message(m) {
   const length=m.side.weekly?'3초':'9초'
   const incoming=m.receiving
+  const turn=!m.gift && !m.compare && m.statsResult
+  const won=turn && correctGuess(m.firstAnswer,m.stats.counts[3])
+  const heading=turn ? (won?'내가 첫 곡을 고를 차례':'친구가 첫 곡을 고를 차례') : '어떤 곡을 건넬까?'
   const title=incoming ? m.gift.title : m.draft
   const editor=`<label for="tp-song">가수와 곡 제목</label>
     <input id="tp-song" placeholder="예) 드뷔시 달빛" autocomplete="off" maxlength="80" value="${esc(title)}" aria-describedby="tp-song-error tp-privacy"/>
     <div id="tp-song-error" role="alert"></div>
+    <div class="tp-preview">${previewLinks(m)}</div>
     <p id="tp-privacy">링크에 두 앱과 입력한 글이 들어가요. 링크를 가진 사람은 누구나 볼 수 있어요.${m.side.weekly?' 주간판이 닫히면 같은 순위의 9주 모음으로 열려요.':''}</p>
     ${button('make',icon('share')+'곡 담은 링크 복사','tp-send')}
-    <div class="tp-share-options">${button('share','곡명 없이 '+length+' 합주 링크 복사')}
+    <div class="tp-share-options">${button('share','곡명 없이 '+length+' 소리 링크 복사')}
       ${navigator.share?button('native','공유 앱 열기'):''}</div>`
   const together=m.stats.counts[3], n=m.stats.counts[m.depth]
   const fact=m.depth===3?`3위 안에서 둘이 ${n}번 만났어요.`:
     `두 앱은 3위 안에선 ${together}번, ${m.depth}위까지는 ${n}번 만났어요.`
   const reply=`<p class="tp-track" dir="auto">${esc(title)}</p>
     <p class="tp-listening">${m.missed?'9주 모음으로 열었어요. ':''}${fact}</p>
-    <p>이 곡의 검색 결과와 재생 여부는 앱마다 달라요.</p>
+    <p>곡은 각 앱에서 찾아요. 재생 가능 여부는 앱마다 달라요.</p>
     <div class="tp-listen">${playerLinks(m.pair,title)}</div>
-    ${button('listen',icon('play')+m.depth+'위까지 '+length+' 합주 듣기')}
+    ${button('listen',icon('play')+m.depth+'위까지 '+length+' 소리 듣기')}
     ${button('reply','다른 곡으로 답장 쓰기','tp-send')}`
   return `<div class="tp-note">
     <div class="tp-paper">${cassette(m.pair,m.stats.solo,false,m.side.weekly?'B':'A')}
       <p>${labelPair(m.pair)} / ${m.side.weekly?'주간판':'9주 모음'}</p>
-      ${incoming?giftEvidence(m,bestWitness(m.stats,m.depth)):''}
+      ${incoming?giftEvidence(m,bestWitness(m.stats,m.depth)):sourceLine(m.side)}
     </div>
     <div class="tp-letter">
-      <h2 tabindex="-1" id="tp-title">${incoming?'친구가 건넨 한 곡':'어떤 곡을 건넬까?'}</h2>
-      ${incoming ? reply : `<p>${invitation(m,length)}</p>${editor}`}
+      <h2 tabindex="-1" id="tp-title">${incoming?'친구가 건넨 한 곡':heading}</h2>
+      ${incoming ? reply : `<p>${invitation(m,length)}</p><p class="tp-delivery">추천 순서를 소리로 듣기　${m.depth}위까지 ${length}</p>${editor}`}
       <div class="tp-copy" role="status"></div>
-      <div class="tp-preview"></div>
       ${button('back',icon('undo')+(m.statsResult?'결과로 돌아가기':'문제로 돌아가기'))}
     </div></div>`
 }
 
 function manual(box,url,pair,title) {
   const label=document.createElement('label'), field=document.createElement('input')
-  label.textContent=labelPair(pair)+' / '+(title||'곡명 없는 합주')+'\n아래 주소를 길게 눌러 복사해 주세요.'
+  label.textContent=labelPair(pair)+' / '+(title||'제목 없이 소리만 듣기')+'\n아래 주소를 길게 눌러 복사해 주세요.'
   field.readOnly=true
   field.value=url
   field.addEventListener('click',()=>field.select())
@@ -200,10 +208,10 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
         return
       }
       input.value=title
-      pick('.tp-preview').innerHTML=`<p>이렇게 찾아요</p><div class="tp-listen">${playerLinks(m.pair,title)}</div>`
+      pick('.tp-preview').innerHTML=previewLinks(m)
     }
     const url=new URL(base||location.pathname,location.origin)
-    const label=m.side.weekly?'주간 퀴즈와 3초 합주':'9주 퀴즈와 9초 합주'
+    const label=m.side.weekly?'주간 퀴즈와 3초 소리':'9주 퀴즈와 9초 소리'
     url.hash=giftHash(m.pair,title,m.depth,m.side.weekly ? m.side.reference : '')
     if (what==='native' && navigator.share) {
       try {
@@ -226,7 +234,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
     pick('.tp-read').outerHTML=proof(m)
     pick('.tp-discovery').innerHTML=discovery(m)
     pick('[data-tp=listen] b').textContent=m.depth+'위까지'
-    pick('.tp-range').textContent='합주　'+m.depth+'위까지 함께 울리는 답 '+m.stats.counts[m.depth]+'개'
+    pick('.tp-range').textContent=m.depth+'위까지 두 앱이 함께 나온 답 '+m.stats.counts[m.depth]+'개'
     const node=pick(selector)
     node?.focus({preventScroll:true})
     if (node && old!=null) window.scrollBy(0,node.getBoundingClientRect().top-old)
@@ -238,7 +246,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
       m.draft=e.target.value
       clearSongError(e.target)
       pick('.tp-copy').replaceChildren()
-      pick('.tp-preview').replaceChildren()
+      pick('.tp-preview').innerHTML=previewLinks(m)
     }
   }
   root.onchange=e=>{
@@ -263,7 +271,13 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
     const {tp,pair,depth,weekPick,step,guess}=b.dataset
     // Pressing the selected period again must not reset the pair or a draft.
     if ((tp==='fixed' && !m.side.weekly) || (tp==='live' && m.side.weekly)) return
-    if (tp==='listen' || tp==='slow' || tp==='save' || tp==='difference' || tp==='again') return player.play(b)
+    if (tp==='listen' || tp==='slow' || tp==='save' || tp==='difference' || tp==='again' || tp==='reverse') return player.play(b)
+    if (tp==='flip') {
+      const target=pick('[data-tp=reverse]')
+      target.focus({preventScroll:true})
+      pick('.tp-order').scrollIntoView({block:'center'})
+      return player.play(target)
+    }
     stop()
     if (pair) return reset(m.side,Array.from(pair,Number))
     if (depth) {
@@ -284,6 +298,13 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
       return adjust('[data-week-pick="'+weekPick+'"]')
     }
     switch (tp) {
+      case 'book': {
+        const book=pick('.tp-book')
+        book.open=true
+        book.querySelector('summary').focus({preventScroll:true})
+        book.scrollIntoView({block:'start'})
+        return
+      }
       case 'ear': return ear()
       case 'fixed': return changePeriod(fixed)
       case 'live': return changePeriod(live)
@@ -292,6 +313,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
       case 'no':
         m.answer=tp==='count'?Number(guess):tp==='yes'
         m.firstAnswer=m.progress.mark(m.pair,m.answer)
+        m.playedSide=m.side
         m.recent=m.pair
         m.depth=m.gift?.depth || m.stats.jump
         m.statsResult=true
