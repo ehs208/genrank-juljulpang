@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { catalog } from '../public/lib/catalog.mjs'
-import { validBoard, weekAt } from '../public/lib/http.mjs'
+import { getWeeklyTape, validBoard, weekAt } from '../public/lib/http.mjs'
 import { buildRun, candidates } from '../public/lib/levels.mjs'
 
 const now=Date.parse('2026-12-23T07:23:00+09:00')
@@ -200,6 +200,54 @@ test('정적 모드는 검증한 판 ID만 정적 파일로 조회하고 새 게
   assert.equal(files.length,6)
 })
 
+test('직전 주 선곡은 홈에 보관한 같은 판의 원 질문만 쓰고 일요일부터 닫는다',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const {render}=await import('../server/site/html.mjs')
+  const {pagePlan,release}=await model()
+  const time=Date.now(), week=7*86400000
+  const data={...board(),week:weekAt(time)}
+  const past={...board(),week:weekAt(time-week),reference:'f'.repeat(20)}
+  past.questions.find(q=>q.topic==='music').question='친구와 들을 음악 앱은?'
+  const {current,previous}=release(data,past,time)
+  const [home,other]=pagePlan(current,previous)
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const print=(page,old)=>render(template,site,current,page,'',old)
+  const text=print(home,previous).match(/ data-prior-music="([^"]+)"/)[1]
+    .replaceAll('&quot;','"').replaceAll('&amp;','&')
+  assert.doesNotMatch(print(other,previous),/data-prior-music/)
+  assert.doesNotMatch(print(home,null),/data-prior-music/)
+  assert.doesNotMatch(print(home,{...previous,week:weekAt(time-2*week)}),/data-prior-music/)
+  const page={site:'/puzzle/',week:current.week,issue:current.reference}
+  const offline=()=>{throw Error('network')}
+  const saved=await getWeeklyTape(past.reference,text,page,offline)
+  assert.equal(saved.reference,past.reference)
+  assert.equal(saved.week,past.week)
+  assert.deepEqual(saved.questions,previous.questions.filter(q=>q.topic==='music'))
+  const stale={...page,week:past.week}
+  assert.equal(await getWeeklyTape(past.reference,text.replace(past.week,weekAt(time-2*week)),stale,offline),null)
+  for (const invalid of ['[',text.replace(past.reference,page.issue),text.replace(past.week,page.week),
+    text.replace('"rank":2','"rank":4')]) {
+    await assert.rejects(getWeeklyTape(past.reference,invalid,page,offline),/network/)
+  }
+})
+
+test('선곡 링크의 손상된 응답과 일시 장애는 종료로 바꾸지 않는다',async()=>{
+  const page={site:'/puzzle/',issue:'e'.repeat(20),week:weekAt(Date.now())}
+  const ref='f'.repeat(20)
+  const load=response=>getWeeklyTape(ref,'',page,async path=>{
+    assert.equal(path,'/puzzle/data/'+ref+'.json')
+    return response
+  })
+  for (const status of [404,409]) assert.equal(await load(new Response(null,{status})),null)
+  for (const status of [204,429,503]) await assert.rejects(load(new Response(null,{status})),/no-game|rate-limit|upstream/)
+  for (const bad of [new Response('{'),Response.json({}),Response.json(board())]) {
+    await assert.rejects(load(bad),/invalid-data/)
+  }
+  const expired={...board(),reference:ref,state:'archive',week:weekAt(Date.now()-14*86400000)}
+  assert.equal(await load(Response.json(expired)),null)
+  await assert.rejects(load(Response.json({...expired,services:[]})),/invalid-data/)
+})
+
 test('공개판이 비었거나 요청이 제한된 경우를 일반 장애와 나누고 안전한 대기 시간만 준다',async()=>{
   const {getBoard}=await import('../public/lib/http.mjs')
   const fetchGame=response=>getBoard('',async()=>response,'/')
@@ -376,4 +424,53 @@ test('공개판과 그 직전판은 한국 시간 월요일 아침 9시에 함�
   const updated=release(next,{...old,state:'archive'},publicationStart(next.week,monday))
   assert.equal(updated.current.week,next.week)
   assert.equal(updated.previous.week,old.week)
+})
+
+test('원문 주소가 길어도 문자 인코딩과 제목, 첫 질문이 배경 그림보다 먼저 온다',async()=>{
+  const {pagePlan,release}=await model()
+  const {render}=await import('../server/site/html.mjs')
+  const {readFile}=await import('node:fs/promises')
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const b=release(board(),null,now).current
+  const entityLinks=Object.fromEntries(b.questions.map(q=>[q.topic,Object.fromEntries(q.lines.flatMap(l=>
+    l.stops.map(n=>[n.id,'지도'.repeat(50)+n.id])))]))
+  for(const page of pagePlan(b)){
+    const html=render(template,site,b,{...page,entityLinks})
+    const prefix=Buffer.from(html).subarray(0,1024).toString()
+    assert.match(prefix,/<meta charset="utf-8">/,page.path)
+    assert.match(prefix,/<meta name="viewport"/,page.path)
+    assert.ok(html.indexOf('<title>')<html.indexOf('<body>'))
+    const article=html.match(/<article id="journal"[^>]* data-origins="([^"]+)"/)
+    assert.ok(article && article[1].includes('지도'),page.path)
+    assert.ok(html.indexOf('id="g0"')>0 && html.indexOf('id="g0"')<html.indexOf('<h2'))
+    assert.ok(html.indexOf('<h2')>0 && html.indexOf('<h2')<html.indexOf('id="factory"'),page.path)
+  }
+})
+
+test('같은 주차의 공개된 이름만 순위에서 원문으로 이으며 지난 판에는 섞지 않는다',async()=>{
+  const {originIndex}=await import('../server/site/entry.mjs')
+  const {withOrigins,entityPage}=await import('../public/lib/catalog.mjs')
+  const {rankName}=await import('../public/lib/article.mjs')
+  const current=board()
+  const question=current.questions.find(q=>q.topic==='cafe')
+  const [first,bad]=question.lines[0].stops
+  const entityLinks={cafe:{[first.id]:'카페-a',[bad.id]:'b?next=home',notonpage:'x'},
+    movie:{[current.questions[0].lines[0].stops[0].id]:'movie'}}
+  const origins=originIndex(current,{question,entityLinks,kind:'brand'})
+  assert.deepEqual(origins,{cafe:{[first.id]:'카페-a'}})
+  const data={issue:current.reference,origins:JSON.stringify(origins)}
+  const linked=withOrigins(current,data)
+  assert.equal(rankName(current,'cafe',first),'감자 &amp; 콩')
+  const link=rankName(linked,'cafe',first)
+  assert.ok(link.includes('href="https://www.genrank.com/ko-kr/e/'+encodeURIComponent('카페-a')+'"'))
+  assert.match(link,/rel="noopener noreferrer">감자 &amp; 콩<\/a>/)
+  assert.equal(rankName(linked,'cafe',bad),bad.name)
+  for (const slug of ['https://outside.test','/경로','"onload="x','a--b','a/b','..','javascript:alert(1)',123]) {
+    assert.equal(entityPage(slug),null)
+  }
+  assert.equal(withOrigins(current,{...data,issue:'b'.repeat(20)}),current)
+  for (const value of ['[','null','42','["링크"]','']) {
+    assert.equal(withOrigins(current,{...data,origins:value}),current)
+  }
+  assert.equal(originIndex({...current,week:'2026-12-27'},{question}),undefined)
 })

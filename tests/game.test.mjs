@@ -4,7 +4,8 @@ import { heads, initial, linkedDomains, play, position, replay, size, solver, su
 import { buildRun, candidates, legible, pairedCourse, remix } from '../public/lib/levels.mjs'
 import { catalog } from '../public/lib/catalog.mjs'
 import { validBoard, weekAt, refreshNeeded } from '../public/lib/http.mjs'
-import { bankStage, checkRun, records, revisit, startRun } from '../public/lib/storage.mjs'
+import { bankStage, checkRun, recordChoice, records, revisit, startRun } from '../public/lib/storage.mjs'
+import { answers, fixed } from '../public/lib/tape.mjs'
 import { challengeUrl, courseHash, parseLink, readChallenge, pairMarker, markedPair } from '../public/lib/share.mjs'
 import { candy, ears, jelly, jellyDefs } from '../public/lib/art.mjs'
 import { breakdown, missed, scoringSteps, citedBy, liveBonuses, skins } from '../public/lib/view.mjs'
@@ -161,6 +162,68 @@ test('invalid, misordered, mixed-week and expired payloads do not open a puzzle'
     change(broken)
     assert.equal(validBoard(broken,'',now),false)
   }
+})
+
+test('a first answer falls back once when storage locks are blocked and never retries a failed turn',async t=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+  const setup=locks=>Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks}})
+  t.after(()=>{
+    if (previous) Object.defineProperty(globalThis,'navigator',previous)
+    else delete globalThis.navigator
+  })
+  let calls=0
+  const button={isConnected:true,disabled:false}
+  const play=()=>{calls++}
+  for (const locks of [null,{request(){throw Error('unavailable')}},{request:()=>Promise.reject(Error('blocked'))}]) {
+    setup(locks)
+    await recordChoice(button,play)
+  }
+  assert.equal(calls,3)
+  setup({request:async (name,options,done)=>done()})
+  await assert.rejects(recordChoice(button,()=>{play();throw Error('failed turn')}),/failed turn/)
+  assert.equal(calls,4)
+
+  let enter
+  setup({request:(name,options,done)=>new Promise(resolve=>{enter=()=>resolve(done())})})
+  for (const waiting of [{isConnected:false},{disabled:true}]) {
+    const tap={...button}
+    const claim=recordChoice(tap,play)
+    Object.assign(tap,waiting)
+    enter()
+    await claim
+    assert.equal(calls,4)
+  }
+})
+
+test('a delayed tab receives the first answer and original order without copying unrelated data',()=>{
+  const sheet=()=>{
+    const values=new Map()
+    const book=answers(fixed,()=>({getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)}))
+    return {values,book}
+  }
+  for (const pair of [[0,1],[1,0]]) {
+    const one=sheet(),two=sheet()
+    const first=one.book.choice(pair)
+    const other=two.book.choice(pair.toReversed())
+    assert.equal(first.key,other.key)
+    one.book.mark(pair,'app0')
+    assert.deepEqual(first.snapshot(),{value:'app0',order:pair.join('')})
+    other.restore(first.snapshot())
+    assert.equal(two.book.mark(pair.toReversed(),'app1'),'app0')
+    assert.deepEqual(two.book.order(pair.toReversed()),pair)
+    assert.equal(other.snapshot(),undefined)
+    assert.equal(two.values.has(first.key),false)
+  }
+  const {book}=sheet()
+  book.choice([0,1]).restore({value:'app5',order:'10'})
+  book.choice([0,1]).restore({value:'app1',order:'15'})
+  assert.equal(book.book.size,0)
+  book.mark([0,1],false)
+  book.choice([0,1]).restore({value:'1',order:'10'})
+  assert.equal(book.mark([1,0],true),false)
+  assert.deepEqual(book.order([1,0]),[0,1])
+  const blocked=answers(fixed,()=>{throw Error('disabled')})
+  assert.equal(blocked.choice([0,1]),undefined)
 })
 
 test('progress replay does not accept a score stored by the browser',()=>{

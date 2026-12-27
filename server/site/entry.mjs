@@ -2,9 +2,33 @@ import {esc,question,brand,categories,group} from '../../public/lib/article.mjs'
 import {topicsKO} from '../../public/lib/levels.mjs'
 import {comparisonQuestion} from '../../public/lib/insights.mjs'
 import {source} from '../../public/lib/view.mjs'
-import {entityPage} from '../source/links.mjs'
+import {entityPage} from '../../public/lib/catalog.mjs'
 import measured from './entities.json' with {type:'json'}
 import {apps} from '../../public/lib/ranks.mjs'
+import {brandPair,makeOuting} from '../../public/lib/outing.mjs'
+import {fixed} from '../../public/lib/tape.mjs'
+
+export const homeSummary=`친구와 여행 첫 곡을 걸고 음악 앱 추천 순서를 맞혀 보세요. 9주간 모은 AI 답변 ${fixed.rows.length}개로 만든 퀴즈예요. 한 곡씩 이어서 링크를 보내고 카페와 피자는 지도에서 찾아보세요.`
+
+// Preserve only validated profile slugs for the names on this page.
+export function originIndex(board,page) {
+  const source=page.entityLinks
+  const recorded=board.week==='2026-12-20' ? measured : null
+  if (!source && !recorded) return
+  const links={}
+  const topics=new Set((page.questions || [page.question]).map(q=>q.topic))
+  if (page.kind==='home') for (const key of ['music','cafe','pizza']) topics.add(key)
+  for (const q of board.questions) {
+    if (!topics.has(q.topic)) continue
+    const names={}
+    for (const row of q.answers || q.lines) for (const {id} of row.stops) {
+      const slug=(source?.[q.topic] ?? recorded?.[q.topic])?.[id]
+      if (entityPage(slug)) names[id]=slug
+    }
+    if (Object.keys(names).length) links[q.topic]=names
+  }
+  return Object.keys(links).length ? links : undefined
+}
 
 // Make the search result useful before any script, on the same page as its puzzle.
 export function entryGuide(base,board,page) {
@@ -29,12 +53,17 @@ export function entryGuide(base,board,page) {
     const top=found.filter(n=>n<=3).length, best=Math.min(...found)
     const seen=rows.length===found.length?'답변 '+rows.length+'개 모두에 등장':'답변 '+rows.length+'개 중 '+found.length+'개에 등장'
     const text=`<p>${link(question(q))} ${seen}. 첫 세 자리에 ${top}번, 가장 앞선 순서는 ${best}위예요.</p>`
-    const links=page.entityLinks || (board.week==='2026-12-20' ? measured : null)
+    const links=board.origins || originIndex(board,page)
     const url=entityPage(links?.[q.topic]?.[item.id])
     const external=url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">GenRank 이름별 순위</a>`:''
     const id=q.topic==='music'?apps.findIndex(a=>a.name===item.name):-1
-    const join=id<0?'':`<a href="${esc(base)}#apps/${id}${id===0?1:0}">이 앱으로 9초 합주 만들기</a>`
-    return wrap(item.name,text,origin(q.topic),`<div class="entry-more">${external} ${join || link(question(q),'다른 이름 보기')}</div>`)
+    const outing=makeOuting(board,q.topic)
+    const places=brandPair(outing,board,item.id)
+    const route=id>=0?'apps/'+id+(id===0?1:0):places?q.topic+'/'+item.id:''
+    const label=id>=0?'이 앱으로 첫 곡 내기':q.topic==='pizza'?'이 피자로 내기':'이 카페로 내기'
+    const join=route?`<a data-entry-play href="${esc(base)}#${route}">${label}</a>`:''
+    const rule=places && outing.excluded?`<p>내기에는 1~3위가 다 보이는 답 ${outing.rows.length}개만 써요.</p>`:''
+    return wrap(item.name,text+rule,origin(q.topic),`<div class="entry-more">${external} ${join || link(question(q),'다른 이름 보기')}</div>`)
   }
   const first=new Map()
   for(const {stops} of rows) {

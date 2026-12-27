@@ -3,6 +3,7 @@ import { decision } from '../../public/lib/game.mjs'
 import { openingDuel } from '../../public/lib/duet.mjs'
 import { candidates as names, comparisonQuestion } from '../../public/lib/insights.mjs'
 import { categories, home, group, question, brand, featuredPair, encounters, studyOf } from '../../public/lib/article.mjs'
+import { homeSummary } from './entry.mjs'
 import { validBoard, weekAt } from '../../public/lib/http.mjs'
 import { buildRun, candidates, entryFor, topicsKO } from '../../public/lib/levels.mjs'
 import { host, label, DAY } from '../source/edition.mjs'
@@ -63,7 +64,7 @@ function summary(page,board) {
     '실제 추천으로 만든 기본판 후보 '+study.playable+'개를 살펴보세요.'
   if (kind==='category') return [label+' AI 추천 퍼즐',week+' '+label+' 질문 '+page.questions.length+'개. '+text+' '+turn]
   return ['줄줄팡! | 친구와 퀴즈로 정하는 첫 곡, 카페, 피자',
-    '친구와 의견이 갈릴 때 AI 추천 퀴즈 한 판! 음악 앱은 9주간 AI 답변 62개로 겨뤄요. 첫 곡을 검색하거나 카페와 피자를 지도에서 찾아보세요. 주간 젤리 퍼즐은 '+week+'이에요.']
+    homeSummary+' 주간 젤리 퍼즐은 '+week+'이에요.']
 }
 
 export function pagePlan(board,previous=null) {

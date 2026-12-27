@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {allPairs} from '../public/lib/ranks.mjs'
 import {archive,fixed} from '../public/lib/tape.mjs'
-import {alignWeeks,answerRecording,beatDeck,beatRecording,hiddenMoves,lastChange,reordered,priorTrack,restoreTrack,weekDelta} from '../public/lib/beat.mjs'
+import {alignWeeks,answerRecording,beatDeck,beatRecording,hiddenMoves,lastChange,listeningPairs,listeningTurn,reordered,priorTrack,restoreTrack,weekDelta} from '../public/lib/beat.mjs'
 
 function asWeek(day) {
   const rows=archive.filter(row=>row.week===day)
@@ -44,6 +44,28 @@ test('두 주에 같은 질문에 답한 AI를 이름으로 맞춘다',()=>{
     assert.equal(restoreTrack(now,invalid),null)
   }
   assert.deepEqual(beatDeck(null,[0,1]),[])
+})
+
+test('지난주와 횟수가 같은 짝은 같은 사람들이 답하고 서로 다른 두 박이 있을 때만 듣기로 겨룬다',()=>{
+  const deck=beatDeck(weeks,[0,1])
+  const keys=listeningPairs(weeks,deck)
+  assert.equal(keys.size,15)
+  assert.equal(listeningPairs(weeks,[]).size,0)
+  assert.equal(listeningPairs(null,[]).size,0)
+  const partial=alignWeeks(now,{...past,rows:past.rows.slice(1)})
+  assert.equal(listeningPairs(partial,beatDeck(partial,[0,1])).size,0)
+  const changed=[{...deck[0],delta:{...deck[0].delta,hits:[1,2]}},...deck.slice(1)]
+  assert.equal(listeningPairs(weeks,changed).size,14)
+  const model={side:now,listening:keys,pair:[1,0],saved:new Map()}
+  assert.ok(listeningTurn(model))
+  assert.equal(listeningTurn({...model,gift:{}}),false)
+  assert.equal(listeningTurn({...model,side:fixed}),false)
+  model.saved.set('01',null)
+  assert.ok(listeningTurn(model))
+  for (const answer of [false,true,2]) {
+    model.saved.set('01',answer)
+    assert.equal(listeningTurn(model),false)
+  }
 })
 
 test('두 주의 상위 세 앱이 모두 확인되고 같을 때만 순서 변경으로 해석한다',()=>{
@@ -101,23 +123,37 @@ test('짝과 범위를 바꿔도 AI 한 곳의 두 박은 순위표대로 나고
 
 test('한 박만 바뀌고 실제로 두 번 모두 들리는 문제만 쓴다',()=>{
   const deck=beatDeck(weeks,[0,1])
-  assert.equal(deck.length,12)
+  assert.equal(deck.length,15)
+  assert.equal(deck.filter(c=>c.slots.length===2).length,3)
+  for(const card of deck) {
+    const reverse=beatDeck(weeks,card.pair.toReversed())[0]
+    assert.deepEqual(reverse.slots.map(s=>s.ai),card.slots.map(s=>s.ai))
+    assert.equal(reverse.at,card.at)
+  }
   const example=deck[0]
-  assert.equal(example.at,1)
-  assert.equal(example.slots[1].ai,'Naver AI Briefing')
-  assert.deepEqual(example.slots[1].notes,[[0,2],[0,3]])
+  assert.equal(example.at,2)
+  assert.equal(example.slots[example.at].ai,'Naver AI Briefing')
+  assert.deepEqual(example.slots[example.at].notes,[[0,2],[0,3]])
   for(const day of days.slice(1)) {
     const weekly=alignWeeks(asWeek(day),asWeek(days[days.indexOf(day)-1]))
     if(!weekly)continue
-    for(const card of beatDeck(weekly,[1,0])) {
+    const cards=beatDeck(weekly,[1,0])
+    for (const size of [2,3]) {
+      const group=cards.filter(c=>c.slots.length===size)
+      const uses=Array.from({length:size},(_,i)=>group.filter(c=>c.at===i).length)
+      assert.ok(Math.max(...uses)-Math.min(...uses)<=1)
+    }
+    for(const card of cards) {
       const track=beatRecording(card)
       assert.equal(track.rate*5,track.samples.length)
-      assert.equal(track.events.length,6)
-      assert.equal(card.slots.length,3)
-      assert.equal(new Set(card.slots.map(r=>r.ai)).size,3)
-      for (let i=0;i<3;i++) {
+      const n=card.slots.length
+      assert.equal(track.events.length,2*n)
+      assert.ok(n===2 || n===3)
+      assert.equal(new Set(card.slots.map(r=>r.ai)).size,n)
+      assert.equal(card.slots.filter(r=>r.changed).length,1)
+      for (let i=0;i<n;i++) {
         const row=card.slots[i]
-        const samples=[i,i+3].map((j,t)=>{
+        const samples=[i,i+n].map((j,t)=>{
           const event=track.events[j]
           assert.equal(event.ai,row.ai)
           const source=weekly.rows.find(sides=>sides[0].ai===row.ai)[t]

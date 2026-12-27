@@ -14,6 +14,7 @@
     "test:cloud": "node tests/cloud-browser.mjs",
     "test:site": "node tests/site-browser.mjs && node tests/monday-browser.mjs && node tests/trio-browser.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:choice": "node tests/choice-browser.mjs",
     "test:outing": "node tests/outing-browser.mjs",
     "test:tape": "node tests/tape-browser.mjs",
     "test:duet": "node tests/duet-browser.mjs",

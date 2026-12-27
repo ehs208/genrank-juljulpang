@@ -1,3 +1,4 @@
+import {updateLink} from './lib/choice.mjs'
 import { startUsage, reached } from './lib/usage.mjs'
 import { playingArticle, weekPlay } from './lib/article.mjs'
 import { duetBook, mixRequest } from './lib/duet.mjs'
@@ -5,7 +6,7 @@ import { duetGame } from './lib/duetview.mjs'
 import { mountTrio } from './lib/trioview.mjs'
 import { wordmark, icon, jellyDefs, jelly } from './lib/art.mjs'
 import { factory } from './lib/draw.mjs'
-import { getBoard, getEncore, weekAt, refreshNeeded, openingTrack } from './lib/http.mjs'
+import { getBoard, getEncore, getWeeklyTape, weekAt, refreshNeeded, openingTrack } from './lib/http.mjs'
 import { buildRun, candidates, topicsKO, remix, entryFor } from './lib/levels.mjs'
 import { decision, heads, initial, play, replay, take } from './lib/game.mjs'
 import { el, button, stageView, source, symbol, skins, bestMoment, missed, citedBy, liveBonuses, breakdown, forkButton } from './lib/view.mjs'
@@ -15,14 +16,18 @@ import { soundOn, musicOn, effectsOn, ring, toggleSound, toggleMusic, toggleEffe
 import { discovery, newRecommendation, comparisonQuestion, insights, selections, serviceName, spotlight, turningPoint, pairedFact, missingServices, exclusionNote } from './lib/insights.mjs'
 import { challengeUrl, courseHash, fmt, offerShare, parseLink, readChallenge, resultCard, pairMarker, markedPair } from './lib/share.mjs'
 
+import { withOrigins } from './lib/catalog.mjs'
 import { topicTabs } from './lib/tapeview.mjs'
+import { outingLink } from './lib/outing.mjs'
 import { mountOuting } from './lib/outingview.mjs'
-import { mountTape } from './lib/tapegame.mjs'
+import { mountTape, noteMusicBoard } from './lib/tapegame.mjs'
+import { retryLetter } from './lib/tapeletter.mjs'
 import { readGift, readSelection } from './lib/tape.mjs'
 
 const $ = id => document.getElementById(id)
 const main = $('game'), sheet = $('sheet')
 const edition = document.documentElement.dataset
+const directory = {issue:edition.issue,origins:$('journal')?.dataset.origins ?? edition.origins}
 if (typeof __USAGE_ORIGIN__==='string') startUsage(__USAGE_ORIGIN__)
 const homePath = edition.site || location.pathname
 const entryCode = edition.course && edition.course!=='0' ? edition.course : 0
@@ -41,11 +46,11 @@ document.addEventListener('click',event=>{
   target.focus({preventScroll:true})
   target.scrollIntoView({block:link.dataset.jump==='game'?'center':'start'})
 })
-$('factory').innerHTML = jellyDefs() + factory()
-$('mark').innerHTML = wordmark()
+if (!$('factory').firstElementChild) $('factory').innerHTML = jellyDefs() + factory()
+if (!$('mark').firstElementChild) $('mark').innerHTML = wordmark()
 const homeLogo=document.createElement('a')
 homeLogo.href=homePath
-homeLogo.setAttribute('aria-label','음악 앱 짝 맞히기로 돌아가기')
+homeLogo.setAttribute('aria-label','여행 첫 곡 내기로 돌아가기')
 const mark=$('mark')
 mark.replaceWith(homeLogo)
 homeLogo.append(mark)
@@ -333,13 +338,22 @@ function updateNotice({state,retryAt}={},follow=true) {
     note.append(' 한국 시간 '+at.format(Math.ceil(retryAt/60000)*60000)+' 이후 접속하면 다시 확인해요.')
   } else if (state!=='slow') {
     const link=el('a','',state==='ready'?'새 판 열기':'최신 판 다시 확인')
-    link.href=homePath+(outingTopic()?location.hash:'')
+    link.href=homePath+(outingTopic() || location.hash==='#beat'?location.hash:'')
     link.target='_blank'
     link.rel='noopener noreferrer'
     note.append(' ',link)
   }
-  if (edition.tape && $('tape')) $('tape').querySelector('.tp-head').after(note)
-  else shell.after(note)
+  // A late response must not push the answer out from under a finger.
+  const panel=edition.tape && $('tape')?.querySelector('.tp-pane,.tp-outing')
+  if (panel) {
+    const brief={slow:'주간판 지연',checking:'주간판 확인 중',waiting:'주간판 집계 중',
+      limited:'주간판 한도 도달',failed:'주간판 연결 실패',backup:'예비판 사용 중',
+      offline:'오프라인',incomplete:'주간판 답 부족',delayed:'주간판 응답 지연',
+      invalid:'자료 확인 필요',ready:'새 주간판 도착'}
+    note.dataset.short=brief[state]
+    panel.after(note)
+    updateLink($('tape'))
+  } else shell.after(note)
 }
 function pauseChallenges() {
   trio?.dispose()
@@ -403,16 +417,18 @@ async function checkTrack(reference,id) {
       (remote.week===board.week && remote.reference!==board.reference))
     if (newer && remote.update?.state!=='backup') updateNotice({state:'ready'})
     else if (remote.update) updateNotice(remote.update,!!reference)
-    else $('refresh-note')?.remove()
+    else {
+      $('refresh-note')?.remove()
+      if ($('tape')) updateLink($('tape'))
+    }
   } catch(e) {
     if (id===loadId) updateNotice(refreshFailure(e))
   } finally {clearTimeout(delay)}
 }
 
-const outingTopic=()=>location.pathname===homePath && ['#cafe','#pizza'].includes(location.hash) ?
-  location.hash.slice(1) : ''
+const outingTopic=()=>location.pathname===homePath ? outingLink(location.hash)?.topic || '' : ''
 
-function outingShell(topic) {
+function topicShell(topic,letter='') {
   let root=$('tape')
   if (!root) {
     root=el('section','')
@@ -423,20 +439,22 @@ function outingShell(topic) {
   root.classList.remove('tp-ear')
   root.inert=false
   root.setAttribute('role','main')
-  root.setAttribute('aria-label','줄줄팡 '+(topic==='cafe'?'카페':'피자')+' 고르기')
+  root.setAttribute('aria-label',letter?'줄줄팡 여행 첫 곡 내기':'줄줄팡 '+(topic==='cafe'?'카페':'피자')+' 고르기')
   root.innerHTML=`<div class="tp-wrap">
     <header class="tp-head">
       <div class="tp-logo" role="heading" aria-level="1"><a href="./" aria-label="줄줄팡! 처음으로">${wordmark()}</a></div>
       ${topicTabs(topic)}
     </header>
-    <div class="tp-outing"><p role="status">AI가 추천한 곳을 확인하고 있어요.</p></div>
+    ${letter || '<div class="tp-outing"><p role="status">AI가 추천한 곳을 확인하고 있어요.</p></div>'}
   </div>`
   edition.tape='play'
   return root.querySelector('.tp-outing')
 }
 
 async function load() {
-  $('tape')?.ontapestop?.()
+  const priorTape=$('tape')
+  priorTape?.ontapestop?.()
+  if (priorTape) priorTape.ontaperecord=null
   const guide=document.querySelector('.entry-guide')
   if (guide) guide.hidden=!!location.hash
   const id = ++loadId
@@ -468,11 +486,13 @@ async function load() {
     mountTape(null,edition.site,'')
     return
   }
-  const food=topic && outingShell(topic)
-  const track=tapeRoute && !topic && openingTrack($('tape')?.dataset.music,edition)
-  const requested=track && readGift(location.hash)?.ref
-  if (track && (!requested || requested===track.reference) && mountTape(track,edition.site,location.hash)) {
+  const food=topic && topicShell(topic)
+  const subject=topic || 'music'
+  const track=tapeRoute && withOrigins(openingTrack($('tape')?.dataset[subject],edition,subject),directory)
+  const gift=tapeRoute && readGift(location.hash)
+  if (track && (!gift?.ref || gift.ref===track.reference) && (food || mountTape(track,edition.site,location.hash))) {
     board=track
+    if (food) mountOuting(food,board,topic)
     checkedAt=Date.now()
     checkTrack(track.reference,id)
     return
@@ -516,26 +536,28 @@ async function load() {
     nudge(desc.textContent)
   },slowAfter)
   try {
+    if (gift?.ref) {
+      const replay=await getWeeklyTape(gift.ref,$('tape')?.dataset.priorMusic,edition)
+      if (id!==loadId) return
+      board=track || replay
+      if (!mountTape(board,edition.site,location.hash,replay)) throw Error('invalid-data')
+      checkedAt=Date.now()
+      return
+    }
     const data = encore ? await getEncore(encore) :
       await getBoard(link.ref || (home && edition.issue) || '')
     if (id !== loadId) return
     if (mix?.ref && mix.ref!==data.reference) return showError('edition-changed')
     if (performanceDate && data.reference!==document.body.dataset.recording) return showError('edition-changed')
     if (edition.issue && home && edition.issue!==data.reference) return showError('edition-changed')
-    board = data
+    board = withOrigins(data,directory)
     if (food) {
       mountOuting(food,board,topic)
       checkedAt=Date.now()
       updateNotice(board.update)
       return
     }
-    let replay=board
-    const tapeRef=tapeRoute && readGift(location.hash)?.ref
-    if (tapeRef && tapeRef!==board.reference) {
-      try {replay=await getBoard(tapeRef)} catch {replay=null}
-      if (id!==loadId) return
-    }
-    if (tapeRoute && mountTape(board,edition.site,location.hash,replay)) {
+    if (tapeRoute && mountTape(board,edition.site,location.hash)) {
       checkedAt=Date.now()
       updateNotice(board.update)
       return
@@ -555,7 +577,7 @@ async function load() {
         weeklyView(weekPlay(weekly,pool,board))
         weeklyAction(false)
       }
-      duo=duetGame({board,book:duetBook(pool),main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix,pairs:trio?.pairs})
+      duo=duetGame({board,book:duetBook(pool),onBoard:noteMusicBoard,main,sheet,dialog,nudge,burst,footer,syncSource,article:duetArticle,encore,mix,pairs:trio?.pairs})
       if (duo) {
         duo.show(!monday && !band)
         if (bluff && duo.quick) {
@@ -600,6 +622,12 @@ async function load() {
     init(link.seed,link.rival,false,link.marker)
   } catch(e) {
     if (id !== loadId) return
+    if (gift?.ref) {
+      board=null
+      topicShell('side-a',retryLetter(gift,e.message))
+      $('tp-title').focus({preventScroll:true})
+      return
+    }
     if (food) {
       board=null
       mountOuting(food,null,topic)
@@ -684,6 +712,7 @@ function render() {
   main.replaceChildren(view.root)
   main.focus({preventScroll:true})
   view.update(game.current)
+  if (!game.current.removed) noteMusicBoard(board,currentLevel())
   if (game.current.removed === currentLevel().total) stageEnd()
   else nudge(quick+'단계 '+topicsKO[currentLevel().topic]+' 목표 '+currentLevel().par+'번')
 }
@@ -1087,6 +1116,9 @@ document.addEventListener('keydown',e=>{
   if (e.key.toLowerCase()==='z') undo()
 })
 window.addEventListener('hashchange',()=>{ window.scrollTo(0,0); load() })
+window.addEventListener('storage',e=>{
+  if (e.key && e.newValue!=null) $('tape')?.ontaperecord?.(e.key)
+})
 window.addEventListener('pageshow',audioButton)
 document.addEventListener('visibilitychange',()=>{
   if (edition.tape || document.hidden || !board || encoreDate() || duo?.album) return

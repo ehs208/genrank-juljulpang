@@ -1,5 +1,124 @@
 import { summarize, replay } from './game.mjs'
 
+// A lock alone cannot make another tab's localStorage cache current.
+// Bridge the gap with a single read/write transaction for the last turn.
+// A new document must never revive a choice deleted from localStorage.
+const openedAt=Date.now()
+const lifetime=5000
+
+function forgetTurn(db,time) {
+  function clear() {
+    clearTimeout(timer)
+    window.removeEventListener('pagehide',clear)
+    try {
+      const store=db.transaction('turn','readwrite').objectStore('turn')
+      const read=store.get('last')
+      read.onsuccess=()=>{if (read.result?.time===time) store.delete('last')}
+    } catch { /* A closed database also ends the handoff. */ }
+    db.close()
+  }
+  const timer=setTimeout(clear,lifetime)
+  db.onversionchange=clear
+  window.addEventListener('pagehide',clear,{once:true})
+}
+
+// Storage and lock services can stall without reporting an error.
+async function waitForChoice(start) {
+  const controller=new AbortController()
+  const {signal}=controller
+  const timer=setTimeout(()=>controller.abort(),250)
+  try {
+    await Promise.race([new Promise(done=>{signal.onabort=done}),start(signal)])
+  } catch (error) {
+    controller.abort()
+    throw error
+  } finally {clearTimeout(timer)}
+}
+
+function shareChoice(choice,write,signal) {
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('juljulpang:choice',1)
+    let blocked=false
+    open.onupgradeneeded=()=>{
+      try {
+        if (blocked || signal.aborted) open.transaction.abort()
+        else open.result.createObjectStore('turn')
+      } catch (error) {blocked=true; reject(error)}
+    }
+    open.onblocked=()=>{blocked=true; reject()}
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result
+      if (blocked || signal.aborted) return db.close()
+      try {
+        const tx=db.transaction('turn','readwrite')
+        const store=tx.objectStore('turn')
+        const read=store.get('last')
+        let played=false,time
+        signal.addEventListener('abort',()=>{
+          if (played) return
+          try {tx.abort()} catch { /* The transaction may already be ending. */ }
+          db.close()
+        },{once:true})
+        tx.onabort=()=>{db.close(); played?resolve():reject(tx.error)}
+        tx.oncomplete=()=>{
+          if (time) forgetTurn(db,time)
+          else db.close()
+          resolve()
+        }
+        read.onsuccess=()=>{
+          if (signal.aborted) return
+          try {
+            const prior=read.result
+            const now=Date.now()
+            const fresh=prior?.key===choice.key && Number.isSafeInteger(prior.time) &&
+              prior.time>=openedAt && prior.time<=now && now-prior.time<lifetime
+            if (!write(fresh?prior.data:undefined)) return
+            played=true
+            const data=choice.snapshot()
+            if (data!==undefined) {
+              time=now
+              store.put({key:choice.key,data,time},'last')
+            }
+          } catch (error) {
+            if (!played) reject(error)
+          }
+        }
+      } catch (error) {db.close();reject(error)}
+    }
+  })
+}
+
+// Older or restricted browsers can still play within the current page.
+export async function recordChoice(button,apply,choice) {
+  let entered=false
+  const write=data=>{
+    if (entered) return false
+    entered=true
+    if (!button.isConnected || button.disabled) return false
+    if (data!==undefined) choice.restore(data)
+    apply()
+    return true
+  }
+  try {
+    if (choice && globalThis.indexedDB && globalThis.localStorage) {
+      await waitForChoice(signal=>shareChoice(choice,write,signal))
+      if (entered) return
+    }
+  } catch (error) {
+    if (entered) throw error
+  }
+  try {
+    const locks=globalThis.navigator?.locks
+    if (!locks) return write()
+    await waitForChoice(signal=>
+      locks.request('juljulpang:first-choice',{signal},()=>!signal.aborted && write()))
+  } catch (error) {
+    if (entered) throw error
+  }
+  if (!entered) write()
+}
+
 // Positions and scores are derived from the sequence of taps on every read.
 export function checkRun(levels, data, complete = false) {
   if (!data || !Array.isArray(data.paths) || !Array.isArray(data.help) ||

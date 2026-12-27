@@ -515,3 +515,32 @@ test('직접 풀던 첫 판은 지우기에 성공해야 한 수 승부의 풀�
   assert.equal(load().tracks[0].title,'달빛')
   assert.deepEqual(load().state.path,[])
 })
+
+test('선곡표 저장이 막혔다가 풀리면 곡을 뺀 상태와 판정이 함께 유지된다',()=>{
+  let data=null,locked=false
+  const book=duetBook(pool)
+  const open=()=>session(book,'retry',()=>({
+    getItem:()=>data,
+    setItem:(_,s)=>{if (locked) throw Error('storage full');data=s}
+  }))
+  const s=open()
+  for(const board of [...s.match.boards,...s.match.boards]) {
+    for (const col of firstMoves(board)[0].path) s.tap(col)
+    s.pass()
+  }
+  assert.ok(s.record('첫 곡'))
+  assert.ok(s.record('다음 곡'))
+  const result=s.result
+  locked=true
+  assert.ok(s.erase(0))
+  assert.equal(s.erasePending,true)
+  assert.equal(s.retryErase(),false)
+  assert.equal(open().tracks.length,2)
+  assert.equal(s.tracks.length,1)
+  locked=false
+  assert.ok(s.retryErase())
+  assert.equal(s.erasePending,false)
+  assert.deepEqual(open().tracks.map(x=>x.title),['다음 곡'])
+  assert.deepEqual(open().result,result)
+  assert.equal(s.retryErase(),false)
+})

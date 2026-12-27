@@ -387,9 +387,28 @@ function trackList(duo,update) {
   const list=el('section','playlist')
   const fill=()=>{
     list.replaceChildren()
+    if (duo.erasePending) {
+      const note=el('p','duet-unsaved','이 화면에서만 뺐어요. 새로고침하면 뺀 곡이 다시 보일 수 있어요.')
+      note.setAttribute('role','alert')
+      const retry=el('button','soft','바뀐 선곡표 다시 저장')
+      retry.type='button'
+      retry.onclick=()=>{
+        if (!duo.retryErase()) {
+          note.textContent='아직 저장할 수 없어요. 새로고침하면 뺀 곡이 다시 보일 수 있어요.'
+          return
+        }
+        update()
+        fill()
+        const saved=el('p','explain','바뀐 선곡표를 저장했어요.')
+        saved.setAttribute('role','status')
+        list.prepend(saved)
+        list.querySelector('button').focus()
+      }
+      list.append(note,retry)
+    }
     if (duo.canReturn) list.append(button('직전 결과와 합주로 돌아가기','previous-duet','replay','soft'),
       el('p','explain','새 대결의 첫 수를 두거나 곡을 빼기 전까지 돌아갈 수 있어요.'))
-    if (!duo.tracks.length) list.append(el('h3','','아직 고른 곡이 없어요'),
+    if (!duo.tracks.length && !duo.erasePending) list.append(el('h3','','아직 고른 곡이 없어요'),
       el('p','','대결에서 이긴 사람이 다음 곡을 담아요. 비기면 한 곡씩!'))
     for(const [i,track] of duo.tracks.entries()) {
       const row=el('div','track-item')
@@ -408,8 +427,8 @@ function trackList(duo,update) {
       row.append(findTrack(track),erase)
       list.append(row)
     }
-    const keep=duo.temporary?'기록을 저장할 수 없어요. 새로고침하거나 이 화면을 나가면 최근 선택이 사라져요.':
-      '이 탭에서 이전 대결의 최근 30곡과 이번 선곡을 보관해요.'
+    const keep=duo.erasePending?'':duo.temporary?'기록을 저장할 수 없어요. 새로고침하거나 이 화면을 나가면 최근 선택이 사라져요.':
+      '이 탭에 두 판 대결의 최근 30곡과 이번 선곡을 보관해요.'
     list.append(el('p','explain',keep+' 검색은 직접 누른 사이트에서 열려요.'),
       button('돌아가기','dismiss','','primary'))
   }
@@ -462,7 +481,7 @@ function outcome(board,duo,picker,hasQuick) {
   }
   const panel=el('div','pick-song')
   if (duo.temporary) {
-    const warning=el('p','duet-unsaved','저장 실패! 새로고침하면 최근 기록이 사라져요.')
+    const warning=el('p','duet-unsaved',duo.erasePending?'저장 실패! 뺀 곡이 다시 보일 수 있어요. 선곡표에서 다시 저장해 주세요.':'저장 실패! 새로고침하면 최근 기록이 사라져요.')
     warning.setAttribute('role','alert')
     panel.append(warning)
   }
@@ -614,7 +633,7 @@ function chooseMatch(board,book,duo,syncSource,onStart) {
   return body
 }
 
-export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore,mix,pairs}) {
+export function duetGame({board,book,onBoard,main,sheet,dialog,nudge,burst,footer,syncSource,article,encore,mix,pairs}) {
   const duo=mix ? replayMix(book,mix) : session(book,(encore?'encore:':'')+board.reference)
   if (!duo) return null
   let view,lock=0,timer=0,clip,playing,frame=0
@@ -718,6 +737,7 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       offerQuick()
       view.update(duo.state,false,duo.temporary)
       main.replaceChildren(view.root)
+      if (!duo.state.removed) onBoard?.(board,level())
     } else {
       view=null
       main.replaceChildren(phase==='pass'?passScreen(duo):outcome(board,duo,picker,quick.length && !locked()))
@@ -728,9 +748,9 @@ export function duetGame({board,book,main,sheet,dialog,nudge,burst,footer,syncSo
       action.setAttribute('aria-haspopup','dialog')
       action.prepend(el('b','',pairs.deck.total+'쌍'))
       group.append(action)
-      if (quick.length && !locked()) {
-        const two=duo.currentTracks.length===2
-        const name=duo.firstTrack ? duo.firstTrack+'P 먼저, 새 승부' : two?'두 곡 순서 정하기':'한 수 승부'
+      // A finished duel can only open the decider for its own two songs.
+      if (quick.length && !locked() && duo.currentTracks.length===2) {
+        const name=duo.firstTrack ? duo.firstTrack+'P 먼저, 순서 다시 정하기' : '두 곡 순서 정하기'
         const play=button(name,'bluff','','bluff-result')
         if (duo.firstTrack) play.onclick=()=>{hand=null}
         play.setAttribute('aria-haspopup','dialog')

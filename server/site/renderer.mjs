@@ -30,7 +30,6 @@ export async function renderer(assets) {
       const {duelStage}=await import('/lib/duetview.mjs')
       const {cassette}=await import('/lib/tapeart.mjs')
       const {fixed}=await import('/lib/tape.mjs')
-      const {crossings}=await import('/lib/ranks.mjs')
       await document.fonts.load('400 50px Jua','줄줄팡 음악 앱')
       const {initial}=await import('/lib/game.mjs')
       const {jellyDefs,jelly,wordmark}=await import('/lib/art.mjs')
@@ -60,7 +59,7 @@ export async function renderer(assets) {
         const frame=view.root.outerHTML
         if (duel) {
           const pair=[0,1]
-          toy.innerHTML=cassette(pair,crossings(fixed.rows,pair).solo,false)
+          toy.innerHTML=cassette(pair,false,'A',true)
           copy.querySelector('small').textContent='측정 주 '+fixed.first+' ~ '+fixed.last+'   /   출처: GenRank.com'
         } else toy.replaceChildren(view.root.querySelector('.machine'))
         return frame
@@ -76,9 +75,9 @@ export async function renderer(assets) {
       async draw(board,pageData) {
         const {kind,question,level,item,code,label}=pageData
         const topic=topicsKO[question.topic]
-        const title=kind==='home'?'첫 곡은 누가 고를까?':kind==='category'?label:
+        const title=kind==='home'?'여행 첫 곡, 누가 고를까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
-        const subtitle=kind==='home'?'첫 곡, 카페, 피자 내기 한 판':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
+        const subtitle=kind==='home'?'맞히면 내 곡, 틀리면 친구 곡!':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
           board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel
         })

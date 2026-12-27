@@ -240,7 +240,7 @@ export function playRecording({ samples, rate }, onEnd) {
       if (run.music && !globalThis.document?.hidden) startMusic(run);
       changed(run);
       if (started) action(completed?'audio_end':'audio_stop')
-      onEnd();
+      onEnd(completed);
     }
   };
   run.recording = recording;

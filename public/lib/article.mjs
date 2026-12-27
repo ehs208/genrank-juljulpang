@@ -5,6 +5,7 @@ import { candidates as names, comparisonQuestion, serviceName, compareCandidates
 import { courseHash, pairMarker } from './share.mjs'
 import { jelly } from './art.mjs'
 import { skins, source } from './view.mjs'
+import { entityPage } from './catalog.mjs'
 
 const entities = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
 export const esc=value=>String(value).replace(/[&<>"']/g,c=>entities[c])
@@ -14,10 +15,15 @@ export const categories=[
   {slug:'leisure',label:'영화와 음악, 웹소설',topics:['movie','music','novel']},
   {slug:'travel',label:'도시와 섬 여행',topics:['city','island']}
 ]
-export const home={path:'',label:'음악 앱 짝 맞히기'}
+export const home={path:'',label:'여행 첫 곡 내기'}
 export const group=g=>({path:'category/'+g.slug+'/',label:g.label})
 export const question=q=>({path:'question/'+q.topic+'/',label:topicsKO[q.topic]})
 export const brand=(q,item)=>({path:'brand/'+q.topic+'/'+item.id+'/',label:item.name})
+
+export function rankName(board,topic,item,label=item.name) {
+  const url=entityPage(board?.origins?.[topic]?.[item.id])
+  return url?`<a class="rank-name" href="${url}" aria-label="${esc(label)} 이름별 순위, GenRank.com에서 열기" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:esc(label)
+}
 
 export function encounters(board, q, id) {
   const {lines} = comparisonQuestion(q)
@@ -195,9 +201,15 @@ function readingWindow(root,board,page) {
 function subject(board,page) {
   const q=page.question
   if (page.kind!=='brand') return ''
-  const list=page.visits.map(({name,stop,neighbor})=>{
-    const sequence=[stop,neighbor].sort((a,b)=>a.rank-b.rank).map(s=>esc(s.name)+' '+s.rank+'위')
-    return '<li><b>'+esc(name)+'</b><span>'+sequence.join(' → ')+'</span></li>'
+  const places=q.topic==='cafe' || q.topic==='pizza'
+  const list=page.visits.map(({name,stop,neighbor,lane})=>{
+    const sequence=[stop,neighbor].sort((a,b)=>a.rank-b.rank).map(s=>rankName(board,q.topic,s)+' '+s.rank+'위')
+    const prefix=places && q.lines.find(row=>row.lane===lane)
+    const missing=places && !(prefix?.stops.length>=3)
+    const answer=missing && (q.answers || q.lines).find(row=>row.lane===lane)
+    const gap=answer && [1,2,3].find(n=>!answer.stops.some(s=>s.rank===n))
+    const note=gap?' <small>('+gap+'위 미확인, 내기 제외)</small>':''
+    return '<li><b>'+esc(name)+'</b><span>'+sequence.join(' → ')+note+'</span></li>'
   }).join('')
   const first=page.visits[0]
   const same=page.visits.filter(v=>v.stop.rank===first.stop.rank).map(v=>esc(v.name)).join(', ')
@@ -229,7 +241,7 @@ function nextNames(root,board,page) {
 function evidence(board,q) {
   const rows=comparisonQuestion(q).lines.map(row=>{
     const name=serviceName(board.services[row.lane],board.services)
-    const sequence=row.stops.map(s=>esc(s.name)+' '+s.rank+'위').join(' → ')
+    const sequence=row.stops.map(s=>rankName(board,q.topic,s)+' '+s.rank+'위').join(' → ')
     return '<li><b>'+esc(name)+'</b><span>'+sequence+'</span></li>'
   })
   return '<section><h3>'+esc(topicsKO[q.topic])+' 질문에 나온 추천 순서</h3>'+
@@ -237,7 +249,7 @@ function evidence(board,q) {
     '<ul class="visits">'+rows.join('')+'</ul>'+credit(board,q)+'</section>'
 }
 
-export function journal(root,board,page) {
+export function journal(root,board,page,origins) {
   const {question:q,links,kind}=page
   const topics=page.questions?.map(topic=>{
     const path=links.find(x=>x.path==='question/'+topic.topic+'/')
@@ -248,7 +260,8 @@ export function journal(root,board,page) {
   const navLinks=links.filter(x=>!x.path || x.path.startsWith('question/') && !topics)
   const heading=page.heading || (page.duel?'두 사람의 선곡전, 한 줄의 차이':kind==='home'?'어떤 한 수가 달랐을까?' :
     kind==='category'?page.label+' 퍼즐' : kind==='brand'?page.label+' 추천 순서':q.question)
-  return `<article id="journal" tabindex="-1" aria-labelledby="journal-title">
+  const profiles=origins?' data-origins="'+esc(JSON.stringify(origins))+'"':''
+  return `<article id="journal" tabindex="-1" aria-labelledby="journal-title"${profiles}>
     <header><h2 id="journal-title">${esc(heading)}</h2>
     ${kind==='question'&&!page.heading?'':'<p>'+esc(q.question)+'</p>'}
     ${credit(board,q)}</header>

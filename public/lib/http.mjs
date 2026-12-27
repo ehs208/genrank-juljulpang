@@ -72,9 +72,10 @@ function servicesOK(services) {
     new Set(services).size === services.length && services.every(s => safe(s,120))
 }
 
-// The dated home page already contains the music answers. Validate the same
+// The home page embeds one snapshot per playable topic. Validate the same
 // fields as the full edition without treating one question as a puzzle board.
-export function openingTrack(text,page) {
+export function openingTrack(text,page,topic='music') {
+  if (!['music','cafe','pizza'].includes(topic)) return null
   if (!page?.site || !validRef(page.issue) || !text || text.length>64000) return null
   const time=Date.parse(page.week+'T00:00:00+09:00')
   if (!Number.isFinite(time) || weekAt(time)!==page.week) return null
@@ -82,7 +83,7 @@ export function openingTrack(text,page) {
     const [ref,week,version,services,q]=JSON.parse(text)
     if (ref!==page.issue || week!==page.week || typeof version!=='string' ||
         !/^\d{1,4}(?:\.\d{1,4}){1,3}$/.test(version) || !servicesOK(services) ||
-        q?.topic!=='music' || !questionOK(q,services.length)) return null
+        q?.topic!==topic || !questionOK(q,services.length)) return null
     return {reference:ref,week,version,services,questions:[q]}
   } catch { return null }
 }
@@ -112,7 +113,20 @@ export function getBoard(reference = '', fetcher = fetch, root = globalThis.docu
   return loadGame(reference,fetcher,root,page)
 }
 
-async function loadGame(reference,fetcher,root,page,encore) {
+// Only a confirmed closure returns null. Never infer the edition from a date
+// alone or extend the previous invitation into another Sunday (Korean time).
+export async function getWeeklyTape(reference,text,page,fetcher=fetch) {
+  if (!validRef(reference)) throw Error('invalid-data')
+  const start=Date.parse(page?.week+'T00:00:00+09:00')
+  if (text && validRef(page?.issue) && reference!==page.issue &&
+      Number.isFinite(start) && start<=Date.now() && weekAt(start)===page.week) {
+    const saved=openingTrack(text,{site:page.site,issue:reference,week:weekAt(start-7*86400000)})
+    if (saved) return weekAt(Date.now())===page.week ? {...saved,state:'archive'} : null
+  }
+  return loadGame(reference,fetcher,page?.site,page,undefined,true)
+}
+
+async function loadGame(reference,fetcher,root,page,encore,tape=false) {
   if (root && !/^\/(?:[a-z0-9_-]+\/)*$/i.test(root)) throw Error('invalid-data')
   if (reference && !validRef(reference)) throw Error('edition-changed')
   const abort = new AbortController()
@@ -130,6 +144,8 @@ async function loadGame(reference,fetcher,root,page,encore) {
     }
     if (response.status===204 || (response.ok && data?.state==='cached' &&
         Array.isArray(data.questions) && !data.questions.length)) throw Error('no-game')
+    if (tape && (response.status===409 || (root && response.status===404 && reference!==page.issue))) return null
+    if (tape && response.ok && data?.reference!==reference) throw Error('invalid-data')
     if (response.status === 409 || (encore && response.status===404)) throw Error('edition-changed')
     if (root && reference && (response.status===404 || (response.ok && reference!==data?.reference))) {
       throw Error(reference===page?.issue && root===page.site?'invalid-data':'edition-changed')
@@ -162,11 +178,14 @@ async function loadGame(reference,fetcher,root,page,encore) {
         data.week===page.week && Number.isFinite(time) && time<Date.now() && validBoard(data,reference,time)
       // A Sunday can expire an invitation before the next Monday publication.
       // The server still has that archive, but retrying it cannot extend its life.
-      if (!pinned && root && reference && data?.state==='archive') {
+      if (!pinned && (root || tape) && reference && data?.state==='archive') {
         const start=Date.parse(data.week+'T00:00:00+09:00')
         const week=7*86400000
         if (Number.isFinite(start) && start+2*week<=Date.now() &&
-            validBoard(data,reference,start+week)) throw Error('edition-changed')
+            validBoard(data,reference,start+week)) {
+          if (tape) return null
+          throw Error('edition-changed')
+        }
       }
       if (!pinned) throw Error('invalid-data')
     }

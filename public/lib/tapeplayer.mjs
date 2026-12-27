@@ -8,7 +8,7 @@ import {playRecording} from './sound.mjs'
 
 // Every lamp represents the same slot that produces the corresponding audio.
 // The large digits change only once per week. No rapid screen reader updates.
-export function tapePlayer(root,m) {
+export function tapePlayer(root,m,exposed) {
   let recording,raf,control,label
   const find=s=>root.querySelector(s)
   function end() {
@@ -37,6 +37,7 @@ export function tapePlayer(root,m) {
     const area=again?find('#tp-changed'):find('.tp-prior')
     const message=area.querySelector('.tp-diff-alert')
     if(again) {
+      exposed(m.recent,[row])
       button.setAttribute('aria-expanded','true')
       area.hidden=false
       if (area.getBoundingClientRect().bottom>innerHeight) area.parentElement.scrollIntoView({block:'nearest'})

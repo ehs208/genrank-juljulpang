@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {catalog,questionPages} from '../public/lib/catalog.mjs'
-import {makeOuting,outingRound} from '../public/lib/outing.mjs'
+import {makeOuting,outingRound,outingLink,brandPair} from '../public/lib/outing.mjs'
 import {picnic} from '../public/lib/outingdata.mjs'
+import {openingTrack} from '../public/lib/http.mjs'
 import {outingData} from '../server/source/outing.mjs'
 
 function example(orders=['ABCD','BCDA','CDAB','ADCB']) {
@@ -161,5 +162,41 @@ test('새 측정에서도 피자는 모든 답에서 겹치는 짝보다 일부�
     const trial=outingRound(day,...day.pair)
     assert.equal(trial.kind,'count')
     assert.ok(trial.count3>0 && trial.count3<trial.total)
+  }
+})
+
+test('가게 주소는 현재 3위 안에 들어간 이름만 후보로 연다',()=>{
+  const board=example(['ABCD','BCAD','ABED'])
+  for (const topic of ['cafe','pizza']) {
+    const play=makeOuting(board,topic)
+    const item=board.questions.find(q=>q.topic===topic).lines[0].stops
+    const [a,b,c,d]=item
+    assert.equal(brandPair(play,board,d.id),null)
+    assert.equal(brandPair(makeOuting(null,topic),board,a.id),null)
+    assert.equal(brandPair(play,board,'bad-id'),null)
+    for (const {id,name} of [a,b,c]) {
+      assert.deepEqual(outingLink('#'+topic+'/'+id),{topic,id})
+      const [first,second]=brandPair(play,board,id)
+      assert.equal(first,name)
+      assert.notEqual(first,second)
+      assert.ok(outingRound(play,first,second))
+    }
+  }
+  for (const hash of ['#cafe/','cafe','#pizza/../../','#home/000000000041','#cafe/000000000041/곡'])
+    assert.equal(outingLink(hash),null)
+})
+
+test('첫 HTML의 내기 자료는 같은 측정 주와 판본, 같은 주제일 때만 쓴다',()=>{
+  const {reference,week,version,services,questions}=example()
+  const page={site:'/',week,issue:reference}
+  for (const q of questions) {
+    const text=JSON.stringify([reference,week,version,services,q])
+    assert.deepEqual(openingTrack(text,page,q.topic),{reference,week,version,services,questions:[q]})
+    assert.equal(openingTrack(text,page,q.topic==='cafe'?'pizza':'cafe'),null)
+    assert.equal(openingTrack(text,{...page,week:'2026-12-20'},q.topic),null)
+    assert.equal(openingTrack(text,{...page,issue:'b'.repeat(20)},q.topic),null)
+    const gap=structuredClone(q)
+    gap.lines[0].stops[0].rank=2
+    assert.equal(openingTrack(JSON.stringify([reference,week,version,services,gap]),page,q.topic),null)
   }
 })

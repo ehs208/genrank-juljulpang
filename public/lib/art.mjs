@@ -92,10 +92,13 @@ const mouths = [
   '<ellipse cx="64" cy="47" rx="5.5" ry="6"/>'
 ]
 export const hull = 'M64 14C85 14 105 13 115 24C125 35 126 61 124 74C121 91 104 94 64 94S7 91 4 74C2 61 3 35 13 24C23 13 43 14 64 14Z'
-const body = (k) => {
-  const [top, mid, low, rim, ink] = candy[k]
-  const gradient = `<linearGradient id="g${k}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${top}"/><stop offset=".27" stop-color="${mid}"/><stop offset=".7" stop-color="${mid}"/><stop offset="1" stop-color="${low}"/></linearGradient>`
-  return gradient + `<g id="j${k}" stroke-linecap="round" stroke-linejoin="round">
+const paint = k => {
+  const [top, mid, low] = candy[k]
+  return `<linearGradient id="g${k}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${top}"/><stop offset=".27" stop-color="${mid}"/><stop offset=".7" stop-color="${mid}"/><stop offset="1" stop-color="${low}"/></linearGradient>`
+}
+const body = k => {
+  const [top, mid, , rim, ink] = candy[k]
+  return `<g id="j${k}" stroke-linecap="round" stroke-linejoin="round">
   <path d="${ears[k]}" stroke="${ink}" stroke-width="3" fill="${mid}"/>
   <path d="${hull}" transform="translate(0 3)" stroke="${ink}" stroke-width="3" fill="${rim}"/>
   <path d="${hull}" fill="url(#g${k})" stroke="${ink}" stroke-width="2.5"/>
@@ -107,7 +110,10 @@ const body = (k) => {
   <g fill="#ef4870" opacity=".46"><ellipse cx="31" cy="48" rx="7" ry="3.7"/><ellipse cx="97" cy="48" rx="7" ry="3.7"/></g>
   <g fill="#39253d">${eyes[k%4]}${mouths[(k+Math.floor(k/4))%4]}</g></g>`
 }
-export const jellyDefs = () => svg('0 0 1 1','<defs>'+candy.map((_,i) => body(i)).join('')+'</defs>','class="defs"')
+const definitions = part => svg('0 0 1 1','<defs>'+candy.map((_,i) => part(i)).join('')+'</defs>','class="defs"')
+export const jellyPaint = () => definitions(paint)
+export const jellyShapes = () => definitions(body)
+export const jellyDefs = () => definitions(i=>paint(i)+body(i))
 export const jelly = k => svg('0 0 128 100',`<use href="#j${k}"/>`,'preserveAspectRatio="none" class="gummy"')
 
 export function glove() {

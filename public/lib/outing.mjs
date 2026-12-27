@@ -69,9 +69,25 @@ export function makeOuting(board,topic) {
   return deck({week,version,...sample,rows:rows.map(([ai,...order])=>({ai,order}))},topic,true)
 }
 
+export function outingLink(hash) {
+  const match=/^#(cafe|pizza)(?:\/([a-f0-9]{12}))?$/.exec(hash)
+  return match?{topic:match[1],id:match[2]||''}:null
+}
+
+// Only match names that can actually be played this week. A stale link must
+// not turn an unrelated brand into the player's choice without explanation.
+export function brandPair(day,board,id) {
+  if (!day || day.fixed || !/^[a-f0-9]{12}$/.test(id)) return null
+  const q=board?.questions?.find(item=>item.topic===day.topic)
+  const name=q?.lines.flatMap(line=>line.stops).find(s=>s.id===id)?.name
+  if (!day.names.includes(name)) return null
+  const other=day.pair.find(n=>n!==name)
+  return other?[name,other]:null
+}
+
 function quiz(total,solo,count3) {
   if (solo[0]+solo[1]<=total) return {
-    kind:'together',prompt:'AI 추천 3위 안에 둘 다 든 적은?',
+    kind:'together',prompt:'AI가 뽑은 세 곳에 이 둘이 같이 나온 적 있을까?',
     choices:['있다','없다'],answer:count3?'있다':'없다'
   }
   // At least one match is certain. Hide individual totals until after the guess.
@@ -79,7 +95,7 @@ function quiz(total,solo,count3) {
   const offset=(solo[0]*solo[1]+total)%options.length
   const choices=[count3,options[offset],options[(offset+1)%options.length]]
   return {
-    kind:'count',prompt:`AI 답 ${total}개 중 둘 다 3위 안에 든 건?`,
+    kind:'count',prompt:'AI가 뽑은 세 곳에 이 둘이 몇 번 같이 나왔을까?',
     choices:choices.sort((a,b)=>a-b).map(n=>n+'번'),answer:count3+'번'
   }
 }

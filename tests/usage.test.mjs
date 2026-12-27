@@ -1,13 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {DatabaseSync} from 'node:sqlite'
-import {counter,journey,screenGroup,steps} from '../public/lib/usage.mjs'
+import {counter,entryKind,journey,screenGroup,steps} from '../public/lib/usage.mjs'
 import {pages} from '../server/cloud/pages.mjs'
 import {schema,requestStep} from '../server/cloud/usage.mjs'
 
 const site='https://example.org/'
 const send=(code,headers={},options={})=>new Request(site+(options.path||'usage'),{
   method:'POST',headers:{Origin:new URL(site).origin,'X-Play-Step':code,...headers},...options
+})
+
+test('entry categories follow the game links and never include their payload',()=>{
+  const cases={
+    home:[''],fixed:['#side-a'],beat:['#beat'],apps:['#apps/01'],
+    cafe:['#cafe','#cafe/0123456789ab'],pizza:['#pizza'],
+    song:['#tape/2/01~4!near/첫째/둘째','#tape/1/01~4/첫곡'],turn:['#tape/1/01~4!near!pick'],
+    quiz:['#tape/1/01~4!near'],puzzle:['#duel','#solo','#monday','#trio','#dig','#pair','#bluff',
+      '#encore-2026-12-20','#trio-2026-12-20','#p3/0123456789ab01234567/1','#mix/2026-12-20/0/2000112.220100.000112.220100'],
+    other:['#puzzle-notes','#mixing','#duelist','#unknown/개인정보','#apps-at-home']
+  }
+  for (const [name,fragments] of Object.entries(cases)) for (const fragment of fragments) {
+    const kind=entryKind(fragment)
+    assert.equal(kind,name)
+    assert.ok(steps.includes('entry_'+kind))
+  }
 })
 
 test('only the first occurrence of a known step on this page is sent',()=>{
@@ -32,6 +48,15 @@ test('milestones, action limits and switching stages do not require user identif
     'cafe_use','cafe_switch_used','pizza_open','pizza_result','pizza_exit_result'])
   assert.deepEqual(hits.slice(-12),Array(12).fill('act_pizza_retry'))
   assert.ok(steps.every(k=>/^[a-z0-9_]+$/.test(k) && (k+'.landscape').length<=40))
+})
+
+test('the weekly sound game keeps the first bet distinct from a repeated answer and a song lookup',()=>{
+  const hits=[]
+  const hit=journey(counter(k=>hits.push(k.split('.')[0]),'narrow'))
+  for (const step of ['music_open','beat_open','beat_listen','beat_visual','act_beat_first',
+    'beat_result','act_beat_retry','beat_result','music_open','beat_song','use','exit']) hit(step)
+  assert.deepEqual(hits,['music_open','beat_open','beat_listen','beat_visual','act_beat_first',
+    'beat_result','act_beat_retry','beat_song','music_use','music_exit_used'])
 })
 
 test('request labels discard the original route, status and brand',()=>{

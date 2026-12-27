@@ -62,7 +62,7 @@ export function analyze(topic, rows, excerpt=false) {
   }
 }
 
-function hash(str) {
+export function hash(str) {
   let n = 0x811c9dc5
   for (let i = 0; i < str.length; i++) n = Math.imul(n ^ str.charCodeAt(i), 0x01000193)
   return n >>> 0

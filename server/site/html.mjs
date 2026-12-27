@@ -3,14 +3,15 @@ import { weekHTML, compareTopThree } from './monday.mjs'
 import { pairDeck } from '../../public/lib/pairs.mjs'
 import { trios, priorRows, priorOrder } from '../../public/lib/trio.mjs'
 import { trioPoster, bandButton } from '../../public/lib/trioart.mjs'
-import { jellyDefs, wordmark, icon } from '../../public/lib/art.mjs'
+import { jellyPaint, jellyShapes, wordmark, icon } from '../../public/lib/art.mjs'
 import { factory } from '../../public/lib/draw.mjs'
 import { source } from '../../public/lib/view.mjs'
 import { esc, journal } from '../../public/lib/article.mjs'
-import { entryGuide } from './entry.mjs'
+import { entryGuide, originIndex } from './entry.mjs'
 import { firstView } from '../../public/lib/tapeview.mjs'
 import { liveSide } from '../../public/lib/tape.mjs'
 import { priorTrack } from '../../public/lib/beat.mjs'
+import { isPreviousWeek } from '../source/edition.mjs'
 export { esc }
 
 export function robots(site) {
@@ -55,6 +56,8 @@ export function withReplay(template,board,order='') {
 
 export function render(template,site,board,page,frame='',previous=null) {
   const root=new URL(site).pathname
+  const origins=originIndex(board,page)
+  if (origins) board={...board,origins}
   const {question:q,level}=page
   const still=frame || '<section class="notice"><h2>'+esc(page.duel?'다음 곡은 누가 틀까?':q.question)+'</h2><p>'+
     (page.live?'맨 아래 같은 이름을 한 번에 모아 터뜨려요.':level?level.total+'개를 최소 '+level.par+'번에 터뜨려요.':'이 측정에는 이 이름으로 가능한 판이 없어요.')+'</p></section>'
@@ -80,23 +83,42 @@ export function render(template,site,board,page,frame='',previous=null) {
   const record=page.live ? ' data-live="'+page.kind+'" data-topics="'+
     (page.questions||[q]).map(t=>t.topic).join(',')+'"' : level ? '' : ' data-record="yes"'
   const side=page.kind==='home' ? liveSide(board) : null
-  const music=side && JSON.stringify([board.reference,board.week,board.version,board.services,
-    board.questions.find(q=>q.topic==='music')])
+  // A visitor can switch to either place quiz before the weekly check returns.
+  const opening=page.kind==='home' ? ['music','cafe','pizza'].map(topic=>{
+    const question=board.questions.find(q=>q.topic===topic)
+    if (!question || (topic==='music' && !side)) return ''
+    const entry=JSON.stringify([board.reference,board.week,board.version,board.services,question])
+    return ' data-'+topic+'="'+esc(entry)+'"'
+  }).join('') : ''
+  // The listening comparison identifies the current edition. An invitation
+  // needs the older reference and question, even if the wording has changed.
+  const priorQuestion=page.kind==='home' && previous?.state==='archive' && isPreviousWeek(previous.week,board.week) &&
+    previous.questions.find(q=>q.topic==='music')
+  const priorMusic=priorQuestion ? JSON.stringify([previous.reference,previous.week,previous.version,previous.services,
+    {topic:'music',slug:priorQuestion.slug,question:priorQuestion.question,lines:priorQuestion.lines}]) : ''
   const prior=side && previous ? priorTrack(side,liveSide(previous)) : ''
   const tape=page.kind==='home' ? firstView(board,root,side,prior) : ''
   const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-page-kind="${page.kind}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${tape?' data-tape="loading"':''}>`
   const intro=`<noscript><p class="noscript">퍼즐 조작에는 자바스크립트가 필요해요. 아래에서 추천 순서와 풀이를 볼 수 있어요.</p></noscript>`
   // A link can specify a different pair while the modules are in flight.
   // The CSP allows this constant script by hash. It never copies link text.
-  const guard=`<script>if(location.hash&&location.hash!=='#apps/01')document.documentElement.dataset.linked=''</script>`
+  // Freeze native choices even if both external scripts are still in flight.
+  const guard=`<script>if(location.hash&&location.hash!=='#apps/01')document.documentElement.dataset.linked=''
+else document.addEventListener('input',function lock(e){
+  if(e.target.name!=='tp-opening'||!e.target.checked)return
+  document.removeEventListener('input',lock)
+  for(const button of document.querySelectorAll('#tape input[name=tp-opening]'))button.disabled=true
+})</script>`
   return template.replace('<html lang="ko">',head)
     .replace('<meta charset="utf-8">',tag=>tape?tag+guard:tag)
     .replace(/  <meta name="description"[^>]*>[^]*?<\/title>/,()=> '  '+meta(page,site))
     .replace(/(href|src)="(icon\.svg|style\.css|tape\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
-    .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyDefs()+factory()+'</div>')
+    .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyShapes()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
-    .replace('<div id="shell">',()=>(tape?
-      '<section id="tape" aria-label="줄줄팡 음악 앱 짝 맞히기"'+(music?' data-music="'+esc(music)+'"':'')+(prior?' data-prior="'+esc(prior)+'"':'')+'>'+tape+'</section>'+
+    // A jelly can precede its shape but its paint must already exist on first draw.
+    .replace('<div id="shell">',()=>jellyPaint()+(tape?
+      '<section id="tape" aria-label="줄줄팡 여행 첫 곡 내기"'+opening+
+      (priorMusic?' data-prior-music="'+esc(priorMusic)+'"':'')+(prior?' data-prior="'+esc(prior)+'"':'')+'>'+tape+'</section>'+
       '<p id="tp-loading" role="status"><span class="tp-wait">이번 주 추천을 확인하고 있어요.</span><span class="tp-queued">답을 골랐어요. 결과를 여는 중이에요.</span></p>':'')+
       '<div class="playground">'+entryGuide(root,board,page)+'<div id="shell">')
     .replace('<div class="tools">',()=>'<div class="tools">'+(band?bandButton():''))
@@ -112,10 +134,10 @@ export function render(template,site,board,page,frame='',previous=null) {
   ${stage}
   ${weekly}
   ${tape?'<details id="puzzle-notes" open><summary>젤리 퍼즐에 쓴 질문과 추천 순서</summary>':''}
-  ${journal(root,board,page)}
+  ${journal(root,board,page,origins)}
   ${tape?'</details>':''}
   <details id="usage-note"><summary>이용 통계 안내</summary>
-    <p>공개판에서는 페이지 요청, 화면 크기별 진행 단계와 화면을 띄운 시간(10초, 30초, 1분 이상), 후보 변경과 재도전, 재생, 복사와 링크 클릭을 5분 단위로 합산해요. 진행 단계는 페이지당 한 번, 반복 동작은 종류별 최대 12번 세요.</p>
+    <p>공개판에서는 페이지 요청, 화면 크기별 진행 단계와 화면을 띄운 시간(10초, 30초, 1분 이상), 문제 유형, 후보 변경과 재도전, 순서 비교, 곡 잇기와 링크 열기, 재생, 복사와 링크 클릭을 5분 단위로 합산해요. 진행 단계는 페이지당 한 번, 반복 동작은 종류별 최대 12번 세요.</p>
     <p>통계에는 IP 주소, 개인 식별자, 고른 답과 곡명을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>
   </details>
   <canvas id="spark"`)

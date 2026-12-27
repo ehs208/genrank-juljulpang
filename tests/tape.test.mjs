@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {allPairs,apps,pairId,crossings,ranksFor,bestWitness,contrast,countChallenge,correctGuess} from '../public/lib/ranks.mjs'
-import {archive,answers,fixed,giftHash,liveSide,mixFor,newGame,readGift,songText} from '../public/lib/tape.mjs'
+import {archive,answers,sameWeek,revealedBy,fixed,giftHash,liveSide,mixFor,newGame,readGift,songText} from '../public/lib/tape.mjs'
 import {pressing} from '../public/lib/pressing.mjs'
 import {recordTape,scoreTape,slotAt} from '../public/lib/tapesound.mjs'
 import {openingTrack} from '../public/lib/http.mjs'
-import {firstView,proof,discovery} from '../public/lib/tapeview.mjs'
+import {firstView,proof,discovery,result} from '../public/lib/tapeview.mjs'
 import {encodeWav} from '../public/lib/chorus.mjs'
 import {findSong} from '../public/lib/players.mjs'
 import {catalog} from '../public/lib/catalog.mjs'
@@ -19,6 +19,30 @@ const current={
     {lane:2,stops:stops(0,3)}, {lane:3,stops:stops(3,4,2)}
   ]}]
 }
+
+test('같은 날짜여도 원 질문과 각 AI의 상위 세 자리가 다르면 새 주간판이다',()=>{
+  const live={...fixed,weekly:true,first:fixed.last,rows:fixed.rows.filter(r=>r.week===fixed.last).toReversed()}
+  assert.equal(sameWeek(fixed,live),true)
+  assert.equal(sameWeek(fixed,null),false)
+  assert.equal(sameWeek(fixed,{...live,question:'다른 질문'}),false)
+  assert.equal(sameWeek(fixed,{...live,last:'2026-12-27'}),false)
+  assert.equal(sameWeek(fixed,{...live,rows:live.rows.slice(1)}),false)
+  for (const change of [{ai:'추가'},{version:'7.3'},{ranks:[0,0,0,0,0,0]}])
+    assert.equal(sameWeek(fixed,{...live,rows:[{...live.rows[0],...change},...live.rows.slice(1)]}),false)
+})
+
+test('공개된 박만으로 정답을 확정할 수 있는 짝만 연습이다',()=>{
+  const rows=fixed.rows.filter(r=>r.week===fixed.last)
+  const week={rows}, all=new Set(rows.map(r=>r.ai))
+  for (const pair of allPairs) {
+    assert.equal(revealedBy(week,pair,new Set()),false)
+    assert.equal(revealedBy(week,pair,all),true)
+  }
+  const both=rows.filter(r=>r.ranks[0] && r.ranks[0]<=3 && r.ranks[2] && r.ranks[2]<=3)
+  assert.equal(revealedBy(week,[0,2],new Set([both[0].ai])),true)
+  assert.equal(revealedBy(week,[0,1],new Set([both[0].ai])),false)
+  assert.equal(revealedBy(week,[0,3],new Set([both[0].ai])),false)
+})
 
 test('9주 녹음은 질문과 순위가 연속한 구간만 쓴다',()=>{
   assert.deepEqual(pressing.cuts.map(c=>c.week),dates)
@@ -108,8 +132,10 @@ test('주간판은 이번 응답만 쓰고 자료가 빈 경우 기록을 꾸미
   const html=firstView(current,'/',live)
   assert.match(html,/9주간 AI 답변 62개/)
   assert.match(html,/Spotify/)
-  assert.match(html,/3위 안 39번/)
-  assert.match(html,/3위 안 19번/)
+  assert.match(html,/나란히 나온 답 11개 중/)
+  assert.match(html,/aria-label="앞선 앱 순서. Spotify, Spotify, 지니뮤직"/)
+  assert.match(html,/value="app0"/)
+  assert.match(html,/value="app1"/)
   assert.ok(html.includes('href="https://www.genrank.com/ko-kr/q/'+catalog.music+'"'))
   assert.ok(html.includes('href="/question/music/"') && html.includes('href="/category/leisure/"'))
 })
@@ -267,7 +293,9 @@ test('답을 다시 고르거나 범위를 돌려도 보이는 제목은 현재 
       const hits=(rows,n)=>rows.filter(s=>pair.every(i=>s.ranks[i]>0 && s.ranks[i]<=n)).length
       const yes=!!hits(archive,3)
       const out=discovery({stats,side:fixed,depth,pair,answer:yes,firstAnswer:!yes})
-      assert.match(out,/첫 답은 오답/)
+      const screen=result({stats,side:fixed,depth,pair,answer:yes,firstAnswer:!yes,statsResult:true,playedSide:fixed})
+      assert.match(screen,/첫 답은 오답/)
+      assert.match(screen,/친구 곡 먼저/)
       assert.ok(out.includes('<em>'+hits(archive,depth)+'번</em>'))
       const short=hits(archive,depth)-hits(high,depth)
       if(depth>3 && short)assert.ok(out.includes('짧은 답에서도 '+short+'번'))

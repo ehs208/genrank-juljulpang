@@ -2,6 +2,7 @@
 // descriptive. Even with the same model names a minor version may have changed.
 import {allPairs,apps,pairId,validPair} from './ranks.mjs'
 import {recordTape} from './tapesound.mjs'
+import {hash} from './levels.mjs'
 
 export function alignWeeks(now,past) {
   if (!now?.weekly || !past?.weekly || now.slug!==past.slug || now.question!==past.question ||
@@ -18,7 +19,7 @@ export function alignWeeks(now,past) {
     const old=past.rows.find(r=>r.ai===current.ai)
     return old?[[old,current]]:[]
   })
-  return rows.length ? {rows,days:[past.last,now.last],versions:[a,b]} : null
+  return rows.length ? {rows,complete:rows.length===now.rows.length && rows.length===past.rows.length,days:[past.last,now.last],versions:[a,b]} : null
 }
 
 // Include a short prior track with the matching home page. It is already
@@ -59,7 +60,8 @@ export function lastChange(weeks,pair) {
   return changes?.find(r=>r.notes.every(notes=>notes.some(Boolean))) || changes?.[0] || null
 }
 
-// A round presents exactly one changed beat and two unchanged, audible beats.
+// A fair round needs one changed beat and at least one unchanged, audible beat.
+// With only two usable answers, leave out the third instead of inventing it.
 // No rearranging an AI's answer or synthesizing decoys to make a round.
 export function beatDeck(weeks,focus) {
   if(!weeks || !validPair(focus))return []
@@ -70,18 +72,43 @@ export function beatDeck(weeks,focus) {
     const audible=r=>r.notes.every(ns=>ns.some(Boolean))
     const same=delta.rows.filter(r=>!r.changed && audible(r))
     const changes=delta.rows.filter(r=>r.changed && audible(r))
-    if(same.length<2 || !changes.length)continue
+    if(!same.length || !changes.length)continue
     const seed=Number(weeks.days[1].replaceAll('-',''))+Number(pairId(pair))
-    const at=seed%3, slots=[same[seed%same.length],same[(seed+1)%same.length]]
-    slots.splice(at,0,changes[seed%changes.length])
-    cards.push({weeks,pair,slots,at,delta})
+    const slots=[same[seed%same.length]]
+    if (same.length>1) slots.push(same[(seed+1)%same.length])
+    slots.push(changes[seed%changes.length])
+    cards.push({weeks,pair,slots,delta})
+  }
+  // Spread the correct positions evenly within each size. The dates and
+  // unordered app IDs keep a round reproducible after a reload or a swap.
+  const draw=card=>hash([pairId(card.pair),...weeks.days,'beat'].join('/'))
+  for (const size of [2,3]) {
+    const group=cards.filter(c=>c.slots.length===size)
+    group.sort((a,b)=>draw(a)-draw(b) || Number(pairId(a.pair))-Number(pairId(b.pair)))
+    group.forEach((card,i)=>{
+      card.at=i%size
+      const changed=card.slots.pop()
+      card.slots.splice(card.at,0,changed)
+    })
   }
   return cards
 }
 
+// If both editions used the same listeners and the count stayed the same,
+// stake the new turn on an audible change. Preserve a recorded count wager.
+export function listeningPairs(weeks,deck) {
+  return new Set(weeks?.complete ? deck.filter(({delta:{hits}})=>hits[0]===hits[1]).map(c=>pairId(c.pair)) : [])
+}
+
+export function listeningTurn(m,pair=m.pair) {
+  const key=pairId(pair)
+  return !!(m.side.weekly && !m.gift && m.listening?.has(key) && m.saved.get(key)==null)
+}
+
 // Keep the same instruments, pitches and relative loudness on both takes.
 export function beatRecording(card) {
-  return twoTakes(card.weeks,card.slots,3,.72,2.6,5)
+  const n=card.slots.length
+  return twoTakes(card.weeks,card.slots,3,n===2?1:.72,2.6,5)
 }
 
 // Isolate one model so a change in pitch or a rest can be heard directly.

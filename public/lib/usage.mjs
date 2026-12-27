@@ -1,19 +1,24 @@
 const topics=['music','cafe','pizza']
 const frequent=[
+  'check_cut','copy_bet','pass_second','copy_second','hand_second','answer_second','join_second','resume_second',
   'audio_start','audio_stop','audio_end','audio_fail','silent_range',
-  'copy_song','copy_turn','copy_quiz','copy_manual','native_done','native_cancel','song_invalid',
-  'week_select','switch_period','try_beat','retry_pair',
+  'copy_song','copy_turn','copy_quiz','copy_manual','native_done','native_cancel','song_invalid','song_confirm','song_accept',
+  'week_select','switch_period','beat_first','beat_retry','try_beat','retry_pair','plan_copy','plan_clear','plan_manual',
+  'music_adjacent','music_count','music_together','order_all','order_tight','order_skip','omit_service','copy_comparison','copy_duo',
   ...topics.flatMap(t=>['left','right','first','retry','restore'].map(k=>t+'_'+k)),
   ...['cafe','pizza'].flatMap(t=>['map','invite','manual'].map(k=>t+'_'+k)),
   ...[2,3,4,5,6].map(n=>'top_'+n)
 ]
 const actions=new Set(frequent.map(k=>'act_'+k))
 export const steps = [
-  ...actions,'entry_home','entry_apps','entry_song','entry_turn','entry_quiz','entry_beat',
+  ...actions,'entry_home','entry_fixed','entry_apps','entry_song','entry_turn','entry_quiz','entry_beat',
   'entry_puzzle','entry_cafe','entry_pizza','entry_other','active_10','active_30','active_60',
-  'music_practice','resume_turn','music_compare','music_more','seen_turn','seen_change','wav',
+  'second_open','second_turn','second_received',
+  'beat_open','beat_result','beat_song','beat_visual','beat_listen',
+  'music_practice','resume_turn','return_result','music_compare','music_more','seen_turn','seen_change','seen_order','seen_beat_answer','wav',
   'song_ready','manual_select','search_from_editor','search_from_link','new_pair',
-  'music_weekly','replay_change','compare_order','evidence_link','storage_unavailable',
+  'plan_open','brand_play','brand_ready','brand_missing','order_samples','order_method','letter_math','comparison_received','song_extend','resume_draft','duo_ready','duo_received','second_search','music_link',
+  'cafe_resume','pizza_resume','music_weekly','replay_change','compare_order','evidence_link','storage_unavailable',
   ...topics.flatMap(t=>['evidence','after_pick','after_hint','use',
     'switch_start','switch_picked','switch_result','switch_used',
     'exit_start','exit_picked','exit_result','exit_used'].map(k=>t+'_'+k)),
@@ -61,7 +66,7 @@ export function journey(emit) {
         picked.add(topic)
         phase='picked'
       }
-      if (step===topic+'_result' || step==='resume_turn' || topic!=='music' && step==='act_'+topic+'_restore') {
+      if (step===topic+'_result' || step==='resume_turn' || (topic==='music' && (step==='beat_result' || step==='beat_song' || step==='act_answer_second' || step==='second_turn' || step==='second_received')) || step===topic+'_resume' || step==='music_link' || topic!=='music' && step==='act_'+topic+'_restore') {
         phase='result'
         if (step===topic+'_result' && picked.has(topic)) emit(topic+'_after_pick')
         if (step===topic+'_result' && hinted.has(topic)) emit(topic+'_after_hint')
@@ -87,15 +92,20 @@ export function reached(step) {
 }
 export function action(step) { report?.('act_'+step) }
 
-function entry(hash) {
+export function entryKind(hash) {
   if (!hash) return 'home'
+  if (hash==='#side-a') return 'fixed'
   if (['#cafe','#pizza','#beat'].includes(hash)) return hash.slice(1)
+  if (/^#(cafe|pizza)\/[a-f0-9]{12}$/.test(hash)) return hash.slice(1,hash.indexOf('/'))
   if (hash.startsWith('#apps/')) return 'apps'
+  if (hash.startsWith('#tape/2/')) return 'song'
   if (hash.startsWith('#tape/1/')) {
     const [, , pair,title]=hash.split('/')
     return pair.endsWith('!pick')?'turn':title?'song':'quiz'
   }
-  if (hash.startsWith('#play') || hash.startsWith('#puzzle')) return 'puzzle'
+  if (/^#(?:duel|solo|monday)$/.test(hash) || /^#(?:mix|p3)\//.test(hash)) return 'puzzle'
+  if (/^#(?:trio|pair|dig|bluff)(?:-\d{4}-\d\d-\d\d)?$/.test(hash) ||
+      /^#encore-\d{4}-\d\d-\d\d$/.test(hash)) return 'puzzle'
   return 'other'
 }
 
@@ -116,6 +126,7 @@ function watchTime() {
 
 const visible=new Map([
   ['.tp-turn','seen_turn'],['.tp-more','music_more'],['[data-tp=again]','seen_change'],
+  ['.tp-board-score','seen_order'],['.bt-reveal','seen_beat_answer'],
   ['.tp-read','music_evidence'],['.out-facts','evidence']
 ])
 function watchSections() {
@@ -144,19 +155,24 @@ function watchSections() {
   return scan
 }
 
+const sources='a[href^="https://www.genrank.com/ko-kr/q/"],a[href^="https://www.genrank.com/ko-kr/e/"]'
 const clicks=[
+  ['[data-entry-play]','brand_play'],
   ['.tp-clue:not([open]) summary','hint'],
+  ['.tp-samples:not([open]) summary','order_samples'],
+  ['.tp-order-method:not([open]) summary','order_method'],
+  ['.tp-compare-math:not([open]) summary','letter_math'],
   ['[data-tp=live],[data-tp=switch]','weekly'],
   ['[data-depth],[data-week-pick],[data-step]','ranks'],
   ['[data-tp=listen],[data-tp=slow],[data-tp=reverse],[data-tp=flip],[data-tp=again],[data-beat=play]','play_sound'],
   ['[data-tp=ear],[data-beat=see],[data-choice]','beat'],
-  ['a.tp-source,a.source,a.origin','source'],
+  [sources,'source'],
   ['[data-tp=book],.tp-book:not([open]) summary','records'],
   ['[data-tp=next],[data-out-next]','next'],
-  ['[data-tp=write],[data-tp=gift],[data-tp=reply]','song'],
-  ['.tp-listen a,.picked a','song_search'],
-  ['[data-tp=make],[data-tp=pass],[data-tp=native],[data-out-invite],[data-tp=share],[data-action=share]','share'],
-  ['#puzzle-notes:not([open])>summary,.tp-values:not([open]) summary,.out-rows summary,[data-jump=journal]','read_more']
+  ['[data-beat=write],[data-tp=write],[data-tp=gift],[data-tp=reply],[data-tp=extend]','song'],
+  ['.tp-listen a,.picked a,.sc-links a','song_search'],
+  ['[data-tp=make],[data-tp=propose],[data-tp=pass],[data-tp=native],[data-out-invite],[data-tp=share],[data-action=share]','share'],
+  ['#puzzle-notes:not([open])>summary,.tp-values:not([open]) summary,.out-rows:not([open])>summary,[data-jump=journal]','read_more']
 ]
 
 export function startUsage(origin) {
@@ -170,7 +186,7 @@ export function startUsage(origin) {
   // Static and freshly generated pages share the same fixed category.
   const page=document.documentElement.dataset
   const kind=page.pageKind || page.live
-  if (kind==='home' || location.hash) reached('entry_'+entry(location.hash))
+  if (kind==='home' || location.hash) reached('entry_'+entryKind(location.hash))
   watchTime()
   scan=watchSections()
   window.addEventListener('pagehide',()=>reached('exit'),{once:true})
@@ -184,12 +200,15 @@ export function startUsage(origin) {
       reached('use')
       return
     }
-    if (e.target.closest('.tp-listen a,.picked a')) {
+    if (e.target.closest('.tp-listen a,.picked a,.sc-links a')) {
+      if (e.target.closest('[data-track="1"],[data-preview="1"],.sc-links')) reached('second_search')
       reached(e.target.closest('.tp-preview')?'search_from_editor':'search_from_link')
       reached('use')
     }
     if (e.target.closest('[data-choice]')) action('try_beat')
-    if (e.target.closest('.tp-source,.out-facts a,.tp-read a')) reached('evidence_link')
+    if (e.target.closest('[data-beat=see][aria-pressed=false]')) reached('beat_visual')
+    if (e.target.closest('[data-beat=play]:not([aria-pressed=true])')) reached('beat_listen')
+    if (e.target.closest(sources) && e.target.closest('.tp-pane,.out-facts,.tp-read,.entry-guide,#journal')) reached('evidence_link')
     for (const [selector,step] of clicks) if (e.target.closest(selector)) {
       reached(step)
       break

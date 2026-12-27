@@ -267,7 +267,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     })) return null
     return {index:item.index,paths:item.paths,picks:saved,first:lead}
   }
-  let temporary=false
+  let temporary=false,erasePending=false
   try {
     const x=JSON.parse(storage().getItem(key))
     if (x && Number.isInteger(x.index) && x.index>=0 && x.index<book.games.length &&
@@ -299,6 +299,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
     try {
       storage().setItem(key,JSON.stringify({index,stage,paths,past,picks,first,previous}))
       temporary=false
+      erasePending=false
     } catch { temporary=true }
   }
   function additions() {
@@ -306,6 +307,12 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
   }
   return {
     get temporary(){return temporary},
+    get erasePending(){return erasePending},
+    retryErase(){
+      if (!erasePending) return false
+      save()
+      return !erasePending
+    },
     get match(){return match},
     get index(){return index},
     get player(){return players[stage]},
@@ -377,6 +384,7 @@ export function session(book, reference, storage=()=>globalThis.sessionStorage) 
         first=0
       }
       save()
+      erasePending=temporary
       return true
     },
     // Discard the first board only with explicit confirmation. If the old

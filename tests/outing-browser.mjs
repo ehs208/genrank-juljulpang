@@ -57,7 +57,11 @@ async function fit(p,opening=false) {
 const game=p=>p.locator('#tape:not([inert]) .tp-outing')
 const choices=p=>game(p).locator('button[data-out-answer]')
 const pair=p=>game(p).locator('select[data-out-player]').evaluateAll(nodes=>nodes.map(s=>s.value))
-const tab=(p,name)=>p.locator('.tp-choices a[data-topic="'+name+'"]').tap()
+async function tab(p,name) {
+  const link=p.locator('.tp-choices a[data-topic="'+name+'"]')
+  await link.tap()
+  await p.locator('.tp-choices a[data-topic="'+name+'"][aria-current=page]').waitFor()
+}
 const mark=n=>n?n+'위':'미확인'
 
 async function checkStart(p,outing) {
@@ -71,9 +75,23 @@ async function checkStart(p,outing) {
   const round=outingRound(outing,...names)
   const disabled=await game(p).locator('select option:disabled').evaluateAll(items=>items.map(o=>o.value))
   assert.deepEqual(disabled,names.toReversed())
+  // Restore the displayed value if a browser fires change with a disabled choice.
+  await game(p).locator('[data-out-player="1"]').evaluate(s=>{
+    s.value=[...s.options].find(x=>x.disabled).value
+    s.dispatchEvent(new Event('change',{bubbles:true}))
+  })
+  assert.deepEqual(await pair(p),names)
   assert.ok(round)
   assert.equal(await game(p).locator('#out-prompt').innerText(),round.prompt)
+  assert.equal(await game(p).locator('#out-scope').innerText(),'1~3위가 다 보이는 답 '+round.total+'개만 봐요.')
   assert.deepEqual(await choices(p).evaluateAll(nodes=>nodes.map(b=>b.dataset.outAnswer)),round.choices)
+  const clue=game(p).locator('.out-help .tp-clue')
+  assert.ok(await clue.locator('q').textContent())
+  if (round.kind==='together') {
+    const text=await clue.locator('p').textContent()
+    assert.ok(round.pair.every((label,i)=>text.includes(label+' '+round.solo[i]+'번')))
+    assert.ok(round.solo[0]+round.solo[1]<=round.total)
+  }
   return round
 }
 
@@ -102,7 +120,7 @@ async function answer(p,round,correct,winner=correct?0:1) {
   const rows=result.locator('details.out-rows')
   if (await rows.getAttribute('open')===null) await rows.locator('summary').tap()
   const values=await rows.locator('tbody tr').evaluateAll(all=>all.map(tr=>Array.from(tr.cells,c=>c.innerText.trim())))
-  assert.deepEqual(values,round.rows.map(r=>[r.ai,mark(r.x),mark(r.y)]))
+  assert.deepEqual(values,round.rows.map(r=>[r.ai+'\n'+r.order.length+'위까지 확인',mark(r.x),mark(r.y)]))
   return href
 }
 
@@ -114,7 +132,24 @@ async function checkTopic(topic) {
   const issue=await p.locator('html').getAttribute('data-issue')
   const board=local?null:await (await p.request.get(url+'data/'+issue+'.json')).json()
   const outing=makeOuting(board,topic)
-  if (!local) assert.equal(board.reference,issue)
+  if (!local) {
+    assert.equal(board.reference,issue)
+    if (!outing.fixed) {
+      const place=await visitor()
+      const q=board.questions.find(q=>q.topic===topic)
+      const item=q.lines.flatMap(l=>l.stops).find(s=>outing.names.includes(s.name) && s.name!==outing.pair[0])
+      await place.goto(url+'brand/'+topic+'/'+item.id+'/')
+      const play=place.locator('a[data-entry-play]')
+      assert.equal(await play.getAttribute('href'),'/#'+topic+'/'+item.id)
+      await play.tap()
+      const fromBrand=await checkStart(place,outing)
+      assert.equal(fromBrand.pair[0],item.name)
+      await answer(place,fromBrand,true)
+      await place.goto(url+'#'+topic+'/ffffffffffff')
+      await place.locator('.out-warning').filter({hasText:'기본 두 곳'}).waitFor()
+      await place.close()
+    }
+  }
   await tab(p,topic)
   const round=await checkStart(p,outing)
   assert.deepEqual(round.pair,outing.pair)
@@ -174,14 +209,16 @@ async function checkTopic(topic) {
   assert.deepEqual(changed.pair,[another,next.pair[1]])
   if (local && topic==='cafe') assert.equal(changed.kind,'count')
   await fit(p)
-  await answer(p,changed,true)
+  const recentMap=await answer(p,changed,true)
   await tab(p,'side-a')
   await p.locator('#tape:not([inert]) .tp-key').first().waitFor()
   assert.equal(await game(p).count(),0)
   assert.equal(await p.locator('.tp-choices [aria-current=page]').getAttribute('href'),'#')
   await p.goBack()
   await game(p).locator('details.out-ledger').waitFor()
+  assert.equal(await game(p).locator('a[data-out-map]').getAttribute('href'),recentMap)
   await p.reload()
+  assert.equal(await game(p).locator('a[data-out-map]').getAttribute('href'),recentMap)
   const ledger=game(p).locator('details.out-ledger')
   await ledger.locator('summary').tap()
   assert.equal(await ledger.locator('button').count(),2)
@@ -206,6 +243,129 @@ async function checkTopic(topic) {
   console.log(topic,outing.week,round.pair.join(' / '),round.answer,counts.join(' → '),round.count3,round.count4)
 }
 
+// Any deliberately copied song can join the places, whether or not the
+// players took a quiz first. Nothing from a previous page is inherited.
+async function checkCombined() {
+  const p=await visitor()
+  const title='여행 <첫 곡> / 구름 #1'
+  const other='작은 종'
+  const copied=()=>p.evaluate(()=>window.copied)
+  const plan=p.locator('.tp-plan')
+  const confirm=plan.locator('button').first()
+  const link=p.locator('[data-out-map]')
+  const tap=async selector=>{
+    await p.locator(selector).first().tap()
+    if (selector==='[data-out-answer]') await link.waitFor()
+  }
+  const requests=[]
+  p.on('request',r=>requests.push(r.url()+' '+(r.postData()||'')))
+  await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{
+    writeText:async text=>{window.copied=text}
+  },configurable:true}))
+  await p.goto(url+'#pizza')
+  await tap('[data-out-answer]')
+  const pizza=await link.getAttribute('href')
+  assert.equal(await plan.count(),0)
+  await tab(p,'cafe')
+  await tap('[data-out-answer]')
+  const cafe=await link.getAttribute('href')
+  await plan.locator('summary').tap()
+  await fit(p)
+  await confirm.tap()
+  const places=await copied()
+  assert.ok(places.includes(cafe) && places.endsWith(pizza))
+  await tap('[data-out-invite]')
+  assert.ok((await copied()).endsWith(cafe))
+  assert.equal(await plan.locator('[role=status]').innerText(),'')
+  await confirm.tap()
+  assert.equal(await copied(),places)
+  assert.equal(await game(p).locator('.out-note').innerText(),'')
+  await tab(p,'side-a')
+  await p.setViewportSize({width:320,height:568})
+  await tap('[data-tp=write]')
+  await p.locator('#tp-song').fill(title)
+  await tap('[data-tp=extend]')
+  await p.locator('#tp-second').fill(other)
+  assert.equal(await plan.locator('dd').count(),2)
+  await tap('[data-tp=make]')
+  const songs=await copied()
+  assert.ok(songs.includes('#tape/2/'))
+  await plan.locator('summary').tap()
+  assert.deepEqual((await plan.locator('dd').allTextContents()).slice(0,2),[title,other])
+  await confirm.tap()
+  const text=await copied()
+  assert.ok(text.includes(songs) && text.endsWith(places))
+  assert.equal(await p.locator('.tp-copy').innerText(),'')
+  const stored=await p.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))
+  assert.ok(!stored.includes(title) && !stored.includes(encodeURIComponent(title)))
+  await tab(p,'pizza')
+  assert.equal(await link.getAttribute('href'),pizza)
+  assert.equal(await choices(p).count(),0)
+  await plan.locator('summary').tap()
+  await confirm.tap()
+  assert.equal(await copied(),text)
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
+  await confirm.tap()
+  assert.equal(await plan.locator('textarea').inputValue(),text)
+  await plan.locator('button').last().tap()
+  assert.equal(await plan.count(),0)
+  await game(p).locator('.out-ledger').waitFor()
+  await tab(p,'side-a')
+  await tap('[data-tp=write]')
+  assert.equal(await p.locator('#tp-song').inputValue(),'')
+  await tap('[data-tp=extend]')
+  assert.equal(await p.locator('#tp-second').inputValue(),'')
+  await tab(p,'pizza')
+  await tap('[data-out-again]')
+  await tap('[data-out-answer]')
+  assert.equal(await plan.count(),0)
+  await tab(p,'cafe')
+  assert.equal(await link.getAttribute('href'),cafe)
+  await tap('[data-out-again]')
+  await tap('[data-out-answer]')
+  assert.equal(await plan.count(),1)
+  await p.reload()
+  assert.equal(await link.getAttribute('href'),cafe)
+  assert.equal(await plan.count(),0)
+  assert.ok(requests.every(req=>!req.includes(title) && !req.includes(encodeURIComponent(title))))
+  await p.close()
+}
+
+// A background update can finish between pointer down and pointer up.
+// Neither the saved edition nor the answer coordinates should change.
+async function pendingEdition(topic) {
+  const p=await visitor()
+  let release
+  const held=new Promise(resolve=>release=resolve)
+  try {
+    await p.route('**/data/**',async route=>{
+      await held
+      await route.fulfill({status:503,body:'UNEXPECTED PAYLOAD'})
+    })
+    await p.goto(url+(topic==='music'?'':'#'+topic),{waitUntil:'domcontentloaded'})
+    const answer=p.locator(topic==='music'?'button[data-app-id="0"]':'button[data-out-answer]').first()
+    await answer.waitFor()
+    await p.evaluate(()=>document.fonts.ready)
+    const before=await answer.boundingBox()
+    const source=p.locator(topic==='music'?'.tp-front .tp-source-line':'.out-source .tp-source-line')
+    const reference=await source.innerText()
+    release()
+    const hint=p.locator('.tp-status')
+    await hint.filter({hasText:'주간판 응답 지연'}).waitFor()
+    assert.equal(await source.innerText(),reference)
+    const after=await answer.boundingBox()
+    assert.ok(['x','y','width','height'].every(key=>Math.abs(after[key]-before[key])<=1))
+    await hint.tap()
+    const notice=p.locator('#refresh-note')
+    assert.doesNotMatch(await notice.innerText(),/UNEXPECTED PAYLOAD/)
+    assert.ok(await notice.evaluate(note=>document.activeElement===note))
+    await answer.tap()
+    await p.locator(topic==='music'?'.tp-verdict':'.out-result').waitFor()
+    assert.equal(await hint.count(),0)
+    assert.equal(await notice.count(),1)
+  } finally {release();await p.close()}
+}
+
 try {
   if (TAPE_DIR) {
     ;({url,server}=await preview(TAPE_DIR,0))
@@ -219,7 +379,9 @@ try {
     url='http://127.0.0.1:'+server.address().port+'/'
   }
   browser=await engine.launch(engine===chromium?{executablePath:process.env.CHROMIUM_PATH,args:['--mute-audio']}:{})
+  if (TAPE_DIR) for (const topic of ['music','cafe','pizza']) await pendingEdition(topic)
   for (const topic of ['cafe','pizza']) await checkTopic(topic)
+  await checkCombined()
   const blocked=await visitor()
   await blocked.addInitScript(()=>{
     Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})

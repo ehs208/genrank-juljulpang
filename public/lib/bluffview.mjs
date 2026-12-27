@@ -42,7 +42,7 @@ function findSong(q,item,winner,tracks) {
       panel.append(el('b','',track.player+'P 다음  '+track.title),links(track.title))
     }
   } else {
-    const label=el('label','',winner+'P가 들을 곡')
+    const label=el('label','',winner+'P가 검색할 곡')
     const input=el('input')
     input.maxLength=80
     input.autocomplete='off'
@@ -56,7 +56,7 @@ function findSong(q,item,winner,tracks) {
       else out.textContent=input.value?'가수나 제목을 다시 적어 주세요.':'검색을 눌러야 곡명이 전달돼요.'
     }
     input.oninput()
-    panel.append(label,out)
+    panel.append(label,out,el('p','bluff-search','여기서는 검색만 해요. 선곡표에는 두 판 대결에서 담은 곡이 남아요.'))
   }
   return panel
 }
