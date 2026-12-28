@@ -85,7 +85,7 @@ try {
       await page.waitForTimeout(165)
     }
   }
-  await page.goto(root)
+  await page.goto(root+'?play')
   await see('#tape:not([inert]) .tp-keys')
   await node('.tp-duel').tap()
   await see('.duet .front >> nth=0')

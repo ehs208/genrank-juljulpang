@@ -166,7 +166,7 @@ function facts(day,r) {
   </section>`
 }
 
-function result(day,r,first,guess,next) {
+function result(day,r,first,guess,next,storageNote) {
   const winner=first.guess===r.answer?0:1
   const name=esc(r.pair[winner])
   const repeat=first.guess!==guess
@@ -177,9 +177,10 @@ function result(day,r,first,guess,next) {
       ${outingArt(day.topic,winner,true)}
       <p class="out-recap">내 첫 답 <b>${esc(first.guess)}</b>　정답 <b>${esc(r.answer)}</b></p>
       ${repeat?`<p>이번 답은 ‘${esc(guess)}’. 승자는 첫 답으로 정해요.</p>`:''}
-      <a data-out-map class="tp-send" href="${esc(r.links[winner])}" target="_blank" rel="noopener noreferrer">네이버 지도에서 ${name} 찾기 ${icon('eject')}</a>
+      <a data-out-map class="tp-send" href="${esc(r.links[winner])}" target="_blank" rel="noopener noreferrer" aria-description="새 탭에서 열기">네이버 지도에서 ${name} 찾기 ${icon('eject')}</a>
+      ${storageNote}
       <div class="out-next">
-        <button type="button" class="tp-text" data-out-invite aria-label="여기만 복사, ${name}와 지도 링크">여기만 복사</button>
+        <button type="button" class="tp-text" data-out-invite aria-label="여기만 복사, ${name} 약속 문구와 지도 링크">여기만 복사</button>
         <button type="button" class="tp-text" data-out-again>후보 바꾸기</button>
         ${next?`<button type="button" class="tp-text" data-out-next>안 푼 두 곳 뽑기${icon('next')}</button>`:''}
       </div>
@@ -198,7 +199,7 @@ async function copyPlan(root,topic) {
     await navigator.clipboard.writeText(text)
     action(topic+'_invite')
     if (!current()) return
-    note.textContent='“'+title+'”와 지도 링크를 복사했어요.'
+    note.textContent='“'+title+'” 문구와 지도 링크를 복사했어요.'
     reached('use')
   } catch {
     if (!current()) return
@@ -249,15 +250,16 @@ export function mountOuting(root,board,topic) {
     next=pairs.find(p=>!first(p) && pairKey(p)!==pairKey(selected))
     const swapped=selected[0]!==pair[0]
     const entries=[...book.saved.values()]
+    const storageNote=book.blocked?'<p class="out-warning" role="status">기기에 저장할 수 없어요. 이 화면을 닫거나 새로고침하면 첫 답이 사라져요.</p>':''
     root.innerHTML=`
       ${unavailable?'<p class="out-warning" role="status">지금은 그곳을 고를 수 없어 기본 두 곳을 열었어요.</p>':''}
       ${day.fixed?'<p class="out-warning">주간 자료가 부족해 저장한 예시로 열었어요.</p>':''}
-      ${book.blocked?'<p class="out-warning" role="status">이 브라우저에서는 기록을 저장할 수 없어요. 이 화면에서만 이어져요.</p>':''}
+      ${guess?'':storageNote}
       ${swapped?'<p class="out-warning" role="status">이미 푼 두 곳이라 처음 고른 좌우 순서를 유지했어요.</p>':''}
-      ${guess?result(day,current,match,guess,next):quiz(day,current,match)}
+      ${guess?result(day,current,match,guess,next,storageNote):quiz(day,current,match)}
       ${entries.length?`<details class="out-ledger tp-book">
         <summary>이번 주 내 기록 <span>${entries.length} / ${pairs.length} 도전</span></summary>
-        <p>이 브라우저에 두 가게의 첫 답만 남아요. 측정 주가 바뀌면 새로 시작해요.</p>
+        <p>${book.blocked?'이 화면에만':'이 브라우저에'} 두 가게의 첫 답만 남아요. 측정 주가 바뀌면 새로 시작해요.</p>
         <div>${entries.map(({pair,guess},i)=>{
           const r=outingRound(day,...pair)
           return `<button type="button" data-out-record="${i}">${pair.map(esc).join(' / ')}<span>${guess===r.answer?'나':'친구'} 승</span></button>`

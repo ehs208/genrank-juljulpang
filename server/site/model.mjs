@@ -3,7 +3,7 @@ import { decision } from '../../public/lib/game.mjs'
 import { openingDuel } from '../../public/lib/duet.mjs'
 import { candidates as names, comparisonQuestion } from '../../public/lib/insights.mjs'
 import { categories, home, group, question, brand, featuredPair, encounters, studyOf } from '../../public/lib/article.mjs'
-import { homeSummary } from './entry.mjs'
+import {tripMeta,islandLanding} from '../../public/lib/trip.mjs'
 import { validBoard, weekAt } from '../../public/lib/http.mjs'
 import { buildRun, candidates, entryFor, topicsKO } from '../../public/lib/levels.mjs'
 import { host, label, DAY } from '../source/edition.mjs'
@@ -48,14 +48,14 @@ export function release(board, previous, now=Date.now()) {
   return {current:project(board,false,now),previous:previous ? project(previous,true,now) : null}
 }
 
-function summary(page,board) {
+function summary(page,board,previous) {
   const {kind,label,question:q,item,study,visits,level}=page
   const name=topicsKO[q.topic]
   const turn=level ? name+' 젤리 '+level.total+'개를 '+level.par+'번에 비워 보세요.' : '확인된 AI별 추천 순서를 살펴보세요.'
   const week=board.week+' 측정'
   if (kind==='brand') {
     const first=visits[0]
-    return [label+'의 '+name+' 추천 순서와 퍼즐',
+    return [label+'의 '+name+' 추천 순서'+(level?'와 퍼즐':''),
       week+' '+name+' 질문에서 '+item.name+' 이름을 확인한 답변은 '+visits.length+'개예요. '+first.name+' '+first.stop.rank+'위. '+turn]
   }
   if (kind==='question') return [name+' AI 추천 퍼즐 | '+q.question,
@@ -63,8 +63,8 @@ function summary(page,board) {
   const text=study.comparable ? '첫 묶음의 크기를 고를 수 있는 '+study.comparable+'판 중 '+study.smaller+'판은 작은 묶음부터 누르는 게 빨라요.' :
     '실제 추천으로 만든 기본판 후보 '+study.playable+'개를 살펴보세요.'
   if (kind==='category') return [label+' AI 추천 퍼즐',week+' '+label+' 질문 '+page.questions.length+'개. '+text+' '+turn]
-  return ['줄줄팡! | 친구와 퀴즈로 정하는 첫 곡, 카페, 피자',
-    homeSummary+' 주간 젤리 퍼즐은 '+week+'이에요.']
+  const info=tripMeta(board,previous)
+  return [info.title,info.description]
 }
 
 export function pagePlan(board,previous=null) {
@@ -77,7 +77,9 @@ export function pagePlan(board,previous=null) {
   function add(data) {
     const {level,code}=data.entry ?? {}
     const page={...data,level,code,question:data.question??forLevel(level)}
-    const [title,description]=summary(page,board)
+    const island=islandLanding(board,page)
+    if (island) page.landing=level ? island.landing : {...island.landing,record:true}
+    const [title,description]=island?[island.title,island.description]:summary(page,board,previous)
     const key=page.path.slice(0,-1).replaceAll('/','-')||'home'
     page.title=page.kind==='home' ? title : title+' | 줄줄팡!'
     page.description=description

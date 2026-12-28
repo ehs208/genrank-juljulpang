@@ -289,7 +289,7 @@ try {
   assert.deepEqual(calls, Array(3).fill(root+'api/game?ref='+board.reference))
   const again = Date.now()+300000
   failure = {state:'unavailable',reason:'rate-limit',retryAt:again}
-  await page.goto(root+'?limited')
+  await page.goto(root+'?play&limited')
   await visible('.retry-time')
   assert.match(await text('.notice'), /요청 한도/)
   assert.match(await el('#announce').textContent(),/요청 한도/)

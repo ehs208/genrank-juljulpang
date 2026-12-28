@@ -6,9 +6,6 @@ import {entityPage} from '../../public/lib/catalog.mjs'
 import measured from './entities.json' with {type:'json'}
 import {apps} from '../../public/lib/ranks.mjs'
 import {brandPair,makeOuting} from '../../public/lib/outing.mjs'
-import {fixed} from '../../public/lib/tape.mjs'
-
-export const homeSummary=`친구와 여행 첫 곡을 걸고 음악 앱 추천 순서를 맞혀 보세요. 9주간 모은 AI 답변 ${fixed.rows.length}개로 만든 퀴즈예요. 한 곡씩 이어서 링크를 보내고 카페와 피자는 지도에서 찾아보세요.`
 
 // Preserve only validated profile slugs for the names on this page.
 export function originIndex(board,page) {
@@ -36,6 +33,9 @@ export function entryGuide(base,board,page) {
   const {question:q,kind,item,questions}=page
   const origin=(topic,what='출처: GenRank.com')=>`<a class="entry-original" href="${esc(source(board,topic))}" target="_blank" rel="noopener noreferrer">${esc(what)}</a>`
   const link=(data,text)=>`<a href="${esc(base+data.path)}">${esc(text || data.label)}</a>`
+  const trip=board.questions.some(q=>q.topic==='island') &&
+    (kind==='category'?questions.some(q=>q.topic==='island'):q.topic==='island')
+  const poll=trip?`<a data-entry-play href="${esc(base)}${item?'#trip/pick/'+board.reference+'/'+item.id:''}">${item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'}</a>`:''
   const week=`<time datetime="${board.week}">측정 주 ${board.week}</time>`
   const wrap=(title,body,credit,more='')=>`<section class="entry-guide" aria-labelledby="entry-title" data-kind="${kind}">
     <h2 id="entry-title">${esc(title)}</h2>${body}
@@ -43,7 +43,7 @@ export function entryGuide(base,board,page) {
   if (kind==='category') {
     const subjects=questions.map(row=>link(question(row))).join(' ')
     const sources=questions.map(row=>origin(row.topic,topicsKO[row.topic])).join(' ')
-    return wrap(page.label,`<nav aria-label="질문별 퍼즐">${subjects}</nav>`,
+    return wrap(page.label,`<nav aria-label="${poll?'여행 투표와 질문별 퍼즐':'질문별 퍼즐'}">${poll} ${subjects}</nav>`,
       `<span>출처: GenRank.com</span>`,`<div class="entry-more">질문 원문 ${sources}</div>`)
   }
   const rows=comparisonQuestion(q).lines
@@ -63,7 +63,7 @@ export function entryGuide(base,board,page) {
     const label=id>=0?'이 앱으로 첫 곡 내기':q.topic==='pizza'?'이 피자로 내기':'이 카페로 내기'
     const join=route?`<a data-entry-play href="${esc(base)}#${route}">${label}</a>`:''
     const rule=places && outing.excluded?`<p>내기에는 1~3위가 다 보이는 답 ${outing.rows.length}개만 써요.</p>`:''
-    return wrap(item.name,text+rule,origin(q.topic),`<div class="entry-more">${external} ${join || link(question(q),'다른 이름 보기')}</div>`)
+    return wrap(item.name,text+rule,origin(q.topic),`<div class="entry-more">${external} ${poll || join || link(question(q),'다른 이름 보기')}</div>`)
   }
   const first=new Map()
   for(const {stops} of rows) {
@@ -77,5 +77,5 @@ export function entryGuide(base,board,page) {
     (leaders.length>2?' 외 '+(leaders.length-2)+'개 이름':''):'기록 없음'
   const category=categories.find(g=>g.topics.includes(q.topic))
   return wrap(q.question,`<p>AI ${rows.length}곳의 첫 추천은 ${intro}</p>`,origin(q.topic),
-    `<div class="entry-more">${link(group(category))} / ${esc(topic)}</div>`)
+    `<div class="entry-more">${link(group(category))} / ${esc(topic)} ${poll}</div>`)
 }

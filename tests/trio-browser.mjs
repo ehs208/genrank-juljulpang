@@ -26,7 +26,7 @@ let browser,server
 try {
   const target=join(tmp,'pages')
   await exportSite({target,site:'https://example.org/game/',board:board(false),previous:board(true),
-    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),close:async()=>{}})})
+    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),song:async()=>Buffer.from('song'),close:async()=>{}})})
   const html=await readFile(join(target,'index.html'),'utf8')
   assert.ok(html.includes('id="trio"') && html.includes('20가지 중 4가지'))
   assert.ok(html.includes('6박') && html.includes('8박'))
@@ -40,7 +40,7 @@ try {
   const flat=join(tmp,'stable')
   await exportSite({target:flat,site:'https://example.org/game/',board:board(false),
     previous:{...board(true),questions:board(false).questions},
-    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),close:async()=>{}})})
+    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),song:async()=>Buffer.from('song'),close:async()=>{}})})
   const steady=await readFile(join(flat,'index.html'),'utf8')
   assert.ok(steady.includes('8박 → 8박') && steady.includes('7칸 → 7칸'))
   assert.ok(!steady.includes('data-change=') && !steady.includes('data-audition'))
@@ -221,7 +221,7 @@ try {
     assert.ok(box.width>=54 && box.lines===1,JSON.stringify({width,height,box}))
   }
   await p.setViewportSize({width:390,height:844})
-  await p.goto(url)
+  await p.goto(url+'?play')
   await node('#tape:not([inert]) .tp-duel').tap()
   await node('#game:not([inert]) .front').first().waitFor()
   await node('.front').first().tap()
@@ -384,7 +384,7 @@ try {
   assert.match(await node('.trio-open').innerText(),/합주 6→8박/)
   for(const [width,height] of [[320,480],[480,320],[520,286],[568,320],[640,360],[390,844]]) {
     await p.setViewportSize({width,height})
-    assert.ok((await node('h1').boundingBox()).width>=42, 'keep the game title legible at '+width)
+    assert.ok((await node('.mast h1').boundingBox()).width>=42, 'keep the game title legible at '+width)
     if(width>height) {
       const tools=await node('.tools').boundingBox()
       const mix=await node('.listen-board').boundingBox()
@@ -406,7 +406,7 @@ try {
   const later=join(tmp,'later')
   await exportSite({target:later,site:'https://example.org/game/',board:changed,
     encore:{...board(false),previous:board(true)},
-    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),close:async()=>{}})})
+    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),song:async()=>Buffer.from('song'),close:async()=>{}})})
   const updated=await readFile(join(later,'index.html'),'utf8')
   assert.ok(updated.includes('data-prelude="') && !updated.includes('6박 → 8박'))
   await p.route(url,r=>r.fulfill({contentType:'text/html',body:updated}))
@@ -438,7 +438,7 @@ try {
   await p.unroute(url)
   await p.unroute(url+'data/*')
   await p.route(url+'data/*',r=>r.fulfill({json:{...board(false),update:{state:'backup'}}}))
-  await p.goto(url)
+  await p.goto(url+'?play')
   await p.reload()
   await node('#refresh-note a').waitFor()
   assert.match(await node('#refresh-note').innerText(),/예비판/)

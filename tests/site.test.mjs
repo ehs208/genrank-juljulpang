@@ -77,7 +77,37 @@ test('모든 질문, 주제 묶음과 이름에 진입 경로가 있고 이름�
   }
 })
 
-test('선곡전의 첫 HTML에 서로 다른 실제 두 판, 순위와 출처를 함께 인쇄한다',async()=>{
+test('빈 순위 뒤에만 나온 이름은 투표와 순서에 남겨도 퍼즐이 있다고 표시하지 않는다',async()=>{
+  const {pagePlan,release}=await model()
+  const {directory,routePage}=await import('../server/cloud/routes.mjs')
+  const b=release(board(),null,now).current
+  b.services.push('Five')
+  const extras=[['island','바다섬','234567890abc'],['city','아침도시','234567890abd']]
+  for(const [topic,name,id] of extras) {
+    const q=b.questions.find(row=>row.topic===topic)
+    q.lines=q.lines.slice(0,1)
+    q.answers=structuredClone(q.lines)
+    q.answers.push({lane:4,stops:[{name:'하나',id:'135789abceff',rank:3},{name,id,rank:5}]})
+  }
+  const pages=pagePlan(b)
+  const live=directory(b)
+  for(const [topic,name,id] of extras) {
+    const path='brand/'+topic+'/'+id+'/'
+    const page=pages.find(p=>p.path===path)
+    assert.ok(page && !page.level)
+    for(const view of [page,routePage(b,live.find(p=>p.path===path),null)]) {
+      assert.equal(view.visits[0].stop.rank,5)
+      assert.ok(view.title.includes(name))
+      assert.doesNotMatch(view.title,/퍼즐/)
+      if(topic==='island') {
+        assert.equal(view.landing.pin,id)
+        assert.ok(view.landing.record)
+      }
+    }
+  }
+})
+
+test('첫 HTML에 여행 투표와 기존 선곡전의 두 판, 순위와 출처를 함께 인쇄한다',async()=>{
   const {pagePlan,release}=await model()
   const {render}=await import('../server/site/html.mjs')
   const {readFile}=await import('node:fs/promises')
@@ -90,12 +120,13 @@ test('선곡전의 첫 HTML에 서로 다른 실제 두 판, 순위와 출처를
   assert.equal(home.duel.match.kind,'flip')
   assert.equal(home.question.topic,'music')
   assert.equal(home.level.key,home.duel.match.boards[0].key)
-  assert.match(home.title,/첫 곡.*카페.*피자/)
-  assert.ok(home.description.includes('젤리 퍼즐'))
-  assert.match(home.description,/음악 앱.*AI 답변 62개.*지도/)
-  assert.ok(home.description.includes('친구'))
+  assert.match(home.title,/친구.*섬 여행 투표/)
+  assert.match(home.description,/측정.*AI.*섬 \d+곳.*단톡방.*투표/)
   const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
   const html=render(template,site,b,home)
+  assert.match(html,/<main id="trip".*?>/)
+  assert.match(html,/우리 여행 후보/)
+  assert.match(html,/첫 곡 내기.*카페 정하기.*피자 정하기.*젤리 퍼즐/)
   assert.match(html,/멜론.*YouTube/)
   assert.match(html,/24쌍/)
   assert.match(html,/16쌍/)
@@ -271,7 +302,7 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   const target=join(root,'dist')
   const b=board()
   b.privateKey='hidden-debug'
-  const fake=async()=>({draw:async()=>({frame:'<section>Play</section>',png:Buffer.from('test')}),close:async()=>{}})
+  const fake=async()=>({draw:async()=>({frame:'<section>Play</section>',png:Buffer.from('test')}),song:async()=>Buffer.from('cassette'),close:async()=>{}})
   const args={target,site,board:b,now,renderer:fake}
   const built=await exportSite(args)
   assert.equal(built.pages,44)
@@ -283,11 +314,29 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
     assert.ok(['home','brand','category','question'].includes(kind))
     assert.ok((await fs.readFile(join(target,file),'utf8')).includes('data-page-kind="'+kind+'"'),file)
   }
-  assert.equal(files.filter(x=>x.endsWith('.png')).length,built.pages)
+  assert.equal(files.filter(x=>x.endsWith('.png')).length,built.pages+1)
+  assert.equal(await fs.readFile(join(target,'og/first-song.png'),'utf8'),'cassette')
   assert.ok(files.every(x=>!/(server|tests|\.env|cache|sqlite|README|genrank\.json)/i.test(x)))
   const html=await fs.readFile(join(target,'index.html'),'utf8')
   assert.ok(html.includes('data-site="/puzzle/"')&&html.includes('data-issue="'+b.reference+'"'))
   assert.ok(html.includes('Play'))
+  const {playDocument}=await import('../server/site/html.mjs')
+  const play=playDocument(html)
+  assert.ok(play.includes('<title>첫 곡 내기 | 줄줄팡!</title>') && !play.includes(' data-trip=""'))
+  assert.ok(play.includes('property="og:url" content="'+site+'?play"'))
+  assert.ok(play.includes('property="og:image" content="'+site+'og/first-song.png"'))
+  assert.equal((play.match(/<link rel="canonical"/g)||[]).length,1)
+  assert.ok(play.includes('rel="canonical" href="'+site+'?play"'))
+  assert.equal(playDocument(play),play)
+  const {preview}=await import('../server/site/preview.mjs')
+  const local=await preview(target,0)
+  try {
+    assert.equal(await (await fetch(local.url+'?play')).text(),play)
+    assert.equal(await (await fetch(local.url+'?replay')).text(),html)
+    assert.equal(await (await fetch(local.url+'og/first-song.png')).text(),'cassette')
+    const other=local.url+'question/pizza/'
+    assert.equal(await (await fetch(other+'?play')).text(),await (await fetch(other)).text())
+  } finally { local.server.close() }
   const body=await fs.readFile(join(target,'data/current.json'),'utf8')
   assert.doesNotMatch(body,/hidden-debug|privateKey/)
   assert.equal(await fs.readFile(join(target,'encore',b.week+'.json'),'utf8'),body)
@@ -442,7 +491,15 @@ test('원문 주소가 길어도 문자 인코딩과 제목, 첫 질문이 배�
     assert.ok(html.indexOf('<title>')<html.indexOf('<body>'))
     const article=html.match(/<article id="journal"[^>]* data-origins="([^"]+)"/)
     assert.ok(article && article[1].includes('지도'),page.path)
-    assert.ok(html.indexOf('id="g0"')>0 && html.indexOf('id="g0"')<html.indexOf('<h2'))
+    const hasTrip=page.kind==='home' || !!page.landing
+    const firstGameHeading=html.indexOf('<h2',hasTrip?html.indexOf('</main>'):0)
+    assert.ok(html.indexOf('id="g0"')>0 && html.indexOf('id="g0"')<firstGameHeading)
+    if (hasTrip) {
+      assert.ok(html.indexOf('<main id="trip">')>0 && html.indexOf('</main>')<html.indexOf('id="g0"'))
+      if (page.landing) assert.ok(html.includes('data-tr-puzzle'))
+      assert.ok(html.indexOf('<h1>')>0 && html.indexOf('<h1>')<html.indexOf('id="g0"'))
+      assert.ok(html.indexOf('우리 여행 후보')<html.indexOf('data-editions='))
+    }
     assert.ok(html.indexOf('<h2')>0 && html.indexOf('<h2')<html.indexOf('id="factory"'),page.path)
   }
 })

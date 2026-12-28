@@ -26,7 +26,7 @@ let browser,server
 try {
   const target=join(tmp,'play')
   await exportSite({target,site:'https://example.org/puzzles/',board:make(false),previous:make(true),
-    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),close:async()=>{}})})
+    renderer:async()=>({draw:async()=>({frame:'<section>준비 중</section>',png:Buffer.from('test')}),song:async()=>Buffer.from('song'),close:async()=>{}})})
   const local=await preview(target,0)
   server=local.server
   const {url}=local

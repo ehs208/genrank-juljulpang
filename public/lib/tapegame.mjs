@@ -1,6 +1,6 @@
 import {answerOnce,updateLink} from './choice.mjs'
 import {reached,action} from './usage.mjs'
-import {apps,crossings,pairId,contrast} from './ranks.mjs'
+import {apps,allPairs,crossings,pairId,contrast} from './ranks.mjs'
 import {beatDeck,listeningPairs,listeningTurn,restoreTrack} from './beat.mjs'
 import {openBeat} from './beatview.mjs'
 import {answers,fixed,sameWeek,wonRound,orderGame,revealedBy,puzzleClips,labelPair,liveSide,mixFor,newGame,readGift,readSelection,songText} from './tape.mjs'
@@ -33,7 +33,7 @@ export function noteMusicBoard(board,level) {
   const visible=puzzleClips(week,board.services,level)
   if (!visible.size) return
   const progress=answers(week,undefined,session)
-  for (const pair of mixFor(week)) {
+  for (const pair of allPairs) {
     if (revealedBy(week,pair,visible)) progress.reveal(pair)
   }
 }
@@ -123,7 +123,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
     const composing=m.composing
     const back=()=>{
       stop()
-      if (location.hash==='#beat') history.replaceState(null,'',base||location.pathname)
+      if (location.hash==='#beat') history.replaceState(null,'',(base||location.pathname)+'?play')
       if (m.statsResult) output()
       else front(true)
       if (composing) paper(false)
@@ -281,7 +281,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
     }
   }
   function leaveGift() {
-    if (m.gift || readSelection(location.hash)) history.replaceState(null,'',base||location.pathname)
+    if (m.gift || readSelection(location.hash)) history.replaceState(null,'',(base||location.pathname)+'?play')
     m.gift=null
     m.extension=null
     m.replyDraft=null

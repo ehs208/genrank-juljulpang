@@ -1,5 +1,10 @@
 const topics=['music','cafe','pizza']
+const tripStages=new Map([
+  ['trip_open','start'],['trip_edit','edit'],['trip_ready','ready'],
+  ['trip_sent','sent'],['trip_received','received'],['trip_answer','answer']
+])
 const frequent=[
+  ...['skip','pin','options','swap','limits','restrict','drive','road_source','areas','batch','repoll','picture','decline','trade','prefer','editions','undo','reset','copy','share','week','filter','more','restore','vote','map'].map(k=>'trip_'+k),
   'check_cut','copy_bet','pass_second','copy_second','hand_second','answer_second','join_second','resume_second',
   'audio_start','audio_stop','audio_end','audio_fail','silent_range',
   'copy_song','copy_turn','copy_quiz','copy_manual','native_done','native_cancel','song_invalid','song_confirm','song_accept',
@@ -11,6 +16,9 @@ const frequent=[
 ]
 const actions=new Set(frequent.map(k=>'act_'+k))
 export const steps = [
+  'entry_trip','entry_play',...tripStages.keys(),...Array.from(tripStages.values(),k=>'trip_exit_'+k),
+  'trip_revisit','trip_stale','trip_vote','trip_evidence','trip_changed_week','trip_impossible',
+  'trip_fallback','trip_map','trip_tally','trip_result','trip_source','trip_manual','trip_play',
   ...actions,'entry_home','entry_fixed','entry_apps','entry_song','entry_turn','entry_quiz','entry_beat',
   'entry_puzzle','entry_cafe','entry_pizza','entry_other','active_10','active_30','active_60',
   'second_open','second_turn','second_received',
@@ -54,12 +62,19 @@ export function journey(emit) {
   const picked=new Set(),hinted=new Set()
   return step=>{
     const key=step.split('_')[0]
-    if (topics.includes(key) && step===key+'_open') {
-      if (topic && topic!==key) emit(topic+'_switch_'+phase)
+    if (tripStages.has(step)) {
+      topic='trip'
+      phase=tripStages.get(step)
+    } else if (topics.includes(key) && step===key+'_open') {
+      if (topic && topic!=='trip' && topic!==key) emit(topic+'_switch_'+phase)
       topic=key
       phase='start'
       picked.delete(topic)
       hinted.delete(topic)
+    } else if (topic==='trip') {
+      if (step==='act_trip_reset') phase='start'
+      if (step==='exit') return emit('trip_exit_'+phase)
+      if (step==='puzzle_open') topic=null
     } else if (topic) {
       if (step==='hint') hinted.add(topic)
       if (step===topic+'_pick') {
@@ -92,8 +107,9 @@ export function reached(step) {
 }
 export function action(step) { report?.('act_'+step) }
 
-export function entryKind(hash) {
-  if (!hash) return 'home'
+export function entryKind(hash,search='') {
+  if (!hash) return new URLSearchParams(search).has('play')?'play':'home'
+  if (hash.startsWith('#trip/')) return 'trip'
   if (hash==='#side-a') return 'fixed'
   if (['#cafe','#pizza','#beat'].includes(hash)) return hash.slice(1)
   if (/^#(cafe|pizza)\/[a-f0-9]{12}$/.test(hash)) return hash.slice(1,hash.indexOf('/'))
@@ -185,14 +201,19 @@ export function startUsage(origin) {
   }),screen))
   // Static and freshly generated pages share the same fixed category.
   const page=document.documentElement.dataset
-  const kind=page.pageKind || page.live
-  if (kind==='home' || location.hash) reached('entry_'+entryKind(location.hash))
+  const kind=page.pageKind || page.live || (page.trip!=null?'home':undefined)
+  if (kind==='home' || location.hash) reached('entry_'+entryKind(location.hash,location.search))
   watchTime()
-  scan=watchSections()
+  if (page.trip==null) scan=watchSections()
   window.addEventListener('pagehide',()=>reached('exit'),{once:true})
   reached('js_'+kind)
   document.addEventListener('click',e=>{
     if (!(e.target instanceof Element) || e.target.closest(':disabled,[inert]')) return
+    // Trip controls report their own actions. Only the shared source total also applies here.
+    if (page.trip!=null) {
+      if (e.target.closest(sources)) reached('source')
+      return
+    }
     if (e.target.closest('[data-out-map]')) {
       const topic=document.querySelector('.tp-choices [aria-current]')?.dataset.topic
       reached('map_'+topic)

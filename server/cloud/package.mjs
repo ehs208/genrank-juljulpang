@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 import { publicationStart } from '../source/publication.mjs'
 import { siteUrl } from '../site/model.mjs'
-import { withReplay } from '../site/html.mjs'
+import { withReplay, songCover } from '../site/html.mjs'
 import { publicFiles } from '../web.mjs'
 import { renderer } from '../site/renderer.mjs'
 import { validBoard } from '../../public/lib/http.mjs'
@@ -63,9 +63,11 @@ export async function pack(dir,site,{usage=false}={}) {
   const painter=await renderer(assets)
   let sheet
   try { sheet=await painter.covers([main,previous]) } finally {await painter.close()}
-  // The home art describes the dated nine-week recording, independent of the live B side.
+  // Invitations can point to different choices. Keep the home poster independent of any single list.
   const homeArt=await readFile(join(dir,'og',main.reference+'-home.png'))
-  if (homeArt.length>450000 || homeArt.readUInt32BE(16)!==1200 || homeArt.readUInt32BE(20)!==630) throw Error('Invalid cover')
+  for (const art of [homeArt,await readFile(join(dir,songCover))]) {
+    if (art.length>450000 || art.readUInt32BE(16)!==1200 || art.readUInt32BE(20)!==630) throw Error('Invalid cover')
+  }
   sheet.home=homeArt.toString('base64')
   const week=html.match(/<body data-encore="(\d{4}-\d\d-\d\d)" /)?.[1]
   if (!week) throw Error('Missing encore')

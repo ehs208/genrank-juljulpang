@@ -128,6 +128,16 @@ async function exchangeComparison() {
     assert.equal(await player.locator('#tp-song').isEditable(),false)
     assert.equal(await player.locator('#tp-song').inputValue(),first)
     assert.equal(player.url(),song)
+    // A fast Back can restore the letter before the cafe hashchange arrives.
+    // A late signal for a different address must leave the active draft alone.
+    if (topic==='cafe') {
+      await player.evaluate(()=>{
+        const late=new URL('#cafe',location.href)
+        dispatchEvent(new HashChangeEvent('hashchange',{oldURL:location.href,newURL:late.href}))
+      })
+      assert.equal(await player.locator('#tp-second').count(),1)
+      assert.equal(await player.locator('#tp-second').inputValue(),second)
+    }
   }
   const both=await copyAt(player,'[data-tp=make]')
   assert.deepEqual(readGift(new URL(both).hash),{pair:[0,1],title:first,second,depth:4,order:true,range:'skip'})
@@ -188,7 +198,7 @@ async function localRematch() {
   await tap('[data-scope=skip]')
   await tap('[data-tp=remove-ai]')
   await tap('[data-tp=hand]')
-  assert.match(await el('.sc-turn .tp-evidence-note').innerText(),/합쳐야 역전.*9 대 5/s)
+  assert.match(await el('.sc-turn .tp-evidence-note').innerText(),/9주 합계에선 역전.*v4와 v7 각각에서는 역전이 없어요.*9 대 5/s)
   await tap('[data-second=tie]')
   await tap('[data-second=join]')
   assert.match(await el('#sc-error').innerText(),/제목/)
@@ -268,7 +278,7 @@ async function secondSong() {
   assert.equal(giver.url(),both)
   assert.equal(await a('.tp-plan').count(),0)
   assert.match(await readCalculation(giver),/Microsoft Copilot.*10 대 10/s)
-  assert.match(await a('.tp-compare-brief').innerText(),/합쳐야 지니뮤직 역전.*9 대 5/s)
+  assert.match(await a('.tp-compare-brief').innerText(),/9주 합계에선 지니뮤직 역전.*v4와 v7 각각에서는 역전이 없어요.*9 대 5/s)
   await other.goto(bet)
   await c('[data-second=app0]').tap()
   const pass=await copyAt(other,'[data-second=pass]')
@@ -368,7 +378,7 @@ try{
     if (choice) await $('.tp-verdict').waitFor()
   }
   const listen='[data-tp="listen"]'
-  await p.goto(url)
+  await p.goto(url+'?play')
   await $('#tape:not([inert]) .tp-key').first().waitFor()
   await p.evaluate(()=>document.fonts.ready)
   assert.equal(await $('.tp-duel').getAttribute('href'),'#duel')
@@ -410,6 +420,7 @@ try{
   await matchSymbols()
   assert.equal(await $('.tp-samples td small').count(),10)
   assert.equal(await $('.tp-sample-scope').innerText(),'AI 4곳, 6주 → AI 6곳, 9주')
+  assert.equal(await $('.tp-order-method summary').innerText(),'v4와 v7 각각에서는 역전이 없어요')
   await tap('.tp-order-method summary')
   assert.deepEqual(await $('.tp-order-method tbody td').allInnerTexts(),['7 대 3','8 대 7','0 대 1','2 대 4'])
   assert.deepEqual(await $('.tp-baseline dd').allInnerTexts(),['10 대 5','9 대 8','9 대 5'])
@@ -419,9 +430,10 @@ try{
   await $('[data-omit]').selectOption({label:'Microsoft Copilot (1개)'})
   assert.match(await $('.tp-omission').innerText(),/10 대 10, 동점/)
   await tap('.tp-order-method summary')
-  assert.match(await $('#tp-compare-note').innerText(),/FLO.*10개.*지니뮤직 역전/)
+  assert.match(await $('#tp-compare-note').innerText(),/FLO.*10개.*지니뮤직 역전.*v4와 v7 각각에서는 역전이 없어요/s)
   assert.match(await $('.tp-verdict').innerText(),/붙어 있을 땐 Spotify 7 대 4 승/)
   await tap('[data-scope="all"]')
+  assert.doesNotMatch(await $('#tp-compare-note').innerText(),/역전이 없어요/)
   assert.deepEqual(await $('.tp-board-score b').allInnerTexts(),['14번','19번'])
   assert.equal(await $('.tp-samples tbody tr').count(),33)
   assert.equal(await $('.tp-sample-scope').innerText(),'AI 4곳, 6주 → AI 7곳, 9주')
@@ -838,6 +850,7 @@ try{
   await $('.duet .front').first().waitFor()
   await p.goBack()
   await $('#tape:not([inert]) .tp-key').first().waitFor()
+  assert.equal(p.url(),url+'?play')
   // The same two app totals imply the same question on every entry path.
   const repeat=await visitor()
   const options=()=>repeat.locator('[data-guess]').allInnerTexts()
@@ -856,7 +869,7 @@ try{
   await repeat.locator('.tp-verdict').waitFor()
   await repeat.reload()
   await repeat.locator('#tape:not([inert]) .tp-key').first().waitFor()
-  await repeat.goto(url+'?next=1')
+  await repeat.goto(url+'?play&next=1')
   await repeat.locator('#tape:not([inert]) .tp-key').first().waitFor()
   assert.equal(await two(),'02')
   assert.deepEqual(await options(),['37번','38번','39번'])
@@ -872,15 +885,20 @@ try{
     Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})
     for (const key of ['AudioContext','webkitAudioContext']) Object.defineProperty(window,key,{value:undefined})
   })
-  await blocked.goto(url)
+  await blocked.goto(url+'?play')
   await blocked.locator('#tape:not([inert]) [data-app-id="0"]').tap()
-  assert.match(await blocked.locator('.tp-caution').innerText(),/저장.*사라져요/)
+  const warning=blocked.locator('.tp-decision .tp-caution[role=status]')
+  assert.match(await warning.innerText(),/저장.*새로고침.*첫 답이 사라져요/)
+  assert.ok(await warning.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
   await blocked.locator('.tp-listen-more > summary').tap()
   await blocked.locator(listen).tap()
   assert.match(await blocked.locator('.tp-copy').innerText(),/WAV/)
   assert.match(await blocked.locator('.tp-book summary').innerText(),/맞힌 짝 1개/)
   await blocked.locator('[data-topic=cafe]').tap()
-  await blocked.locator('[data-out-answer]').first().waitFor()
+  await blocked.locator('[data-out-answer]').first().tap()
+  assert.match(await blocked.locator('.out-win .out-warning[role=status]').innerText(),/저장.*사라져요/)
+  const place=decodeURIComponent(new URL(await blocked.locator('[data-out-map]').getAttribute('href')).pathname.split('/').pop())
+  assert.ok(await blocked.getByRole('button',{name:'여기만 복사, '+place+' 약속 문구와 지도 링크'}).isVisible())
   await blocked.locator('[data-topic=side-a]').tap()
   await blocked.locator('.tp-book summary').tap()
   await blocked.locator('[data-pair="01"]').tap()
@@ -888,7 +906,7 @@ try{
   assert.match(await blocked.locator('.tp-turn').innerText(),/내 곡 먼저/)
   // Drafts live only for a same-page detour through the other two tabs.
   const detour=await visitor()
-  await detour.goto(url)
+  await detour.goto(url+'?play')
   await detour.locator('#tape:not([inert]) [data-app-id="1"]').tap()
   await detour.locator('[data-scope="all"]').tap()
   await detour.locator('[data-tp=write]').tap()
@@ -898,6 +916,7 @@ try{
   for (const topic of ['cafe','pizza','side-a']) {
     await detour.locator('[data-topic='+topic+']').tap()
     await detour.locator('[data-topic='+topic+'][aria-current=page]').waitFor()
+    assert.equal(detour.url(),url+(topic==='side-a'?'?play':'#'+topic))
   }
   assert.equal(await detour.locator('#tp-song').inputValue(),'우리 첫 번째')
   assert.equal(await detour.locator('#tp-second').inputValue(),'다음 차례')
@@ -961,7 +980,7 @@ try{
   await detour.locator('.tp-plan button').first().tap()
   await detour.waitForFunction(link=>window.sent?.includes(link),replyUrl)
   assert.doesNotMatch(await detour.evaluate(()=>window.sent),/복사하지 못한|직접 고친/)
-  await detour.goto(url)
+  await detour.goto(url+'?play')
   await detour.reload()
   await detour.locator('#tape:not([inert]) .tp-key').first().waitFor()
   await detour.locator('[data-tp=write]').tap()
@@ -988,9 +1007,10 @@ try{
     await offline.locator('.tp-listen-more > summary').tap()
     assert.match(await offline.locator('.tp-readout').innerText(),/22/)
     assert.equal(requests,0)
-    await offline.goto(url+'?new=1')
+    await offline.goto(url+'?play&new=1')
     await offline.locator('#tape:not([inert]) .tp-key').first().waitFor()
     assert.match(await offline.locator('.tp-monday').innerText(),/키가 없어 9주 모음/)
+    assert.equal(await offline.locator('.tp-duel').evaluate(a=>a.href),url+'?play')
     assert.equal(await offline.locator('[data-app="1"]').inputValue(),'2')
     await offline.locator('[data-guess="38"]').tap()
     assert.match(await offline.locator('.tp-discovery').innerText(),/38번.*51번/s)
@@ -1029,7 +1049,7 @@ try{
     await returner.goto(url+'#apps/01')
     await returner.locator('#tape:not([inert]) [data-app-id="0"]').tap()
     await returner.locator('.tp-verdict').waitFor()
-    await returner.goto(url+'?again=1')
+    await returner.goto(url+'?play&again=1')
     await returner.locator('#tape:not([inert]) .tp-key').first().waitFor()
     if (await again.count()) {
       assert.match(await returner.locator('.tp-again').innerText(),/Spotify.*지니뮤직/)
@@ -1101,7 +1121,7 @@ try{
       assert.ok(await hidden(0)>=4)
     }
     await ears.locator('[data-beat=leave]').tap()
-    assert.equal(new URL(ears.url()).hash,'')
+    assert.equal(ears.url(),url+'?play')
     await ears.locator('[data-tp=live]').tap()
     assert.match(await ears.locator('.tp-ask p').last().innerText(),/AI 한 곳의 추천 순서가 한 박|AI \d+곳 중 \d+곳의 음/)
     assert.equal(await ears.locator('[data-tp=ear]').count(),1)
@@ -1140,11 +1160,45 @@ try{
     assert.ok(await blocked.locator('.bt-note').count()>=8)
   }
   if(process.env.TAPE_DIR){
+    // The printed pair can be answered with either native radio, without JS.
+    const printed=await browser.newPage({...mobile,javaScriptEnabled:false})
+    await printed.goto(url+'#tape')
+    const practice=printed.locator('#tape .tp-practice')
+    assert.ok(await practice.isHidden())
+    await printed.locator('#tape [data-app-id="0"]').tap()
+    assert.match(await practice.innerText(),/정답.*내 곡 먼저.*7 대 4/s)
+    await printed.locator('#tape [data-app-id="1"] input').press('Space')
+    assert.match(await practice.innerText(),/친구 곡 먼저/)
+    assert.doesNotMatch(await practice.innerText(),/내 곡 먼저/)
+    assert.match(await printed.locator('#tape .tp-static').innerText(),/FLO.*10개.*Spotify 10번.*지니뮤직 11번.*33개.*14번.*19번/s)
+    await printed.close()
+    // A failed module must not expose the printed pair as a different game.
+    for (const hash of ['#apps/01','#apps/10']) {
+      const interrupted=await visitor()
+      await interrupted.route('**/app.mjs',r=>r.abort(),{times:1})
+      await interrupted.goto(url+hash)
+      const retry=interrupted.getByRole('button',{name:'게임 다시 열기'})
+      await retry.waitFor()
+      const opening=hash==='#apps/01'
+      assert.equal(await interrupted.locator('#tape .tp-keys').isVisible(),opening)
+      assert.equal(await interrupted.locator('#tp-loading.tp-retry').isVisible(),opening)
+      if (opening) {
+        assert.ok(await interrupted.locator('#tape .tp-keys').evaluate(el=>el.inert))
+        await interrupted.locator('#tape .tp-clue summary').press('Enter')
+        assert.ok(await interrupted.locator('#tape .tp-clue q').isVisible())
+      }
+      await retry.press('Enter')
+      await interrupted.locator('#tape:not([inert]) button[data-app-id="0"]').press('Space')
+      assert.match(await interrupted.locator('.tp-turn').innerText(),/내 곡 먼저/)
+      assert.equal(await retry.count(),0)
+      assert.equal(new URL(interrupted.url()).hash,hash)
+      await interrupted.close()
+    }
     for(const status of [204,429]){
       const compact=await visitor()
       await compact.setViewportSize({width:320,height:568})
       await compact.route('**/data/**',route=>route.fulfill({status,headers:{'Retry-After':'60'}}))
-      await compact.goto(url)
+      await compact.goto(url+'?play')
       await compact.locator('#refresh-note').waitFor()
       assert.ok((await compact.locator('#tape').boundingBox()).width<=320)
       assert.ok(await compact.evaluate(()=>document.documentElement.scrollWidth<=320))
@@ -1153,6 +1207,7 @@ try{
     // Hold the independent game bundle and the edition check in turn. Neither
     // may eat a first tap or overwrite an answer with fresh state on arrival.
     const late=await visitor()
+    await late.clock.install()
     let grantScript, grantStatus
     const script=new Promise(resolve=>grantScript=resolve)
     const status=new Promise(resolve=>grantStatus=resolve)
@@ -1161,13 +1216,17 @@ try{
       await status
       await route.fulfill({status:503,body:'PRIVATE'})
     })
-    await late.goto(url,{waitUntil:'commit'})
+    await late.goto(url+'?play',{waitUntil:'commit'})
     await late.locator('[data-music] [data-tp=live][disabled]').waitFor()
     await late.locator('[data-app-id="0"]').tap()
     await late.locator('#tape .tp-key input[value=app0]:checked').waitFor({state:'attached'})
     assert.match(await late.locator('#tp-loading').innerText(),/답을 골랐어요/)
+    await late.clock.fastForward(8100)
+    await late.locator('#tp-loading.tp-retry button').waitFor({timeout:12000})
+    assert.equal(await late.locator('#tape input:checked').inputValue(),'app0')
     grantScript()
     await late.locator('.tp-out').waitFor()
+    assert.equal(await late.locator('.tp-retry').count(),0)
     assert.match(await late.locator('.tp-verdict').innerText(),/내 곡 먼저.*정답.*Spotify/s)
     await late.locator('.tp-listen-more > summary').tap()
     await late.locator('[data-depth="6"]').tap()
@@ -1189,7 +1248,7 @@ try{
       const delay=async route=>{await hold;await route.continue()}
       await cold.route('**/lib/start.mjs',delay)
       await cold.route('**/app.mjs',delay)
-      await cold.goto(url+hash,{waitUntil:'commit'})
+      await cold.goto(url+(hash||'?play'),{waitUntil:'commit'})
       const first=cold.locator('.tp-key[data-app-id="0"]')
       if(hash==='#apps/21'){
         await first.waitFor({state:'attached'})
@@ -1275,6 +1334,7 @@ try{
       await next.tap()
       await old.locator('#tape:not([inert]) .tp-key').first().waitFor()
       assert.ok((await old.locator('.tp-caution').innerText()).includes(past.week))
+      assert.equal(await old.locator('.tp-caution a').evaluate(a=>a.href),url+'?play')
       const chosen=await old.locator('[data-app]').evaluateAll(items=>items.map(item=>item.selectedOptions[0].text))
       if(title!=='다음 짝')assert.ok(chosen.includes(title))
       await old.locator('[data-tp=write]').tap()

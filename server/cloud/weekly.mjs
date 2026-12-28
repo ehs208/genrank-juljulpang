@@ -14,10 +14,21 @@ import { chooseWeek } from '../site/monday.mjs'
 import { openingStudy } from '../../public/lib/game.mjs'
 
 // The source labels its run with Sunday. The game switches at 09:00 Monday KST.
-export function targetWeek(time) {
-  const week=sunday(time)
-  return time>=startKST(week)+DAY+9*HOUR ? week : sunday(time-7*DAY)
+const openingDelay=DAY+9*HOUR
+export function collectionStart(time) {
+  return startKST(sunday(time))+openingDelay
 }
+
+export function targetWeek(time) {
+  return sunday(time-openingDelay)
+}
+
+// Only these outcomes can be saved alongside the quota counters or shown
+// to a player. Never persist an exception message or an upstream response.
+const notices=new Map([
+  ['no-game','incomplete'],['timeout','delayed'],['pending','waiting'],
+  ['quota','limited'],['rate-limit','limited'],['retained','failed']
+])
 
 export const schema=`CREATE TABLE IF NOT EXISTS publication (
   slot INTEGER PRIMARY KEY CHECK(slot=1), week TEXT NOT NULL, current_json TEXT NOT NULL,
@@ -93,9 +104,14 @@ export async function read(db) {
       (previous!==null && (!isPreviousWeek(previous.week,row.week) ||
         !validBoard(previous,previous.reference,time)))) throw Error('Invalid saved edition')
   if (opener?.duel && !openingMatches(current,opener.duel)) throw Error('Invalid saved duet')
-  const limited=row.retry>0 && !row.ticket && JSON.parse(row.budget).retryAt===row.retry
+  let notice
+  if (row.retry>0 && !row.ticket) {
+    const {lastResult,retryAt}=JSON.parse(row.budget)
+    // Publications saved before lastResult only have the counters and retry time.
+    notice=notices.get(lastResult) || (retryAt===row.retry?'limited':row.failures>0?'failed':'waiting')
+  }
   return {current:publicBoard(current),previous:previous && publicBoard(previous),opener,
-    retry:row.retry,failed:row.failures>0,checking:!!row.ticket,limited}
+    retry:row.retry,checking:!!row.ticket,notice,failed:notice==='failed',limited:notice==='limited'}
 }
 
 export async function collect({key,budget,now=Date.now,fetchImpl=fetch,links={}}) {
@@ -119,8 +135,9 @@ export async function collect({key,budget,now=Date.now,fetchImpl=fetch,links={}}
     if (failed.length) throw failed.sort((a,b)=>(b.reason.retryAt||0)-(a.reason.retryAt||0))[0].reason
     parts.push(...group.map(x=>x.value))
   }
+  if (week!==sunday(now())) throw new SourceError('pending')
   const board={state:'cached',reason:'',...makeBoard(assemble(week,parts))}
-  if (week!==sunday(now()) || !validBoard(board,'',now()) || !canStart(board)) throw new SourceError('no-game')
+  if (!validBoard(board,'',now()) || !canStart(board)) throw new SourceError('no-game')
   return board
 }
 
@@ -151,13 +168,14 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
   if (!prior || prior.week>=target || time<prior.retry) return 'unchanged'
   const budget=JSON.parse(prior.budget)
   if (!validBudget(budget)) throw Error('Invalid quota')
+  delete budget.lastResult
   const {reserved,retry}=batchWindow(budget,time)
   if (retry>time) {
     // No requests left this worker. Keep the real counters and defer only
     // if nobody claimed the batch or published it since our read.
     const hold=await db.prepare(`UPDATE publication SET retry=?,budget=?,ticket='',failures=0
       WHERE slot=1 AND week=? AND retry=? AND budget=?`)
-      .bind(retry,JSON.stringify({...budget,retryAt:retry}),prior.week,prior.retry,prior.budget).run()
+      .bind(retry,JSON.stringify({...budget,retryAt:retry,lastResult:'quota'}),prior.week,prior.retry,prior.budget).run()
     return hold.meta.changes?'quota':'busy'
   }
   const ticket=randomUUID()
@@ -173,13 +191,14 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
     const old=prior.week===sunday(time-7*DAY) ? JSON.parse(prior.current_json) : null
     encoded=publication(next,old,links)
   } catch (error) {
-    const pending=error.reason==='pending'
+    const lastResult=notices.has(error.reason)?error.reason:'retained'
+    const pending=lastResult==='pending'
     const failures=pending?0:Math.min(4,prior.failures+1)
     const retry=Math.max(now()+HOUR*(pending?1:Math.min(6,2**(failures-1))),
       Number.isSafeInteger(error.retryAt)?error.retryAt:0,budget.retryAt)
-    await db.prepare('UPDATE publication SET retry=?,ticket=?,budget=?,failures=? WHERE slot=1 AND ticket=?')
-      .bind(retry,'',JSON.stringify(budget),failures,ticket).run()
-    return pending?'pending':'retained'
+    const saved=await db.prepare('UPDATE publication SET retry=?,ticket=?,budget=?,failures=? WHERE slot=1 AND ticket=?')
+      .bind(retry,'',JSON.stringify({...budget,lastResult}),failures,ticket).run()
+    return saved.meta.changes?lastResult:'busy'
   }
   const published=await db.prepare(`UPDATE publication SET
     previous_json=CASE WHEN week=? THEN json_set(current_json,'$.state','archive','$.reason','previous') ELSE NULL END,

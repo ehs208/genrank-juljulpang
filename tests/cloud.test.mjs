@@ -201,6 +201,20 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   assert.equal(b.week,current)
   assert.equal('opener' in b,false)
   const start=await (await open('')).text()
+  const play=await (await open('?play')).text()
+  assert.ok(play.includes('<title>첫 곡 내기 | 줄줄팡!</title>'))
+  assert.ok(play.includes('content="'+site+'og/first-song.png"'))
+  assert.equal(await (await open('?replay')).text(),start)
+  assert.equal(await (await open('?play','HEAD')).text(),'')
+  assert.equal(await (await open('og/first-song.png')).text(),'original')
+  assert.equal((await open('og/first-song2.png')).status,404)
+  const staticEnv={EDITION:db,ASSETS:{fetch:async()=>new Response(start)}}
+  const cached=pages({site,template,baseline:b.reference,now:()=>clock})
+  assert.equal(await (await cached.fetch(new Request(site+'?play'),staticEnv,ctx)).text(),play)
+  const offline={...staticEnv,EDITION:null}
+  const backup=await (await cached.fetch(new Request(site+'?play'),offline,ctx)).text()
+  assert.match(backup,/첫 곡 내기/)
+  assert.ok(backup.includes('content="'+site+'og/first-song.png"') && backup.includes('예비판'))
   const first=buildRun(b)[0]
   assert.ok(start.includes(b.questions.find(q=>q.topic===first.topic).question))
   assert.doesNotMatch(start,/class="fork-paths"|누르는 순서 보기|부터 최소 [0-9]+번/)
@@ -282,6 +296,114 @@ test('새 측정 확인, 지연, 오류와 새 판 준비를 구별하고 직전
   const old=await open(base.reference)
   assert.equal(old.state,'archive')
   assert.deepEqual(old.update,{state:'ready'})
+})
+
+test('완료된 측정의 답 부족과 수집 시간 초과를 구별하고 두 판을 그대로 보존한다',async t=>{
+  const {refresh,read}=await service()
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const {db,base}=await setup(t)
+  await refresh({db,key:token,now:()=>now,fetchImpl:replies()})
+  const saved=await read(db)
+  const week=sunday(now+7*DAY)
+  let clock=now+7*DAY
+  const calls=[],jobs=[]
+  const site='https://example.org/'
+  const env={EDITION:db,GENRANK_API_KEY:token}
+  const open=async(ref='current')=>{
+    const response=await pages({site,now:()=>clock,fetchImpl}).fetch(
+      new Request(site+'data/'+ref+'.json'),env,{waitUntil:p=>jobs.push(p)})
+    return response.json()
+  }
+  const retained=async(state,retryAt)=>{
+    await Promise.all(jobs.splice(0))
+    const before=calls.length
+    for (const ref of ['current',saved.current.reference]) {
+      assert.deepEqual(await open(ref),{...saved.current,update:{state,retryAt}})
+    }
+    assert.deepEqual(await open(base.reference),{...saved.previous,update:{state:'ready'}})
+    const row=await read(db)
+    assert.deepEqual(row.opener,saved.opener)
+    assert.equal(row.checking,false)
+    assert.equal(calls.length,before)
+    assert.equal(jobs.length,0)
+    clock=retryAt
+  }
+  // The run completed, but only two of the eight questions have results.
+  let fetchImpl=replies({calls,week,overrides:slug=>SLUGS.indexOf(slug)>=2?
+    Response.json({code:'WEEK_NOT_MEASURED'},{status:404}):null})
+  assert.deepEqual((await open()).update,{state:'checking'})
+  await retained('incomplete',clock+HOUR)
+  assert.deepEqual(calls,['runs',...SLUGS])
+
+  t.mock.timers.enable({apis:['setTimeout']})
+  let started
+  const waiting=new Promise(resolve=>{started=resolve})
+  fetchImpl=async(url,{signal})=>new Promise((resolve,reject)=>{
+    started(signal)
+    signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true})
+  })
+  assert.deepEqual((await open()).update,{state:'checking'})
+  const signal=await waiting
+  assert.deepEqual((await open()).update,{state:'checking'})
+  assert.equal(jobs.length,1)
+  t.mock.timers.tick(5000)
+  assert.equal(signal.aborted,true)
+  await retained('delayed',clock+2*HOUR)
+  t.mock.timers.reset()
+
+  fetchImpl=replies({calls,week,overrides:()=>new Response(null,{status:429,headers:{'Retry-After':'18000'}})})
+  await open()
+  await retained('limited',clock+5*HOUR)
+  fetchImpl=replies({calls,week})
+  await open()
+  await Promise.all(jobs)
+  const latest=await open()
+  assert.equal(latest.week,week)
+  assert.equal(latest.update,undefined)
+  assert.equal((await read(db)).notice,undefined)
+  assert.deepEqual(await open(saved.current.reference),{...saved.current,state:'archive',reason:'previous',update:{state:'ready'}})
+})
+
+test('이전 형식의 재시도 정보와 알 수 없는 결과값은 기존 판에 안전한 안내만 덧붙인다',async t=>{
+  const {db,base}=await setup(t)
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const site='https://example.org/'
+  const client=pages({site,now:()=>now,fetchImpl:replies()})
+  const retryAt=now+HOUR
+  for (const [failures,extra,state] of [
+    [0,{},'waiting'],[1,{},'failed'],[0,{retryAt},'limited'],[1,{lastResult:'PRIVATE'},'failed']
+  ]) {
+    await db.prepare('UPDATE publication SET retry=?,failures=?,budget=? WHERE slot=1')
+      .bind(retryAt,failures,JSON.stringify({...emptyBudget(now),...extra})).run()
+    const response=await client.fetch(new Request(site+'data/current.json'),
+      {EDITION:db,GENRANK_API_KEY:token},{waitUntil(){assert.fail('unexpected refresh')}})
+    assert.deepEqual(await response.json(),{...base,update:{state,retryAt}})
+  }
+})
+
+test('지난 측정을 놓쳐도 새 주 수집이 열리기 전에는 확인 중으로 표시하지 않는다',async t=>{
+  const {db,base}=await setup(t)
+  const {refresh}=await service()
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const site='https://example.org/'
+  const retryAt=now+7*DAY
+  let clock=retryAt-DAY-9*HOUR-1
+  // An otherwise valid collection finishes just after Sunday midnight KST.
+  const fetchImpl=replies({overrides:slug=>{if (slug===SLUGS.at(-1)) clock++}})
+  assert.equal(await refresh({db,key:token,now:()=>clock,fetchImpl}),'pending')
+  const calls=[],jobs=[]
+  const client=pages({site,now:()=>clock,fetchImpl:replies({calls,week:sunday(retryAt)})})
+  const open=async()=> (await client.fetch(new Request(site+'data/current.json'),
+    {EDITION:db,GENRANK_API_KEY:token},{waitUntil:p=>jobs.push(p)})).json()
+  assert.deepEqual(await open(),{...base,update:{state:'waiting',retryAt}})
+  clock=retryAt-1
+  assert.deepEqual(await open(),{...base,update:{state:'waiting',retryAt}})
+  assert.equal(jobs.length,0)
+  clock=retryAt
+  assert.deepEqual((await open()).update,{state:'checking'})
+  await Promise.all(jobs)
+  assert.deepEqual(calls,['runs',...SLUGS])
+  assert.equal((await open()).week,sunday(retryAt))
 })
 
 test('한 묶음을 받을 수 없으면 호출을 차감하지 않고 다음 접속 시각까지 기다린다',async t=>{
@@ -413,4 +535,40 @@ test('두 주의 저장 행에 내부 관리 필드가 들어가도 공개용 �
   const result=await read(db)
   assert.deepEqual(result.current,expected.current)
   assert.deepEqual(result.previous,expected.previous)
+})
+
+test('다른 주제가 갱신돼도 섬이 빠진 주에는 실제로 보이는 보관판을 검색과 공유에 쓴다',async t=>{
+  const {readFile}=await import('node:fs/promises')
+  const {pages}=await import('../server/cloud/pages.mjs')
+  const {pagePlan}=await import('../server/site/model.mjs')
+  const {catalog}=await import('../public/lib/catalog.mjs')
+  const {islandWeek,slate}=await import('../public/lib/trip.mjs')
+  const {refresh,read}=await service()
+  const {db,base}=await setup(t)
+  const site='https://example.org/'
+  const template=await readFile(new URL('../public/index.html',import.meta.url),'utf8')
+  const calls=[]
+  const fetchImpl=replies({calls,overrides:slug=>slug===catalog.island?
+    Response.json({code:'WEEK_NOT_MEASURED'},{status:404}):null})
+  await refresh({db,key:token,now:()=>now,fetchImpl})
+  assert.deepEqual(calls,['runs',...SLUGS])
+  const row=await read(db)
+  assert.equal(row.current.week,current)
+  assert.equal(islandWeek(row.current),null)
+  assert.equal(row.previous.week,prior)
+  const saved=slate(islandWeek(row.previous))
+  const client=pages({site,template,baseline:base.reference,now:()=>now,fetchImpl})
+  const response=await client.fetch(new Request(site),{EDITION:db,GENRANK_API_KEY:token},
+    {waitUntil(){assert.fail('이미 새 주를 확인했습니다')}})
+  assert.equal(response.status,200)
+  const html=await response.text()
+  const plan=pagePlan(row.current,row.previous)
+  const home=plan.find(p=>p.kind==='home')
+  assert.ok(home.description.startsWith(prior+' 측정 보관판.'))
+  assert.ok(home.description.includes('섬 '+saved.places.length+'곳에서 '+saved.size+'곳'))
+  assert.ok(html.includes('selected>'+prior+' 측정'))
+  for(const field of ['name="description"','property="og:description"']) {
+    assert.ok(html.includes(field+' content="'+home.description+'"'),field)
+  }
+  assert.ok(html.includes('property="og:image:alt" content="'+home.title+' / '+home.description+'"'))
 })

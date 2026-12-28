@@ -4,12 +4,13 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import { siteHeaders } from '../web.mjs'
+import { playDocument } from './html.mjs'
 
 const mime={
   html:'text/html; charset=utf-8', css:'text/css; charset=utf-8', mjs:'text/javascript; charset=utf-8',
   woff2:'font/woff2', png:'image/png', svg:'image/svg+xml', xml:'application/xml', txt:'text/plain; charset=utf-8', json:'application/json'
 }
-const permitted=/^(?:(?:(?:category|question)\/[a-z]+\/|brand\/[a-z]+\/[0-9a-f]{12}\/)?index\.html|style\.css|tape\.css|jua\.(?:woff2|txt)|icon\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|sitemap\.xml|og\/[a-z0-9-]+\.png|encore\/\d{4}-\d\d-\d\d\.json|data\/(?:current|[0-9a-f]{20})\.json)$/
+const permitted=/^(?:(?:(?:category|question)\/[a-z]+\/|brand\/[a-z]+\/[0-9a-f]{12}\/)?index\.html|style\.css|tape\.css|trip\.css|jua\.(?:woff2|txt)|icon\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|sitemap\.xml|og\/[a-z0-9-]+\.png|encore\/\d{4}-\d\d-\d\d\.json|data\/(?:current|[0-9a-f]{20})\.json)$/
 
 export async function preview(dir,port=4173) {
   const root=await realpath(dir)
@@ -32,7 +33,11 @@ export async function preview(dir,port=4173) {
     if (path.startsWith(start)) {
       const name=path.slice(start.length)+(path.endsWith('/')?'index.html':'')
       if (permitted.test(name)) {
-        try { return send(200,name.split('.').at(-1),await asset(name)) } catch { /* Missing or unsafe. */ }
+        try {
+          const raw=await asset(name)
+          const play=name==='index.html' && new URL(req.url,'http://localhost').searchParams.has('play')
+          return send(200,name.split('.').at(-1),play?Buffer.from(playDocument(raw.toString())):raw)
+        } catch { /* Missing or unsafe. */ }
       }
     }
     send(404,'html',error)

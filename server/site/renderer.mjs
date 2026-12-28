@@ -28,8 +28,7 @@ export async function renderer(assets) {
     const available=await page.evaluate(async()=>{
       const {stageView}=await import('/lib/view.mjs')
       const {duelStage}=await import('/lib/duetview.mjs')
-      const {cassette}=await import('/lib/tapeart.mjs')
-      const {fixed}=await import('/lib/tape.mjs')
+      const {ferry,pennant}=await import('/lib/ferry.mjs')
       await document.fonts.load('400 50px Jua','줄줄팡 음악 앱')
       const {initial}=await import('/lib/game.mjs')
       const {jellyDefs,jelly,wordmark}=await import('/lib/art.mjs')
@@ -43,9 +42,24 @@ export async function renderer(assets) {
       if (glyph('한')===glyph('글')) return false
       document.body.innerHTML=jellyDefs()+'<section class="copy"><div class="logo">'+wordmark()+
         '</div><b></b><p></p><small></small></section><div class="toy"></div>'
-      globalThis.draw=({board,level,code,focus,title,subtitle,duel})=>{
+      const oldLogo=document.querySelector('.logo').innerHTML
+      const {cassette}=await import('/lib/tapeart.mjs')
+      globalThis.songCard=async()=>{
+        document.body.className='song-cover'
+        document.querySelector('.logo').innerHTML=oldLogo
+        const title=document.querySelector('.copy b')
+        title.style.fontSize='81px'
+        title.textContent='첫 곡 내기'
+        document.querySelector('.copy p').textContent='맞히면 내 곡, 틀리면 친구 곡'
+        document.querySelector('.copy small').textContent='음악 앱 추천 퀴즈    /    출처: GenRank.com'
+        document.querySelector('.toy').innerHTML=cassette([2,0],false,'A',true)
+        await document.fonts.ready
+      }
+      globalThis.draw=({board,level,code,focus,title,subtitle,duel,landing})=>{
+        const travel=!!(duel || landing)
         const copy=document.querySelector('.copy'), toy=document.querySelector('.toy')
-        document.body.classList.toggle('tape-cover',!!duel)
+        document.body.classList.toggle('trip-cover',travel)
+        copy.querySelector('.logo').innerHTML=travel?pennant+'줄줄팡!':oldLogo
         const label=copy.querySelector('b')
         label.textContent=title
         label.style.fontSize='70px'
@@ -53,14 +67,17 @@ export async function renderer(assets) {
         if (label.scrollHeight>166||label.scrollWidth>label.clientWidth) throw Error('Long title')
         copy.querySelector('p').textContent=subtitle
         copy.querySelector('small').textContent='측정 주 '+board.week+'   /   출처: GenRank.com'
-        if (!level) { toy.innerHTML=jelly(2); return '' }
-        const view=duel?duelStage(board,duel.match):stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
-        if (!duel) view.update(initial(level))
-        const frame=view.root.outerHTML
-        if (duel) {
-          const pair=[0,1]
-          toy.innerHTML=cassette(pair,false,'A',true)
-          copy.querySelector('small').textContent='측정 주 '+fixed.first+' ~ '+fixed.last+'   /   출처: GenRank.com'
+        if (!level && !travel) { toy.innerHTML=jelly(2); return '' }
+        const view=!level?null:duel?duelStage(board,duel.match):stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
+        if (view && !duel) view.update(initial(level))
+        const frame=view?.root.outerHTML || ''
+        if (landing) {
+          toy.innerHTML=ferry
+        } else if (duel) {
+          // The selected places live in a private fragment. The same picture
+          // must fit every ballot, even when opened after a weekly refresh.
+          toy.innerHTML=ferry
+          copy.querySelector('small').textContent='AI 추천으로 만드는 여행 투표    /    출처: GenRank.com'
         } else toy.replaceChildren(view.root.querySelector('.machine'))
         return frame
       }
@@ -68,18 +85,22 @@ export async function renderer(assets) {
     })
     if (!available) throw Error('Korean font required')
     return {
+      async song() {
+        await page.evaluate(()=>globalThis.songCard())
+        return page.screenshot({type:'png',animations:'disabled'})
+      },
       async covers(boards) {
         const {prepareCards}=await import('../cloud/paint.mjs')
         return prepareCards(page,boards)
       },
       async draw(board,pageData) {
-        const {kind,question,level,item,code,label}=pageData
+        const {kind,question,level,item,code,label,landing}=pageData
         const topic=topicsKO[question.topic]
-        const title=kind==='home'?'여행 첫 곡, 누가 고를까?':kind==='category'?label:
+        const title=landing?landing.name || '친구들과 떠나는 섬 여행':kind==='home'?'우리 이번엔 어느 섬으로 갈까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
-        const subtitle=kind==='home'?'맞히면 내 곡, 틀리면 친구 곡!':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
+        const subtitle=landing?(item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'):kind==='home'?'단톡방에 올릴 섬을 골라요':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
-          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel
+          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel,landing
         })
         const png=await page.screenshot({type:'png',animations:'disabled'})
         return {frame,png}
@@ -104,10 +125,20 @@ const styles=`
   .tile .label{font-family:inherit}
   .pointer{display:none}
   .front{pointer-events:none}
-  body.tape-cover{background:#fff5d9;color:#33233e}
-  .tape-cover .copy b{font-family:Jua,system-ui,sans-serif;font-weight:400;line-height:1.12;letter-spacing:-.02em}
-  .tape-cover .logo{width:298px}
-  .tape-cover .copy p{background:#ffcf52;font-size:30px;border-radius:15px}
-  .tape-cover .copy small{font-size:19px}
-  .tape-cover .toy{width:505px;padding:0;background:none;border-radius:0;box-shadow:none;transform:rotate(-5deg)}
+
+  body.song-cover{background:#fff5d9;color:#33233e}
+  .song-cover .logo{width:300px}
+  .song-cover .copy b{font-family:Jua,sans-serif;font-weight:400}
+  .song-cover .copy p{color:#554254;background:none;padding:0}
+  .song-cover .copy small{color:#68465a;margin-top:28px}
+  .song-cover .toy{width:550px;padding:0;background:none;box-shadow:none;transform:rotate(6deg)}
+  body.trip-cover{background:#faf9f5;color:#192533}
+  .trip-cover .copy{gap:23px;width:559px}
+  .trip-cover .logo{transform:none;display:flex;align-items:center;gap:15px;font:850 44px system-ui,sans-serif;color:#124697;margin:0;letter-spacing:-.05em}
+  .trip-cover .logo svg{width:73px;height:66px}
+  .trip-cover .copy b{font:820 76px/1.12 system-ui,sans-serif;letter-spacing:-.05em;white-space:normal;text-wrap:balance}
+  .trip-cover .copy p{background:none;font:600 35px system-ui,sans-serif;padding:0;color:#435563}
+  .trip-cover .copy small{font-size:21px;margin-top:32px;font-weight:500;color:#485461}
+  .trip-cover .toy{width:535px;padding:0;background:none;border-radius:0;box-shadow:none;transform:translateY(38px)}
+  .trip-cover .toy svg{width:100%;height:auto}
 `

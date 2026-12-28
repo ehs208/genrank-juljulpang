@@ -3,7 +3,7 @@ import test from 'node:test'
 import {DatabaseSync} from 'node:sqlite'
 import {counter,entryKind,journey,screenGroup,steps} from '../public/lib/usage.mjs'
 import {pages} from '../server/cloud/pages.mjs'
-import {schema,requestStep} from '../server/cloud/usage.mjs'
+import {schema,requestStep,stepFrom} from '../server/cloud/usage.mjs'
 
 const site='https://example.org/'
 const send=(code,headers={},options={})=>new Request(site+(options.path||'usage'),{
@@ -12,17 +12,104 @@ const send=(code,headers={},options={})=>new Request(site+(options.path||'usage'
 
 test('entry categories follow the game links and never include their payload',()=>{
   const cases={
-    home:[''],fixed:['#side-a'],beat:['#beat'],apps:['#apps/01'],
+    home:[''],fixed:['#side-a'],beat:['#beat'],apps:['#apps/01'],trip:['#trip/1/바닷가/abc','#trip/invalid'],
     cafe:['#cafe','#cafe/0123456789ab'],pizza:['#pizza'],
     song:['#tape/2/01~4!near/첫째/둘째','#tape/1/01~4/첫곡'],turn:['#tape/1/01~4!near!pick'],
     quiz:['#tape/1/01~4!near'],puzzle:['#duel','#solo','#monday','#trio','#dig','#pair','#bluff',
       '#encore-2026-12-20','#trio-2026-12-20','#p3/0123456789ab01234567/1','#mix/2026-12-20/0/2000112.220100.000112.220100'],
-    other:['#puzzle-notes','#mixing','#duelist','#unknown/개인정보','#apps-at-home']
+    other:['#puzzle-notes','#mixing','#duelist','#unknown/개인정보','#apps-at-home','#triptych/1']
   }
   for (const [name,fragments] of Object.entries(cases)) for (const fragment of fragments) {
     const kind=entryKind(fragment)
     assert.equal(kind,name)
     assert.ok(steps.includes('entry_'+kind))
+  }
+  assert.equal(entryKind('','?play'),'play')
+  assert.equal(entryKind('','?a=play&play=1'),'play')
+  assert.equal(entryKind('','?replay'),'home')
+  assert.equal(entryKind('#apps/01','?play'),'apps')
+  assert.equal(entryKind('#trip/1/abc','?play'),'trip')
+})
+
+test('trip links and actions use fixed labels without votes, places or link text',()=>{
+  const visits=['open','received','edit','ready','revisit','stale','sent','vote','answer','evidence',
+    'changed_week','impossible','fallback','map','tally','result','source','manual','play'].map(k=>'trip_'+k)
+  const actions=['skip','pin','options','swap','limits','restrict','drive','road_source','areas','batch','repoll','picture','decline','trade','prefer','editions','undo','reset','copy','share','week','filter','more','restore','vote','map'].map(k=>'act_trip_'+k)
+  const hits=[]
+  const hit=counter(code=>hits.push(code),'landscape')
+  for (const step of [...visits,...actions,'entry_trip','entry_play']) {
+    const code=step+'.landscape'
+    assert.deepEqual(stepFrom(send(code)),[step,'landscape'])
+    for (let i=0;i<15;i++) hit(step)
+    assert.equal(hits.filter(k=>k===code).length,actions.includes(step)?12:1)
+  }
+  for (const step of ['trip_abc','trip_vote_1','act_trip_map_123','trip_source.foo','trip_exit_secret','trip_received/#abc']) {
+    hit(step)
+    assert.equal(stepFrom(send(step+'.landscape')),undefined)
+  }
+  assert.equal(hits.length,visits.length+12*actions.length+2)
+})
+
+test('leaving a trip reports only the last stage, including edits after a successful share',()=>{
+  for (const [phase,events] of [
+    ['start',[]],['edit',['trip_edit','act_trip_pin']],['ready',['trip_edit','trip_ready','trip_manual']],
+    ['sent',['trip_ready','act_trip_copy','trip_sent','trip_source']],
+    ['received',['trip_received','trip_evidence']],['answer',['trip_received','trip_vote','act_trip_vote','trip_answer','trip_map']],
+    ['edit',['trip_edit','trip_sent','trip_edit']],['start',['trip_sent','act_trip_reset']]
+  ]) {
+    const hits=[]
+    const hit=journey(counter(k=>hits.push(k),'narrow'))
+    for (const step of ['trip_open',...events,'exit','exit']) hit(step)
+    assert.deepEqual(hits.filter(k=>k.includes('_exit_')),['trip_exit_'+phase+'.narrow'])
+  }
+  const hits=[]
+  const hit=journey(counter(k=>hits.push(k),'wide'))
+  for (const step of ['trip_open','trip_received','trip_play','music_open','music_pick','exit']) hit(step)
+  assert.deepEqual(hits,['trip_open.wide','trip_received.wide','trip_play.wide','music_open.wide','music_pick.wide','music_exit_picked.wide'])
+})
+
+test('trip controls report once and only source clicks also reach the shared total',async t=>{
+  const calls=[],events={}
+  const listen=(name,handler)=>{ events[name]=handler }
+  class Control {
+    constructor(source=false) { this.source=source }
+    closest(selector) {
+      if (this.source) return selector.includes('www.genrank.com/')?this:null
+      return selector.includes('[data-choice]')?this:null
+    }
+  }
+  const env={
+    location:new URL(site+'?from=private#trip/1/private'),
+    window:{innerWidth:390,innerHeight:844,addEventListener:listen},
+    document:{hidden:true,documentElement:{dataset:{trip:''}},addEventListener:listen},
+    navigator:{},Element:Control,fetch:(url,opts)=>calls.push([url,opts])
+  }
+  for (const [name,value] of Object.entries(env)) {
+    const prior=Object.getOwnPropertyDescriptor(globalThis,name)
+    Object.defineProperty(globalThis,name,{value,configurable:true})
+    t.after(()=>prior?Object.defineProperty(globalThis,name,prior):delete globalThis[name])
+  }
+  const {startUsage,reached,action}=await import('../public/lib/usage.mjs?trip')
+  startUsage(env.location.origin)
+  reached('trip_open')
+  reached('trip_received')
+  events.click({target:new Control()})
+  action('trip_vote')
+  reached('trip_vote')
+  reached('trip_answer')
+  events.click({target:new Control(true)})
+  reached('trip_source')
+  events.pagehide()
+  assert.deepEqual(calls.map(([,opts])=>opts.headers['X-Play-Step']),[
+    'entry_trip','js_home','trip_open','trip_received','act_trip_vote','trip_vote','trip_answer',
+    'source','trip_source','trip_exit_answer'
+  ].map(k=>k+'.narrow'))
+  for (const [url,opts] of calls) {
+    assert.equal(url,'/usage')
+    assert.equal(opts.body,undefined)
+    assert.equal(opts.credentials,'omit')
+    assert.equal(opts.referrerPolicy,'no-referrer')
+    assert.deepEqual(Object.keys(opts.headers),['X-Play-Step'])
   }
 })
 

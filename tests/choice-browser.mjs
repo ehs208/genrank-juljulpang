@@ -118,7 +118,7 @@ async function slowStorage(early) {
       let release
       const blocked=new Promise(resolve=>release=resolve)
       await p.route('**/app.mjs',async route=>{await blocked;await route.continue()})
-      await p.goto(url,{waitUntil:'commit'})
+      await p.goto(url+'?play',{waitUntil:'commit'})
       try {await p.locator('label'+seat).tap()} finally {release()}
     } else {
       await p.goto(url+'#apps/01')

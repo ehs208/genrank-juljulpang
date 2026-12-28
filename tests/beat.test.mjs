@@ -33,7 +33,9 @@ test('두 주에 같은 질문에 답한 AI를 이름으로 맞춘다',()=>{
   assert.deepEqual(restoreTrack(now,before),weeks)
   assert.deepEqual(alignWeeks(now,{...past,rows:past.rows.toReversed()}),weeks)
   assert.equal(weeks.rows.length,6)
-  assert.deepEqual(hiddenMoves(weeks),{total:15,stable:15,different:15})
+  const absent=allPairs.filter(pair=>weeks.rows.every(days=>days.every(row=>
+    !pair.every(app=>row.ranks[app]>=1 && row.ranks[app]<=3)))).length
+  assert.deepEqual(hiddenMoves(weeks),{total:15,stable:15,different:15,absent})
   for(const older of [null,asWeek(days.at(-3)),{...past,slug:'other'},{...past,question:'?'},
     {...past,rows:[past.rows[0],past.rows[0]]},{...past,rows:past.rows.map(r=>({...r,version:'8.0'}))}]){
     assert.equal(alignWeeks(now,older),null)

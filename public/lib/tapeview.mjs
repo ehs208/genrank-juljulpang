@@ -30,9 +30,24 @@ const symbols={
 export function topicTabs(current='side-a') {
   return `<nav class="tp-choices" aria-label="친구와 정할 것">
     ${[['side-a','첫 곡'],['cafe','카페'],['pizza','피자']].map(([key,label])=>
-      `<a data-topic="${key}" href="#${key==='side-a'?'':key}"${key===current?' aria-current="page"':''}>
+      `<a data-topic="${key}" href="${key==='side-a'?'?play':'#'+key}"${key===current?' aria-current="page"':''}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">${symbols[key]}</svg>${label}</a>`).join('')}
   </nav>`
+}
+
+// With scripts off the two native radio buttons still settle one practice round.
+function printedBet(order,pair) {
+  if (!order) return ''
+  const lead=pair.indexOf(order.leader)
+  const answer=i=>lead===i?'정답! 내 곡 먼저':'아쉽다! 친구 곡 먼저'
+  return `<noscript>
+    <div class="tp-practice" role="status">
+      <strong class="tp-paper-left">${answer(0)}</strong>
+      <strong class="tp-paper-right">${answer(1)}</strong>
+      <p>나란히 나온 답 ${order.together.length}개에서 ${apps[order.leader].short} ${order.close[lead]} 대 ${order.close[1-lead]} 승!</p>
+    </div>
+    <p class="tp-unplugged">기본 두 앱으로 한 판 해 봐요. 기록은 남지 않아요.</p>
+  </noscript>`
 }
 
 function ask(m,stats,order,challenge) {
@@ -50,7 +65,7 @@ function ask(m,stats,order,challenge) {
       `<button type="button" class="tp-key" data-tp="count" data-guess="${n}">${n}번</button>`).join(''):
     option('yes',pickIcon(true)+'있다')+option('no',pickIcon(false)+'없다')
   return `<p id="tp-question" class="tp-stakes">${question}</p>
-    <div class="tp-keys${order?' tp-twins':''}" role="group" aria-labelledby="tp-question">${keys}</div>`
+    <div class="tp-keys${order?' tp-twins':''}" role="group" aria-labelledby="tp-question">${keys}</div>${m.plain?printedBet(order,m.pair):''}`
 }
 
 // A mark represents the first app in one of the original answers.
@@ -151,10 +166,11 @@ function explanation(side,stats) {
   const {total,full}=stats
   return `<details class="tp-method"><summary>어떻게 셌나요?</summary>
     <p>1주에 1초씩, 그 주의 답변을 차례로 연주해요. 노란 칸은 고른 순위에서 처음 만난 답이고, 민트색 칸은 그보다 앞에서 만난 답이에요. 주간판은 한 주를 3초로 늘려요. 순위가 높을수록 각 악기의 높은 음이 나요. 둘 다 범위 밖이면 그 칸은 쉬어요.</p>
-    <p>GenRank.com 한국어 전국 측정의 API에서 AI 한 곳이 한 주에 낸 답을 한 번으로 셌어요. 순위는 각 답에서 앱이 나온 순서예요. 원문 링크는 같은 질문의 최신판으로 열립니다.</p>
+    <p>GenRank.com 한국어 전국 측정의 API에서 AI 한 곳이 한 주에 낸 답을 한 번으로 셌어요. 순위는 각 답에서 앱이 나온 순서예요.</p>
     <p>1위부터 2위까지 읽힌 ${total+side.excluded}개 중 3위까지 끊기지 않은 ${total}개를 써요. 순위가 비면 거기서 멈추고, 최대 6위까지만 봐요.</p>
     <p>4위까지 읽힌 건 ${full[4]}개, 5위까지 ${full[5]}개, 6위까지 ${full[6]}개예요. 짧은 답도 전체 ${total}개에 포함하고 빈자리를 채우지 않아요.</p>
     <p>${side.weekly?'측정 방식 v'+esc(side.rows[0].version)+'예요.':'주마다 AI 구성과 측정 방식이 달라요. 시기별 증감 비교에는 알맞지 않아요.'} 실제 이용자 수나 앱 품질 순위와는 달라요.</p>
+    ${sourceLine(side)}
   </details>`
 }
 
@@ -211,8 +227,8 @@ function routes({board,base}) {
 
 // A question seen in the weekly table must not spoil a separate sound wager.
 function listedRounds(m) {
-  const eligible=new Set(mixFor(m.side).map(pairId))
-  return allPairs.filter(p=>eligible.has(pairId(p))).map(p=>{
+  // The automatic draw skips some apps. All pairs are still selectable by hand.
+  return allPairs.map(p=>{
     const key=pairId(p)
     const ear=listeningTurn(m,p)
     const record=ear?m.beatHistory:m.progress
@@ -249,6 +265,10 @@ function progress(m) {
   </details>`
 }
 
+function storageNote(m) {
+  return m.progress?.temporary?'<p class="tp-caution" role="status">기기에 저장할 수 없어요. 이 화면을 닫거나 새로고침하면 첫 답이 사라져요.</p>':''
+}
+
 export function opener(m) {
   const {side}=m
   const stats=crossings(side.rows,m.pair)
@@ -263,15 +283,15 @@ export function opener(m) {
     ${weekInvitation(m)}
     <div class="tp-bottom">
       ${m.board ? `<a class="tp-duel" href="#duel">${icon('play')}둘이서 젤리 퍼즐</a>` :
-        `<a class="tp-duel" href="${esc(m.base || './')}">${m.keyless?'설정 후 주간판 열기':'주간판 연결하기'}</a>`}
+        `<a class="tp-duel" href="${esc(m.base || './')}?play">${m.keyless?'설정 후 주간판 열기':'주간판 연결하기'}</a>`}
       ${!m.gift?progress(m):''}
     </div>
     ${!m.gift?`<p class="tp-monday">${m.live?'월요일 오전 9시부터 새 주간판을 확인해요. 두 앱을 추천한 순서가 바뀌었을까요?':
       m.board?'이번 주는 짝 맞히기에 쓸 조합이 부족해요. 9주 모음으로 즐겨 주세요.':
       m.keyless?'서버에 GenRank API 키가 없어 9주 모음을 열었어요. 주간판과 젤리 퍼즐은 서버에 키를 설정하고 다시 시작하면 열려요.':
       '저장한 9주 모음으로 재생 중이에요. 주간판과 젤리 퍼즐에는 새 자료가 필요해요.'}</p>`:''}
-    ${m.archived?`<p class="tp-caution">친구가 보낸 ${m.live.last} 주간판이에요. <a href="${esc(m.base||'./')}">최신판 열기</a></p>`:''}
-    ${m.progress?.temporary?'<p class="tp-caution" role="status">기기 저장이 꺼져 있어 이 화면을 닫거나 새로 열면 기록이 사라져요.</p>':''}
+    ${m.archived?`<p class="tp-caution">친구가 보낸 ${m.live.last} 주간판이에요. <a href="${esc(m.base||'./')}?play">최신판 열기</a></p>`:''}
+    ${m.statsResult?'':storageNote(m)}
     <div class="tp-extras">${explanation(side,stats)}${routes(m)}</div>
     <div class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>`
@@ -289,10 +309,11 @@ function withoutScript(stats,pair) {
   const order=orderGame(fixed,pair,stats)
   const scores=hits=>pair.map((id,i)=>apps[id].short+' '+hits[i]+'번').join(', ')
   const recap=order?`<p>두 앱이 연달아 나온 답 ${order.together.length}개에서는 ${scores(order.close)} 먼저였어요.
-    두 앱 사이에 다른 앱이 나온 답도 합치면 ${order.shared.length}개에서 ${scores(order.all)} 먼저였어요.</p>`:''
+    ${order.skip?`사이에 ${apps[order.skip.id].short}만 낀 답 ${order.skip.extra.length}개를 더하면 ${scores(order.skip.counts)} 먼저였어요.`:''}
+    두 앱이 같이 나온 답 ${order.shared.length}개를 모두 세면 ${scores(order.all)} 먼저였어요.</p>`:''
   return `<noscript><section class="tp-static"><h3>${labelPair(pair)}</h3>
     ${recap}
-    <p>추천 순서를 소리로 들으려면 자바스크립트가 필요해요. 아래는 같은 답의 3위와 4위 안에 두 앱이 함께 나온 횟수예요.</p>
+    <p>소리를 듣거나 곡을 보내고 카페와 피자를 고르려면 자바스크립트를 켜 주세요. 아래는 같은 답의 3위와 4위 안에 두 앱이 함께 나온 횟수예요.</p>
     <table><caption>측정 주 ${stamp(fixed)} ${original()}</caption>
     <thead><tr><th scope="col">측정 주</th><th scope="col">답변 수</th><th scope="col">3위 안</th><th scope="col">4위 안</th></tr></thead>
     <tbody>${cells}</tbody><tfoot><tr><th scope="row">합계</th><td>${total}</td><td>${counts[3]}</td><td>${counts[4]}</td></tr></tfoot></table>
@@ -483,15 +504,18 @@ export function orderSlice(m) {
   return {modes,range,name,rows,counts,leader,sample}
 }
 
-// A change of leader in pooled rows need not occur within either period.
+// The comparison is grouped by measurement version, not arbitrary date ranges.
+const byVersion=periods=>periods.map(p=>'v'+esc(p.version)).join('와 ')+' 각각에서는 역전이 없어요'
+
 export function comparisonNote(m,range,result='') {
   if (!m.order || !range || range==='near' || m.side!==fixed) return ''
   const {rows}=orderSlice({...m,range})
-  if (!compareMethods(rows,m.stats.samples).combinedOnly) return ''
+  const {periods,combinedOnly}=compareMethods(rows,m.stats.samples)
+  if (!combinedOnly) return ''
   const study=recount(m.order,range)
   if (!study) return ''
-  const claim=result?`두 시기를 합쳐야 <strong>${result}!</strong>`:'두 시기를 합쳐야 역전돼요.'
-  return `<p class="tp-evidence-note">${claim}<br>나란히 추천한 AI와 주만 세면 <b>${study.both.join(' 대 ')}</b>예요.</p>`
+  const claim=result?`9주 합계에선 <strong>${result}!</strong>`:'9주 합계에선 역전돼요.'
+  return `<p class="tp-evidence-note">${claim}<br>${byVersion(periods)}.<br>나란히 추천한 AI와 주만 세면 <b>${study.both.join(' 대 ')}</b>예요.</p>`
 }
 
 const tally=([left,right])=>left+right?`<b>${left}</b> 대 <b>${right}</b>`:'해당 없음'
@@ -507,8 +531,8 @@ export function omitService(m) {
   return `${phrase}<br>빼고 세면 ${tally(choice.remaining)}, <strong>${lead}</strong>`
 }
 
-function comparePeriods(m,rows,names,middle,study) {
-  const {periods,total,services,combinedOnly}=compareMethods(rows,m.stats.samples)
+function comparePeriods(m,methods,names,middle,study) {
+  const {periods,total,services,combinedOnly}=methods
   const {baseline,full,sameAI,sameWeek,both}=study
   const moreAI=baseline.ais.size!==full.ais.size
   const moreWeeks=baseline.weeks.size!==full.weeks.size
@@ -522,7 +546,7 @@ function comparePeriods(m,rows,names,middle,study) {
     <p>‘기존’은 두 앱이 나란히 나온 답의 AI와 측정 주예요. 해당 AI와 주만 남겨 다시 셌어요.</p>
   </div>`:''
   const mode=middle?middle+' 포함':'간격 무관'
-  const intro=combinedOnly?'시기별로 나누면 역전이 없어요':'시기별로 나눠 보면?'
+  const intro=combinedOnly?byVersion(periods):'측정 방식별로 나눠 보면?'
   const cells=({near,chosen})=>`<td>${tally(near)}</td><td>${tally(chosen)}</td>`
   const small=periods.find(({near})=>near[0]+near[1]===1)
   return `<details class="tp-order-method">
@@ -543,6 +567,7 @@ function comparePeriods(m,rows,names,middle,study) {
           `<option value="${o.id}"${m.omit===o.id?' selected':''}>${esc(o.ai)} (${o.removed.length}개)</option>`).join('')}</select></label>
       <p class="tp-omission" role="status" aria-atomic="true">${omitService(m)}</p>
       <button data-tp="to-ticket" type="button" class="tp-text"${m.omit?'':' hidden'}>이 조건으로 둘째 곡 내기 ↑</button>`:''}
+    ${sourceLine(m.side)}
   </details>`
 }
 
@@ -596,8 +621,8 @@ export function orderPanel(m) {
      <strong>빼면 ${key.remaining.join(' 대 ')}　${ahead(key.remaining)===2?'동점':names[ahead(key.remaining)]+' 우세'}</strong>
      <button class="tp-text" type="button" data-tp="remove-ai" data-service="">다시 넣기</button>
    </div>`:key?`<button type="button" data-tp="remove-ai" data-service="${key.id}" class="tp-tug">${key.removed.length===1?'이 답 하나만 빼면?':filterName+' 답 '+key.removed.length+'개를 빼면?'}</button>`:''
-  const mixed=study && compareMethods(rows,m.stats.samples).combinedOnly
-  const caveat=mixed?'<br>시기별로는 역전이 없어요.':''
+  const methods=study && compareMethods(rows,m.stats.samples)
+  const caveat=methods?.combinedOnly?`<br>${byVersion(methods.periods)}.`:''
   return `<section class="tp-order-data">
     <div class="tp-order-top">
     <div role="status" aria-atomic="true">
@@ -620,7 +645,7 @@ export function orderPanel(m) {
     </div>`}
     ${sourceLine(side)}
     </div>
-    ${range==='near'?'':comparePeriods(m,rows,names,range==='skip'?middle:'',study)}
+    ${range==='near'?'':comparePeriods(m,methods,names,range==='skip'?middle:'',study)}
     <details class="tp-samples"><summary>실제 추천 순서 ${rows.length}개 보기</summary>
       ${leadClue({together:ordered},names,true)}
       <q>${esc(side.question)}</q>
@@ -676,6 +701,7 @@ export function result(m) {
     <div class="tp-win">
       <div class="tp-decision">
       ${award(m)}
+      ${storageNote(m)}
       <div class="tp-actions">
         ${gift?.title && !gift.pick?action('gift',icon('note')+'친구의 곡명 보기','tp-send'):
           action('write',readOffer(m),'tp-send')}

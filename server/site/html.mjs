@@ -8,6 +8,7 @@ import { factory } from '../../public/lib/draw.mjs'
 import { source } from '../../public/lib/view.mjs'
 import { esc, journal } from '../../public/lib/article.mjs'
 import { entryGuide, originIndex } from './entry.mjs'
+import {tripShell} from '../../public/lib/tripview.mjs'
 import { firstView } from '../../public/lib/tapeview.mjs'
 import { liveSide } from '../../public/lib/tape.mjs'
 import { priorTrack } from '../../public/lib/beat.mjs'
@@ -40,6 +41,21 @@ function meta(page,site) {
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="${title} / ${desc}">
   <meta name="twitter:card" content="summary_large_image">`
+}
+
+// Only the home page has two public entry points. The game reuses its
+// weekly questions and answers, but a link preview cannot run the switch.
+export const songCover='og/first-song.png'
+export function playDocument(source) {
+  if (!source.includes('data-page-kind="home"') || !source.includes('<section id="tape"')) return source
+  const site=source.match(/<link rel="canonical" href="(https?:\/\/[^"?&<>]+\/)">/)?.[1]
+  if (!site) return source
+  const card=meta({
+    path:'?play',image:songCover,title:'첫 곡 내기 | 줄줄팡!',
+    description:'여행 첫 곡은 누가 고를까요? 음악 앱을 하나씩 고르고 AI 추천 퀴즈를 풀어요. 맞히면 내 곡, 틀리면 친구 곡이 먼저예요.'
+  },site)
+  return source.replace(/<title>[^]*?<meta name="twitter:card" content="summary_large_image">/,()=>card)
+    .replace(' data-trip=""','').replace('content="#faf9f5"','content="#fff5d9"')
 }
 
 export function replayOrder(board,previous) {
@@ -98,25 +114,29 @@ export function render(template,site,board,page,frame='',previous=null) {
     {topic:'music',slug:priorQuestion.slug,question:priorQuestion.question,lines:priorQuestion.lines}]) : ''
   const prior=side && previous ? priorTrack(side,liveSide(previous)) : ''
   const tape=page.kind==='home' ? firstView(board,root,side,prior) : ''
-  const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-page-kind="${page.kind}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${tape?' data-tape="loading"':''}>`
+  const trip=page.kind==='home' || page.landing ? tripShell(board,previous,root,page.landing) : ''
+  const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-page-kind="${page.kind}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${trip?' data-trip=""':''}${tape?' data-tape="loading"':''}>`
   const intro=`<noscript><p class="noscript">퍼즐 조작에는 자바스크립트가 필요해요. 아래에서 추천 순서와 풀이를 볼 수 있어요.</p></noscript>`
   // A link can specify a different pair while the modules are in flight.
   // The CSP allows this constant script by hash. It never copies link text.
   // Freeze native choices even if both external scripts are still in flight.
-  const guard=`<script>if(location.hash&&location.hash!=='#apps/01')document.documentElement.dataset.linked=''
+  const guard=`<script>if(location.hash==='#trip'||location.hash.startsWith('#trip/'))document.documentElement.dataset.invitation=''
+else if(location.hash||new URLSearchParams(location.search).has('play'))delete document.documentElement.dataset.trip
+if(location.hash&&location.hash!=='#apps/01')document.documentElement.dataset.linked=''
 else document.addEventListener('input',function lock(e){
   if(e.target.name!=='tp-opening'||!e.target.checked)return
   document.removeEventListener('input',lock)
   for(const button of document.querySelectorAll('#tape input[name=tp-opening]'))button.disabled=true
 })</script>`
   return template.replace('<html lang="ko">',head)
-    .replace('<meta charset="utf-8">',tag=>tape?tag+guard:tag)
+    .replace('<meta charset="utf-8">',tag=>trip?tag+guard:tag)
+    .replace('content="#fff5d9"',tag=>trip?'content="#faf9f5"':tag)
     .replace(/  <meta name="description"[^>]*>[^]*?<\/title>/,()=> '  '+meta(page,site))
-    .replace(/(href|src)="(icon\.svg|style\.css|tape\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
+    .replace(/(href|src)="(icon\.svg|style\.css|tape\.css|trip\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
     .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyShapes()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
     // A jelly can precede its shape but its paint must already exist on first draw.
-    .replace('<div id="shell">',()=>jellyPaint()+(tape?
+    .replace('<div id="shell">',()=>trip+jellyPaint()+(tape?
       '<section id="tape" aria-label="줄줄팡 여행 첫 곡 내기"'+opening+
       (priorMusic?' data-prior-music="'+esc(priorMusic)+'"':'')+(prior?' data-prior="'+esc(prior)+'"':'')+'>'+tape+'</section>'+
       '<p id="tp-loading" role="status"><span class="tp-wait">이번 주 추천을 확인하고 있어요.</span><span class="tp-queued">답을 골랐어요. 결과를 여는 중이에요.</span></p>':'')+
@@ -137,8 +157,9 @@ else document.addEventListener('input',function lock(e){
   ${journal(root,board,page,origins)}
   ${tape?'</details>':''}
   <details id="usage-note"><summary>이용 통계 안내</summary>
+    <p>여행 투표에서 후보 바꾸기와 지도 보기, 공유와 답장 복사 같은 동작의 횟수만 집계해요. 투표를 받는 링크에는 측정판과 선택 조건, 후보의 번호가 담겨요. 공유한 친구가 확인할 수 있어요. 최근 조건은 이 기기에 저장하고 처음부터 누르면 지워요.</p>
     <p>공개판에서는 페이지 요청, 화면 크기별 진행 단계와 화면을 띄운 시간(10초, 30초, 1분 이상), 문제 유형, 후보 변경과 재도전, 순서 비교, 곡 잇기와 링크 열기, 재생, 복사와 링크 클릭을 5분 단위로 합산해요. 진행 단계는 페이지당 한 번, 반복 동작은 종류별 최대 12번 세요.</p>
-    <p>통계에는 IP 주소, 개인 식별자, 고른 답과 곡명을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>
+    <p>통계에는 IP 주소, 개인 식별자, 여행지, 고른 답과 곡명, 답장 내용을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>
   </details>
   <canvas id="spark"`)
 }

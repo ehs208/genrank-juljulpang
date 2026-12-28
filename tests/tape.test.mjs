@@ -5,7 +5,7 @@ import {archive,answers,sameWeek,revealedBy,fixed,giftHash,liveSide,mixFor,newGa
 import {pressing} from '../public/lib/pressing.mjs'
 import {recordTape,scoreTape,slotAt} from '../public/lib/tapesound.mjs'
 import {openingTrack} from '../public/lib/http.mjs'
-import {firstView,proof,discovery,result} from '../public/lib/tapeview.mjs'
+import {firstView,opener,proof,discovery,result} from '../public/lib/tapeview.mjs'
 import {encodeWav} from '../public/lib/chorus.mjs'
 import {findSong} from '../public/lib/players.mjs'
 import {catalog} from '../public/lib/catalog.mjs'
@@ -118,6 +118,36 @@ test('같은 길이의 답만 비교한 문장과 전체 답의 숫자를 따로
       } else assert.equal(values,null,tag)
     }
   }
+})
+
+test('자동 출제에 없는 다섯 짝도 직접 고르면 첫 답을 순서대로 한 번만 센다',()=>{
+  const live=liveSide(current)
+  const automatic=new Set(mixFor(live).map(pairId))
+  const manual=allPairs.filter(pair=>!automatic.has(pairId(pair)))
+  assert.equal(manual.length,5)
+  const data=new Map()
+  const storage=()=>({getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)})
+  const first=answers(live,storage)
+  for (const [i,p] of manual.entries()) {
+    assert.equal(first.mark(p.toReversed(),i===1),i===1)
+    assert.equal(first.mark(p,i!==1),i===1)
+  }
+  const progress=answers(live,storage)
+  const view={side:live,live,progress,saved:progress.book,pair:manual[0].toReversed()}
+  const text=opener(view)
+  assert.match(text,/맞힌 짝 4개 <span>5 \/ 15 도전/)
+  assert.equal((text.match(/data-pair=/g)||[]).length,15)
+  for(const [i,p] of manual.entries()) {
+    assert.deepEqual(progress.order(p),p.toReversed())
+    const row=text.split('data-pair="'+pairId(p)+'"')[1].split('</button>')[0]
+    assert.ok(row.includes(i===1?'오답, 친구 곡':'정답, 내 곡'))
+  }
+  const beatHistory=answers({...live,beat:true},storage)
+  const listen=manual[0]
+  const separate=answers(live,()=>null)
+  beatHistory.mark(listen,true)
+  const words=opener({...view,progress:separate,saved:separate.book,beatHistory,listening:new Set([pairId(listen)])})
+  assert.match(words,/맞힌 짝 1개 <span>1 \/ 15 도전/)
 })
 
 test('주간판은 이번 응답만 쓰고 자료가 빈 경우 기록을 꾸미지 않는다',()=>{

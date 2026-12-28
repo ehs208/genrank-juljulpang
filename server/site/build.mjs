@@ -2,7 +2,7 @@ import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { publicFiles, siteHeaders } from '../web.mjs'
 import { pagePlan, release, siteUrl } from './model.mjs'
-import { render, robots, sitemap, replayOrder, withReplay } from './html.mjs'
+import { render, robots, sitemap, replayOrder, withReplay, songCover } from './html.mjs'
 
 function headers() {
   const lines=Object.entries(siteHeaders).filter(([key])=>key!=='Cross-Origin-Resource-Policy')
@@ -22,7 +22,7 @@ const chromium=async assets=>(await import('./renderer.mjs')).renderer(assets)
 
 // No network collection or deployment takes place here. Only a fully rendered
 // directory is returned. Never replace files in an existing publication.
-export async function exportSite({target,site,board,previous,encore,now=Date.now(),renderer=chromium}) {
+export async function exportSite({target,site,board,previous,encore,entityLinks,now=Date.now(),renderer=chromium}) {
   const url=siteUrl(site)
   const root=new URL(url).pathname
   target=resolve(target)
@@ -69,8 +69,13 @@ export async function exportSite({target,site,board,previous,encore,now=Date.now
         const {png,frame}=await painter.draw(current,page)
         if (!png?.length || (page.level&&!frame)) throw Error('Missing preview')
         await put(page.image,png)
-        await put(page.path+'index.html',render(template,url,current,page,frame,past))
+        // The exporter and the weekly worker both reduce source slugs in originIndex.
+        const sheet=entityLinks ? {...page,entityLinks} : page
+        await put(page.path+'index.html',render(template,url,current,sheet,frame,past))
       }
+      const song=await painter.song()
+      if (!song?.length) throw Error('Missing game preview')
+      await put(songCover,song)
     } finally { await painter.close() }
     await rename(temp,target)
     return {week:current.week,pages:pages.length,files,bytes}

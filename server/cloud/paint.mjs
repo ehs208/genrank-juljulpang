@@ -1,16 +1,21 @@
 // Rasterize completed cover labels in an offline browser. Do not distribute font files.
 import { deflateSync } from 'node:zlib'
 import { jelly, jellyDefs, wordmark } from '../../public/lib/art.mjs'
+import { ferry, pennant } from '../../public/lib/ferry.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import { directory } from './routes.mjs'
 
 export async function prepareCards(page,boards) {
   const names=new Set(['AI 추천 젤리 퍼즐',...Object.values(topicsKO)])
-  for (const b of boards.filter(Boolean)) for (const row of directory(b)) names.add(row.label)
+  const coast=new Set()
+  for (const b of boards.filter(Boolean)) for (const row of directory(b)) {
+    names.add(row.label)
+    if (row.question?.topic==='island' && (row.kind==='brand' || row.kind==='question')) coast.add(row.label)
+  }
   const defs=jellyDefs().match(/<defs>.*<\/defs>/s)[0]
   const svg=(html,w,h)=>html.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" ')
   const toys=[0,2,1,3].map(i=>svg(jelly(i).replace('<use',defs+'<use'),302,254))
-  const prepare=async ({logo,toys})=>{
+  const prepare=async ({logo,toys,boat,flag,islands})=>{
     const canvas=document.createElement('canvas')
     canvas.width=1200
     canvas.height=630
@@ -59,7 +64,7 @@ export async function prepareCards(page,boards) {
     await art(toys[3],1014,212,.08)
     await art(toys[1],767,427,-.05)
     await art(toys[0],1017,425,.13)
-    const palette=[...[[145,234,216],[57,39,63],[255,242,189],[186,245,232],[255,203,84],[84,55,80]]]
+    const palette=[...[[145,234,216],[57,39,63],[255,242,189],[186,245,232],[255,203,84],[84,55,80],[250,249,245],[18,70,151],[244,95,60],[25,37,51]]]
     for(let r=0;r<6;r++) for(let g=0;g<6;g++) for(let b=0;b<6;b++) palette.push([r*51,g*51,b*51])
     const rgb=new Map()
     const compact=(x,y,w,h,offset=0)=>{
@@ -86,7 +91,7 @@ export async function prepareCards(page,boards) {
       return btoa(pack)
     }
     globalThis.coverLabels=labels=>labels.map(text=>{
-      color(mint)
+      color(islands.includes(text)?'#faf9f5':mint)
       ctx.fillRect(56,235,570,112)
       ctx.font=font(70)
       const size=Math.min(70,Math.floor(560/ctx.measureText(text).width*70))
@@ -95,10 +100,22 @@ export async function prepareCards(page,boards) {
     })
     const background=compact(0,0,1200,630,1)
     globalThis.coverPalette=()=>btoa(String.fromCharCode(...palette.flat()))
-    return background
+    color('#faf9f5')
+    ctx.fillRect(0,0,1200,630)
+    await art(boat,889,334,0)
+    await art(flag,94,139,0)
+    type('줄줄팡',147,156,45,'#124697')
+    type('섬 여행 투표',347,156,36,'#124697')
+    type('AI',76,425,36)
+    type('곳의 섬 추천으로 투표하기',162,424,34)
+    type('측정 주',60,528,26)
+    type('출처: GenRank.com',60,575,25)
+    return {background,island:compact(0,0,1200,630,1)}
   }
   const zip=x=>deflateSync(Buffer.from(x,'base64'),{level:9}).toString('base64')
-  const background=zip(await page.evaluate(prepare,{logo:svg(wordmark(),416,165),toys}))
+  const frames=await page.evaluate(prepare,{logo:svg(wordmark(),416,165),toys,
+    boat:svg(ferry,542,314),flag:svg(pennant.replace('currentColor','#124697'),66,55),islands:[...coast]})
+  const background=zip(frames.background),island=zip(frames.island)
   const labels=Object.create(null)
   for(let i=0;i<names.size;i+=20) {
     const batch=Array.from(names).slice(i,i+20)
@@ -106,5 +123,5 @@ export async function prepareCards(page,boards) {
     batch.forEach((name,k)=>{labels[name]=zip(images[k])})
   }
   const palette=await page.evaluate(()=>globalThis.coverPalette())
-  return {palette,background,labels}
+  return {palette,background,island,labels}
 }

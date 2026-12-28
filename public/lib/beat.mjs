@@ -150,5 +150,6 @@ export function hiddenMoves(weeks) {
   if (!weeks) return null
   const trials=allPairs.map(pair=>weekDelta(weeks,pair,3))
   const tied=trials.filter(t=>t.hits[0]===t.hits[1])
-  return {total:trials.length,stable:tied.length,different:tied.filter(r=>r.changed>0).length}
+  return {total:trials.length,stable:tied.length,different:tied.filter(r=>r.changed>0).length,
+    absent:tied.filter(r=>r.rows.length && !r.hits[0]).length}
 }

@@ -11,16 +11,18 @@ import {playRecording} from './sound.mjs'
 const day=iso=>iso.slice(5).replace('-','.')
 const ordinal=['첫 박','둘째 박','셋째 박']
 const label=n=>n?n+'위':'밖'
-const source=weeks=>`<div class="tp-source-line">측정 ${weeks.days.map((d,t)=>d+' v'+esc(weeks.versions[t])).join(' / ')}
-  <a class="tp-source" href="${questionPages.music}" rel="noopener noreferrer" target="_blank">출처: GenRank.com ${icon('eject')}</a></div>`
+const source=weeks=>`<div class="tp-source-line"><span>측정 주 ${weeks.days.map((d,t)=>d+' v'+esc(weeks.versions[t])).join(' / ')}</span>
+  <a class="tp-source" href="${questionPages.music}" rel="noopener noreferrer" target="_blank" aria-description="음악 앱 질문의 최신 원문을 새 탭에서 열기">출처: GenRank.com 최신 원문 ${icon('eject')}</a></div>`
 const brief=weeks=>{
-  const {total,stable,different}=hiddenMoves(weeks)
+  const {total,stable,different,absent}=hiddenMoves(weeks)
+  const missing=absent?' 이 중 '+absent+'쌍은 두 주 모두 한 답의 3위 안에 같이 나온 적이 없어요.':''
   if (different===total) {
     const n=reordered(weeks)
     const why=n==null?'':`AI ${weeks.rows.length}곳이 각각 고른 세 앱은 그대로예요. ${n}곳이 순서만 바꿨어요. `
-    return why+`${total}쌍 모두 함께 나온 횟수는 같지만 소리는 달라졌어요.`
+    return why+`${total}쌍 모두 함께 나온 횟수는 같지만 소리는 달라졌어요.`+missing
   }
-  if (different)return `같이 나온 횟수가 같은 ${stable}쌍 중 ${different}쌍은 소리가 바뀌었어요.`
+  if (different && different===stable)return `함께 나온 횟수는 그대로인 ${stable}쌍 모두 소리가 바뀌었어요.`+missing
+  if (different)return `같이 나온 횟수가 같은 ${stable}쌍 중 ${different}쌍은 소리가 바뀌었어요.`+missing
   return '두 주의 추천 순서를 소리로 비교해 보세요.'
 }
 const launch=()=>`<button type="button" data-tp="ear" class="tp-text">${icon('note')}이번 주 내기　달라진 한 박 찾기 ${icon('next')}</button>`
@@ -57,8 +59,9 @@ export function recentBeat(m) {
 
 export function weekInvitation(m) {
   if (!m.beats || m.gift) return ''
-  return `<div class="tp-week-game">
-    <p>${m.weeks.days.map(day).join(' / ')} 추천 3위 안. ${brief(m.weeks)}</p>
+  return `<div class="tp-week-game tp-shortcuts">
+    <div><p>두 주의 추천 3위 안을 비교했어요. ${brief(m.weeks)}</p>
+      ${source(m.weeks)}</div>
     ${m.statsResult || m.side.weekly || rematch(m) ? '' : launch()}
   </div>`
 }
@@ -81,9 +84,9 @@ export function weeklyProof(m) {
       ${changed?' <p>밑줄 친 AI를 누르면 지난주와 이번 주가 차례로 들려요. 두 앱이 모두 밖이면 한 박 쉬어요.</p><div class="tp-diff-alert" role="status"></div>':''}
       <table><thead><tr><th scope="col">AI</th><th scope="col">${a}</th><th scope="col">${b}</th></tr></thead>
       <tbody>${rows.map((r,i)=>`<tr><th scope="row">${name(r,i)}</th><td>${notes(r.notes[0])}</td><td class="${r.changed?'tp-hit':''}">${notes(r.notes[1])}</td></tr>`).join('')}</tbody></table>
-      <p>두 주의 측정 방식이 다를 수 있어요. 질문 원문은 최신판으로 열려요.</p>
-      ${source(weeks)}
+      <p>두 주의 측정 방식이 다를 수 있어요.</p>
     </details>`:''}
+    ${source(weeks)}
   </section>`
 }
 
@@ -178,7 +181,7 @@ export function openBeat(root,m,close,exposed,write,pair=m.pair,resume) {
         ${done && deck.length>1?`<button type="button" class="tp-text" data-beat="more">${complete?'다시 풀기':'안 푼 짝으로'} ${icon('next')}</button>`:''}
         <button type="button" class="tp-text" data-beat="leave">${icon('undo')}카세트로 돌아가기</button>
       </div>
-      <footer><p>${brief(weeks)}<br>한 박은 AI 한 곳의 추천이에요. 같은 박과 달라진 박이 모두 들리는 ${deck.length}쌍만 문제로 냈어요.<br>같은 질문에 두 번 다 답한 AI ${weeks.rows.length}곳의 3위 안을 비교했어요. 측정 버전이 다를 수 있어요. 원문은 최신판이에요.</p>${done?'':source(weeks)}</footer>
+      <footer><p>${brief(weeks)}<br>한 박은 AI 한 곳의 추천이에요. 같은 박과 달라진 박이 모두 들리는 ${deck.length}쌍만 문제로 냈어요.<br>같은 질문에 두 번 다 답한 AI ${weeks.rows.length}곳의 3위 안을 비교했어요. 측정 버전이 다를 수 있어요.</p>${source(weeks)}</footer>
     </section>`
     if(focus) {
       window.scrollTo(0,0)

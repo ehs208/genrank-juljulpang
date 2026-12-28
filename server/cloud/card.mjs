@@ -35,7 +35,8 @@ function chunk(name,data) {
 
 export function drawCard(sheet,page,week) {
   if (page.kind==='home' && sheet.home) return Buffer.from(sheet.home,'base64')
-  const pixels=inflateSync(Buffer.from(sheet.background,'base64'),{maxOutputLength:1201*630})
+  const backdrop=page.landing && sheet.island ? sheet.island : sheet.background
+  const pixels=inflateSync(Buffer.from(backdrop,'base64'),{maxOutputLength:1201*630})
   const {label,kind,question,visits}=page
   const key=kind==='home'?'AI 추천 젤리 퍼즐':label
   const strip=Object.hasOwn(sheet.labels,key)?sheet.labels[key]:null
@@ -47,7 +48,7 @@ export function drawCard(sheet,page,week) {
     const suffix=page.item ? ' ID '+page.item.id : ''
     writeLabel(pixels,topicsKO[question.topic]+suffix)
   }
-  const count=visits?.length ?? comparisonQuestion(question).lines?.length ?? 0
+  const count=page.landing?.answers ?? visits?.length ?? comparisonQuestion(question).lines?.length ?? 0
   stamp(pixels,week,148,503,6)
   stamp(pixels,String(count),122,391,8)
   const header=Buffer.alloc(13)
