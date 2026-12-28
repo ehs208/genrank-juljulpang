@@ -3,7 +3,7 @@ import { decision } from '../../public/lib/game.mjs'
 import { openingDuel } from '../../public/lib/duet.mjs'
 import { candidates as names, comparisonQuestion } from '../../public/lib/insights.mjs'
 import { categories, home, group, question, brand, featuredPair, encounters, studyOf } from '../../public/lib/article.mjs'
-import {tripMeta,islandLanding} from '../../public/lib/trip.mjs'
+import {tripName,tripMeta,islandLanding} from '../../public/lib/trip.mjs'
 import { validBoard, weekAt } from '../../public/lib/http.mjs'
 import { buildRun, candidates, entryFor, topicsKO } from '../../public/lib/levels.mjs'
 import { host, label, DAY } from '../source/edition.mjs'
@@ -81,7 +81,7 @@ export function pagePlan(board,previous=null) {
     if (island) page.landing=level ? island.landing : {...island.landing,record:true}
     const [title,description]=island?[island.title,island.description]:summary(page,board,previous)
     const key=page.path.slice(0,-1).replaceAll('/','-')||'home'
-    page.title=page.kind==='home' ? title : title+' | 줄줄팡!'
+    page.title=page.kind==='home' ? title : title+' | '+(island?tripName:'줄줄팡!')
     page.description=description
     page.image='og/'+board.reference+'-'+key+'.png'
     page.fork=level && decision(level)

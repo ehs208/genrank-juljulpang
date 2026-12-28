@@ -4,7 +4,7 @@ import { candidates, comparisonQuestion } from '../../public/lib/insights.mjs'
 import { decision } from '../../public/lib/game.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import { categories, home, group, question, brand, encounters, featuredPair } from '../../public/lib/article.mjs'
-import {tripMeta,islandLanding} from '../../public/lib/trip.mjs'
+import {tripName,tripMeta,islandLanding} from '../../public/lib/trip.mjs'
 
 export function directory(board) {
   const topics=board.questions
@@ -60,16 +60,15 @@ export function routePage(board,data,opener,previous=null) {
     title=label+' AI 추천 퍼즐'
     detail=label+' 주제의 '+questions.length+'개 질문에 나온 추천 순서를 이용해 같은 이름을 한 번에 터뜨려 보세요.'
   }
-  if (kind!=='home') {
-    page.description=measure+detail
-    page.title=title+' | 줄줄팡!'
-  }
   const island=islandLanding(board,page)
   if (island) {
     const ranked=!item || q.lines.some(line=>line.stops.some(stop=>stop.id===item.id))
     page.landing=ranked ? island.landing : {...island.landing,record:true}
-    page.title=island.title+' | 줄줄팡!'
+    page.title=island.title+' | '+tripName
     page.description=island.description
+  } else if (kind!=='home') {
+    page.description=measure+detail
+    page.title=title+' | 줄줄팡!'
   }
   page.image='og/'+board.reference+'-'+artKey(path)+'.png'
   return page

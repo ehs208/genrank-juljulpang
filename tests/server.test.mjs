@@ -233,7 +233,8 @@ test('only the expected local HTML, CSS, JS, SVG and font files are served, with
   await rm(join(root, 'lib'))
   for (const [name, type] of [
     ['index.html', 'text/html'], ['style.css', 'text/css'], ['app.mjs', 'text/javascript'],
-    ['icon.svg', 'image/svg+xml'], ['jua.woff2', 'font/woff2'], ['jua.txt', 'text/plain']
+    ['icon.svg', 'image/svg+xml'], ['sail.svg', 'image/svg+xml'],
+    ['jua.woff2', 'font/woff2'], ['jua.txt', 'text/plain']
   ]) {
     await writeFile(join(root, name), name)
     const result = await call('/' + name + '?v=1')

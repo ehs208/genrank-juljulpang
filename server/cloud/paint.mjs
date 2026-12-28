@@ -3,6 +3,7 @@ import { deflateSync } from 'node:zlib'
 import { jelly, jellyDefs, wordmark } from '../../public/lib/art.mjs'
 import { ferry, pennant } from '../../public/lib/ferry.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
+import {tripName} from '../../public/lib/trip.mjs'
 import { directory } from './routes.mjs'
 
 export async function prepareCards(page,boards) {
@@ -15,7 +16,7 @@ export async function prepareCards(page,boards) {
   const defs=jellyDefs().match(/<defs>.*<\/defs>/s)[0]
   const svg=(html,w,h)=>html.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" ')
   const toys=[0,2,1,3].map(i=>svg(jelly(i).replace('<use',defs+'<use'),302,254))
-  const prepare=async ({logo,toys,boat,flag,islands})=>{
+  const prepare=async ({logo,toys,boat,flag,islands,brand})=>{
     const canvas=document.createElement('canvas')
     canvas.width=1200
     canvas.height=630
@@ -104,7 +105,7 @@ export async function prepareCards(page,boards) {
     ctx.fillRect(0,0,1200,630)
     await art(boat,889,334,0)
     await art(flag,94,139,0)
-    type('줄줄팡',147,156,45,'#124697')
+    type(brand,147,156,45,'#124697')
     type('섬 여행 투표',347,156,36,'#124697')
     type('AI',76,425,36)
     type('곳의 섬 추천으로 투표하기',162,424,34)
@@ -113,7 +114,7 @@ export async function prepareCards(page,boards) {
     return {background,island:compact(0,0,1200,630,1)}
   }
   const zip=x=>deflateSync(Buffer.from(x,'base64'),{level:9}).toString('base64')
-  const frames=await page.evaluate(prepare,{logo:svg(wordmark(),416,165),toys,
+  const frames=await page.evaluate(prepare,{logo:svg(wordmark(),416,165),toys,brand:tripName,
     boat:svg(ferry,542,314),flag:svg(pennant.replace('currentColor','#124697'),66,55),islands:[...coast]})
   const background=zip(frames.background),island=zip(frames.island)
   const labels=Object.create(null)

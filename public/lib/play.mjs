@@ -59,7 +59,7 @@ export function startPlay(isTrip) {
   if (!$('mark').firstElementChild) $('mark').innerHTML = wordmark()
   const homeLogo=document.createElement('a')
   homeLogo.href=homePath
-  homeLogo.setAttribute('aria-label','줄줄팡 여행 투표로 돌아가기')
+  homeLogo.setAttribute('aria-label','행선지 여행 투표로 돌아가기')
   const mark=$('mark')
   mark.replaceWith(homeLogo)
   homeLogo.append(mark)
@@ -449,10 +449,10 @@ export function startPlay(isTrip) {
     root.classList.remove('tp-ear')
     root.inert=false
     root.setAttribute('role','main')
-    root.setAttribute('aria-label',letter?'줄줄팡 여행 첫 곡 내기':'줄줄팡 '+(topic==='cafe'?'카페':'피자')+' 고르기')
+    root.setAttribute('aria-label',letter?'줄줄팡 첫 곡 내기':'줄줄팡 '+(topic==='cafe'?'카페':'피자')+' 고르기')
     root.innerHTML=`<div class="tp-wrap">
       <header class="tp-head">
-        <div class="tp-logo" role="heading" aria-level="1"><a href="./" aria-label="줄줄팡! 처음으로">${wordmark()}</a></div>
+        <div class="tp-logo" role="heading" aria-level="1"><a href="./" aria-label="행선지 여행 투표로 돌아가기">${wordmark()}</a></div>
         ${topicTabs(topic)}
       </header>
       ${letter || '<div class="tp-outing"><p role="status">AI가 추천한 곳을 확인하고 있어요.</p></div>'}
@@ -474,7 +474,7 @@ export function startPlay(isTrip) {
     const album=location.pathname===homePath && location.hash==='#side-a'
     const tapeRoute=location.pathname===homePath && (topic || album || !location.hash || location.hash==='#beat' || !!readGift(location.hash) || !!readSelection(location.hash))
     const classic=location.pathname===homePath && location.hash==='#duel'
-    if (location.pathname===homePath) {
+    if (location.pathname===homePath || $('trip')) {
       const room=topic==='cafe'?'카페 정하기':topic==='pizza'?'피자 정하기':tapeRoute?'첫 곡 내기':'젤리 퍼즐'
       document.title=room+' | 줄줄팡!'
       const title=document.querySelector('meta[property="og:title"]')

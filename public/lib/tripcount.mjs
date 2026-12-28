@@ -1,6 +1,6 @@
 import {travelName,crossing} from './crossing.mjs'
 import {esc} from './article.mjs'
-import {mapLink,inviteHash,readInvite,draft,readDraft,followUp,shortService,pollCode} from './trip.mjs'
+import {slate,cleanSlate,tripName,mapLink,inviteHash,readInvite,draft,readDraft,followUp,shortService,pollCode} from './trip.mjs'
 import {linkOut,shortDate,sourceDates,stampDate} from './tripevidence.mjs'
 import {ink} from './ferry.mjs'
 import {numberLine,readReplies,replyDraft,manualCopyHint,showReceipt,checkGroup,repeatedText} from './tripreply.mjs'
@@ -10,7 +10,7 @@ const labels=found=>found.size===1?['갈게','이번엔 어려워']:found.picks.
 const good=values=>Array.isArray(values) && values.length>=2 && values.length<=16 &&
   values.every(v=>Number.isSafeInteger(v) && v>=0 && v<=999)
 
-const invalidReply='이 투표의 번호와 섬을 확인하세요. 줄줄팡에서 복사한 답장이나 번호만 넣을 수 있어요.'
+const invalidReply='이 투표의 번호와 섬을 확인하세요. '+tripName+'에서 복사한 답장이나 번호만 넣을 수 있어요.'
 const blockedNames=(found,blocked)=>found.picks.filter(s=>blocked.includes(s.id)).map(s=>travelName(s.name)).join(', ')
 const union=(found,a,b)=>found.ids.filter(id=>a.includes(id) || b.includes(id))
 // Preview a complete batch. A rejected entry must never add a valid prefix.
@@ -342,17 +342,48 @@ export function retryPlan(found,counts,blocked) {
   const via=found.picks.some(s=>s.name==='강화도' && blocked.includes(s.id)) &&
     next.picks.find(s=>s.name==='교동도')
   const bypass=via?followUp(next,[via.id]):null
-  return {next,extra,restored,winner:secured?winner:null,via,bypass}
+  // A shorter ballot can lose a co-leader even though nobody ruled it out.
+  // Preview all losses, and compute each possible tie-break with the same constraints.
+  const dropped=found.picks.filter(p=>!blocked.includes(p.id) && !next.ids.includes(p.id))
+  const tied=recap.leaders.filter(p=>recap.leaders.length>1 && !next.ids.includes(p.id))
+  const choices=tied.flatMap(place=>{
+    const poll=followUp(found,blocked,found.week,place.id)
+    if (!poll || !poll.ids.includes(place.id)) return []
+    const lost=recap.leaders.filter(p=>!poll.ids.includes(p.id))
+    return [{place,poll,lost}]
+  })
+  return {next,extra,restored,winner:secured?winner:null,via,bypass,dropped,tied,choices}
+}
+
+// A hypothetical vote, calculated with the same rules as a real group.
+// Only the proposed destinations can leave this example. No tally is stored.
+export function roadExample(found) {
+  const {choice,paired,week}=found
+  if (paired || choice.pin || choice.skip.length || choice.only || (choice.local && !choice.drive)) return null
+  const road=slate(week,{...cleanSlate(),drive:true,local:true})
+  if (!road || road.size!==2) return null
+  const [first,second]=road.picks
+  const plan=retryPlan(road,[2,1],[first.id])
+  if (!plan || plan.via || plan.winner?.id!==second.id || plan.next.size!==2 ||
+      plan.extra.length!==1 || plan.restored.length!==1) return null
+  const alt=plan.extra[0],row=plan.restored[0]
+  const rank=(r,p)=>r?.stops.find(s=>s.id===p.id)?.rank
+  const before=rank(road.rows.find(r=>r.service===row.service),first)
+  const after=rank(row,alt)
+  if (!before || !after || after<=before || row.stops.some(s=>s.rank<after)) return null
+  const lost=road.rows.filter(r=>!plan.next.rows.some(t=>t.service===r.service))
+  return {first,second,alt,before,after,service:row.service,lost,next:plan.next,initial:road.rows.length}
 }
 
 function anotherPoll(found,counts,blocked,group) {
   if (!blocked.length) return ''
   const plan=retryPlan(found,counts,blocked)
   if (!plan) return '<p class="tr-none">남은 후보가 없어요. 위의 ‘직접 선택’에서 다른 섬을 골라 보세요.</p>'
-  const {next,extra,restored,winner,via,bypass}=plan
+  const {next,extra,restored,winner,via,bypass,dropped,tied,choices}=plan
   const first=next.picks[0]
   const title=next.size===1?travelName(first.name)+' 참석 여부 묻기':
-    winner?travelName(winner.name)+' 남기고 다시 뽑기':'못 가는 곳 빼고 다시 뽑기'
+    winner?travelName(winner.name)+' 남기고 다시 뽑기':
+    tied.length?next.size+'곳으로 다시 뽑기':'못 가는 곳 빼고 다시 뽑기'
   const additional=extra.map(s=>travelName(s.name)).join(', ')
   const evidence=extra.length===1 && restored.length===1?restored[0]:null
   const detail=evidence?
@@ -362,8 +393,19 @@ function anotherPoll(found,counts,blocked,group) {
   const route=via?linkOut(crossing(via.name).url,'교동도는 강화도를 거쳐 가요'+ink('out'),'data-tr-road'):''
   const alternative=bypass?.size===1?'교동도도 빼고 '+travelName(bypass.picks[0].name)+'만 묻기':'교동도도 빼고 다시 뽑기'
   const bypassButton=bypass?`<button data-tr-detour="${group}" type="button">${esc(alternative)} ${ink('right')}</button>`:''
-  return `<div class="tr-newpoll"><button data-tr-reballot="${group}" type="button">${esc(title)} ${ink('right')}</button>
-    <p>${esc(reason)}기존 표는 남기고 새로 시작해요.</p>${source}${route}${bypassButton}</div>`
+  const names=items=>items.map(p=>esc(travelName(p.name))).join(', ')
+  const parts=items=>items.length?`<small>${names(items)}</small>`:''
+  const others=dropped.filter(p=>!tied.includes(p))
+  const warning=(tied.length?`공동 1위 ${names(tied)}도 빠져요. `:'')+
+    (others.length?`함께 빠지는 섬은 ${names(others)}예요.`:'')
+  const alternatives=choices.map(({place,poll,lost})=>
+    `<button data-tr-reballot="${group}" data-tr-save-leader="${esc(place.id)}" type="button">
+      ${esc(travelName(place.name))} 남기고 ${poll.size}곳 ${ink('right')}
+      ${parts(poll.picks)}${lost.length?`<small>공동 1위 중 ${names(lost)} 제외</small>`:''}</button>`).join('')
+  const change=found.rows.length===next.rows.length?'':`AI 답 ${found.rows.length}개에서 ${next.rows.length}개로 줄어요. `
+  return `<div class="tr-newpoll">${warning?`<p class="tr-warning">${warning}</p>`:''}
+    <button data-tr-reballot="${group}" type="button">${esc(title)} ${ink('right')}${tied.length?parts(next.picks):''}</button>
+    ${alternatives}<p>${esc(tied.length?'':reason)}${change}기존 표는 남기고 새로 시작해요.</p>${source}${route}${bypassButton}</div>`
 }
 
 function body(found,counts,temporary,group,saved,blocked,label) {
@@ -480,9 +522,9 @@ export function makeCounter(announce,weeks) {
       if (editing) [...limits.querySelectorAll('input')].find(n=>n.value===editing)?.focus({preventScroll:true})
     }
   }
-  function title(trigger,counts) {
+  function title(trigger,counts,found) {
     const sum=counts.reduce((a,b)=>a+b,0)
-    trigger.textContent=sum?'답장 세기 ('+sum+')':'답장 세기'
+    trigger.textContent=sum?'답장 세기 ('+sum+(found.size===1?'명':'표')+')':'답장 세기'
   }
   async function count(button,found) {
     const ticket=button.closest('.tr-ticket')
@@ -494,7 +536,7 @@ export function makeCounter(announce,weeks) {
     let blocked=book.blocked(found,group)
     function draw(keepControls=false) {
       paint(box,found,counts,current(found),keepControls)
-      title(trigger,counts)
+      title(trigger,counts,found)
     }
     if (button===trigger) {
       box.hidden=!box.hidden
@@ -657,19 +699,20 @@ export function makeCounter(announce,weeks) {
     const group=current(found)
     if (!group) return
     const counts=book.get(found,group)
-    title(trigger,counts)
+    title(trigger,counts,found)
     if (!box.hidden) paint(box,found,counts,group,!removed)
   }
   count.decorate=(trigger,found)=>{
     const group=current(found)
     if (!trigger) return
-    if (group) title(trigger,book.get(found,group))
+    if (group) title(trigger,book.get(found,group),found)
     else if (book.get(found,book.latestGroup(found)).some(Boolean)) trigger.textContent='새 모임 답장 세기'
   }
   count.recall=(hash,group)=>{
     const row=book.recent(weeks()).find(item=>item.group===group && item.hash===hash)
     return row && restore(row.found,group)?row.found:null
   }
+  count.activeNumber=current
   count.selection=found=>active.get(draft(found))
   // Rewind only the selection. Totals always come from the current book.
   count.rewind=(found,id)=>{

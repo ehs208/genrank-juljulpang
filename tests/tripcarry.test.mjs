@@ -5,12 +5,12 @@ import assert from 'node:assert/strict'
 import {examples,islandTag} from '../public/lib/tripweeks.mjs'
 import {
   catalogue,cleanSlate,draft,editBallot,followUp,filterChoice,inviteHash,limitBallot,nextChoice,
-  readDraft,readInvite,singleSlot,slate,together,weeklyLead,withPin
+  readDraft,readInvite,singleSlot,slate,together,travelFork,weeklyLead,withPin
 } from '../public/lib/trip.mjs'
 import {ballotDates,roadNote,weekNote} from '../public/lib/tripplay.mjs'
 import {copyReply,repeatedText} from '../public/lib/tripreply.mjs'
 import {pollCode,sharedInvite} from '../public/lib/trip.mjs'
-import {batchReplies,counterBook,retryPlan,changedNumbers,summary,repeatCheck} from '../public/lib/tripcount.mjs'
+import {batchReplies,counterBook,retryPlan,roadExample,changedNumbers,summary,repeatCheck} from '../public/lib/tripcount.mjs'
 import {offerRoads} from '../public/lib/crossing.mjs'
 import {tripView} from '../public/lib/tripview.mjs'
 
@@ -375,4 +375,68 @@ test('같은 후보를 두 탭에서 각각 미리 보고 보내도 처음 보�
   assert.equal(repeatCheck('2 2',batch.counts),'')
   assert.equal(repeatCheck(copyReply(found,found.ids[0]),batch.counts),'')
   assert.doesNotMatch(JSON.stringify([...items]),/한 표/)
+})
+
+test('두 답에 공통으로 나온 섬으로 줄이거나 친구 후보까지 남겨 링크로 보낸다',()=>{
+  const initial=slate(week27)
+  const {omitted,friend,shared,overlaps,keep,short}=travelFork(initial)
+  assert.deepEqual([omitted.name,friend.name,shared.name],['제주','마우이','발리'])
+  assert.deepEqual(overlaps.map(o=>o.rank),[5,2])
+  assert.equal(short.size,4)
+  assert.equal(keep.size,5)
+  assert.ok(keep.ids.includes(friend.id) && !short.ids.includes(friend.id))
+  assert.ok(short.ids.includes(shared.id) && !keep.ids.includes(shared.id))
+  for (const chosen of [short,keep]) {
+    assert.equal(chosen.rows.length,initial.rows.length)
+    assert.ok(chosen.rows.every(row=>row.stops.some(s=>chosen.ids.includes(s.id) && s.rank<=chosen.depth)))
+    assert.ok(!chosen.ids.includes(omitted.id))
+    assert.deepEqual(readInvite(inviteHash(chosen),weeks).ids,chosen.ids)
+    assert.equal(travelFork(chosen),null)
+  }
+  assert.notEqual(pollCode(short,1),pollCode(keep,1))
+  assert.deepEqual(initial.choice,cleanSlate())
+})
+
+test('날짜나 여행 조건에 맞지 않는 선택지를 만들어 내지 않는다',()=>{
+  for (const found of [slate(week20),slate(week13),car(week27),slate(week27,{...cleanSlate(),pin:geoje})])
+    assert.equal(travelFork(found),null)
+  const sparse={...week27,rows:rows.map(row=>({...row,stops:row.stops.slice(0,1)}))}
+  assert.equal(travelFork(slate(sparse)),null)
+})
+
+test('연습용 2대 1에서 거제도를 빼면 실제 재투표와 같은 강화도와 선재도가 남는다',()=>{
+  const home=slate(week27),roads=car(week27)
+  const example=roadExample(home)
+  assert.deepEqual([example.first.name,example.second.name,example.alt.name],['거제도','강화도','선재도'])
+  assert.deepEqual([example.before,example.after,example.service],[3,6,'Google AI Overviews'])
+  assert.deepEqual(example.lost.map(row=>row.service),['Naver AI Briefing'])
+  assert.deepEqual(example.next.ids,[ganghwa,seonjae])
+  assert.equal(example.next.choice.pin,ganghwa)
+  assert.equal(example.next.rows.length,2)
+  assert.deepEqual(example.next,retryPlan(roads,[2,1],[geoje]).next)
+  assert.equal(roadExample(example.next),null)
+  assert.equal(roadExample(slate(week20)),null)
+  assert.deepEqual(roadExample(car(week27)),example)
+  assert.deepEqual(home.choice,cleanSlate())
+})
+
+test('공동 1위를 빼기 전에 알려 주고 그 섬을 고정한 투표도 따로 만든다',()=>{
+  const poll=slate(week27)
+  const counts=[2,1,1,1]
+  const [jeju,,maui]=poll.ids
+  const plan=retryPlan(poll,counts,[jeju])
+  assert.deepEqual(plan.tied.map(p=>p.id),[maui])
+  assert.deepEqual(plan.dropped.map(p=>p.id),[maui])
+  assert.equal(plan.next.size,4)
+  assert.equal(plan.choices.length,1)
+  const alternative=plan.choices[0]
+  assert.equal(alternative.place.id,maui)
+  assert.equal(alternative.poll.choice.pin,maui)
+  assert.equal(alternative.poll.size,5)
+  assert.deepEqual(alternative.lost,[])
+  assert.deepEqual(readInvite(inviteHash(alternative.poll),weeks).ids,alternative.poll.ids)
+  assert.ok(!alternative.poll.ids.includes(jeju))
+  assert.deepEqual(counts,[2,1,1,1])
+  assert.deepEqual(retryPlan(poll,[2,1,2,1],[jeju]).choices,[])
+  assert.deepEqual(retryPlan(poll,counts,[jeju,maui]).tied,[])
 })

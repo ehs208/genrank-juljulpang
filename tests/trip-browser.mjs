@@ -34,6 +34,21 @@ async function visitor(options={}) {
 const tap=(p,s)=>p.locator(s).first().tap()
 const ready=p=>p.locator('html[data-trip-ready]').waitFor({state:'attached'})
 const names=p=>p.locator('.tr-peek strong').allTextContents()
+async function checkBrand(p,game='') {
+  const home=new URL(p.url()).pathname===new URL(url).pathname
+  const title=await p.title()
+  if (game) assert.equal(title,game+' | 줄줄팡!')
+  else {
+    if (home) assert.equal(title,'행선지 | 친구들과 떠날 섬 여행 투표')
+    else assert.match(title,/섬 여행 투표 \| 행선지$/)
+    assert.equal((await p.locator('#trip .tr-brand').textContent()).trim(),'행선지')
+  }
+  assert.equal(await p.locator('link[rel="icon"]').evaluate(el=>el.href),url+(game?'icon':'sail')+'.svg')
+  if (TAPE_DIR || TAPE_SITE) {
+    assert.equal(await p.locator('meta[property="og:site_name"]').getAttribute('content'),game?'줄줄팡!':'행선지')
+    assert.equal(await p.locator('meta[property="og:title"]').getAttribute('content'),title)
+  }
+}
 async function pickExample(p) {
   await ready(p)
   const select=p.locator('#tr-week')
@@ -79,6 +94,7 @@ async function receive(link,picks,which=0) {
   await p.goto(link)
   await ready(p)
   await p.locator('[data-tr-vote]').first().waitFor()
+  await checkBrand(p)
   assert.deepEqual(await names(p),picks.map((name,i)=>(i+1)+'. '+name))
   assert.ok(await p.locator('[data-tr-copy]').isDisabled())
   assert.equal(await p.locator('.tr-row.tr-keep,.tr-choice').count(),0)
@@ -115,6 +131,13 @@ try {
     assert.ok(source.indexOf('<h1>')<source.indexOf('id="tape"'))
     const jsOff=await visitor({javaScriptEnabled:false})
     await jsOff.goto(url)
+    await checkBrand(jsOff)
+    if (await jsOff.locator('.tr-games details').count()) {
+      await jsOff.locator('.tr-games > summary').tap()
+      assert.equal(await jsOff.locator('.tr-games [data-tr-play]').filter({visible:true}).count(),0)
+      await jsOff.locator('.tr-games details > summary').tap()
+      assert.ok(await jsOff.locator('.tr-games details a').first().isVisible())
+    }
     assert.ok(await jsOff.locator('.tr-list [data-tr-map]').first().isVisible())
     await jsOff.locator('.tr-method>summary').tap()
     assert.ok(await jsOff.locator('.tr-trace li').first().isVisible())
@@ -124,6 +147,14 @@ try {
     await jsOff.close()
   }
   await ready(p)
+  await checkBrand(p)
+  const games=p.locator('#trip .tr-games')
+  assert.equal((await games.locator(':scope > summary').textContent()).trim(),'줄줄팡 게임')
+  assert.equal(await games.evaluate(el=>el.open),false)
+  assert.equal(await games.locator('[data-tr-play]').count(),4)
+  assert.equal(await p.locator('#trip .tr-links > details').count(),1)
+  assert.equal(await games.locator('a').filter({visible:true}).count(),0)
+  assert.equal(await games.locator('[data-tr-play]').filter({visible:true}).count(),0)
   if (!TAPE_DIR && !TAPE_SITE) await p.locator('#tr-check:not([hidden])').waitFor()
   await pickExample(p)
   await fits(p,'main')
@@ -248,6 +279,7 @@ try {
   await p.locator('#tr-week').selectOption(examples[0].reference)
   await p.goto(url+'#trip/expired')
   await p.locator('.tr-note').filter({hasText:'확인할 수 없어요'}).waitFor()
+  await checkBrand(p)
   assert.equal(await p.locator('[data-tr-copy], [data-tr-vote], [data-tr-count]').count(),0)
   await tap(p,'[data-tr-new-link]')
   await p.locator('[data-tr-copy]').waitFor()
@@ -259,6 +291,7 @@ try {
   for (const [path,title] of [['?play','첫 곡 내기'],['#cafe','카페 정하기'],['#pizza','피자 정하기'],['#duel','젤리 퍼즐']]) {
     await rooms.goto(url+path)
     await rooms.waitForFunction(title=>document.title.startsWith(title),title)
+    await checkBrand(rooms,title)
   }
   await rooms.close()
 
@@ -318,14 +351,22 @@ try {
   const pictureLink=await imageHost.locator('#tr-manual a').getAttribute('href')
   assert.match(pictureLink,/~[0-9A-Z]{7}$/)
   assert.ok((await imageHost.locator('#tr-manual textarea').inputValue()).endsWith(pictureLink))
+  await imageHost.evaluate(()=>{
+    const print=CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args) {
+      if (this.canvas.width===1080) (this.canvas.words??=[]).push(text)
+      return print.call(this,text,...args)
+    }
+  })
   const [download]=await Promise.all([imageHost.waitForEvent('download'),postcard.tap()])
-  assert.ok(download.suggestedFilename().endsWith('-'+pictureLink.split('~')[1]+'.png'))
+  assert.equal(download.suggestedFilename().normalize('NFC'),'행선지-'+examples[0].week+'-'+pictureLink.split('~')[1]+'.png')
   const bytes=await import('node:fs/promises').then(async fs=>fs.readFile(await download.path()))
   assert.equal(bytes.subarray(1,4).toString(),'PNG')
   assert.equal(bytes.readUInt32BE(16),1080)
   await download.delete()
   const imageText=await imageHost.locator('.tr-picture canvas').getAttribute('aria-label')
   assert.match(imageText,/강화도.*선재도/)
+  assert.equal(await imageHost.locator('.tr-picture canvas').evaluate(el=>el.words[0]),'행선지')
   await imageHost.reload()
   await ready(imageHost)
   await tap(imageHost,'.tr-again')
@@ -354,6 +395,14 @@ try {
   await tap(imageHost,'.tr-again')
   assert.match(await imageHost.locator('.tr-sum').innerText(),/모두 못 가는 곳/)
   assert.doesNotMatch(await imageHost.evaluate(()=>JSON.stringify(localStorage)),/전부 어려워/)
+  for (const i of [0,0,1]) await tap(imageHost,'[data-tr-plus="'+i+'"]')
+  await imageHost.reload()
+  await ready(imageHost)
+  assert.match(await imageHost.locator('.tr-again').innerText(),/3표 이어 세기 \(못 가는 섬 2곳\)/)
+  await tap(imageHost,'.tr-again')
+  assert.deepEqual(await imageHost.locator('#tr-count li b').allInnerTexts(),['2','1'])
+  assert.match(await imageHost.locator('.tr-sum').innerText(),/못 가는 사람이 있는 곳은 강화도, 선재도/)
+  assert.match(await imageHost.locator('[data-tr-count]').innerText(),/답장 세기 \(3표\)/)
   await imageHost.close()
 
   const roads=await visitor({viewport:{width:320,height:568}})
@@ -792,6 +841,14 @@ try {
   assert.match(await groups.locator('.tr-club').innerText(),/모임 1/)
   await tap(groups,'[data-tr-result]')
   assert.match(await groups.evaluate(()=>window.clip),/1위 몰디브 1표/)
+  // A new group must replace the undo hint as well as the invitation.
+  await tap(groups,'[data-tr-fresh]')
+  assert.match(await groups.locator('.tr-update').innerText(),/모임 3/)
+  await tap(groups,'[data-tr-copy]')
+  assert.match(await groups.locator('#tr-sent').innerText(),/모임 3/)
+  assert.doesNotMatch(await groups.locator('.tr-update').innerText(),/모임 1/)
+  await tap(groups,'[data-tr-group="1"]')
+  assert.match(await groups.locator('.tr-sum').innerText(),/1위 몰디브 1표/)
   await tap(groups,'[data-tr-plus="1"]')
   assert.match(await groups.locator('.tr-sum').innerText(),/1위 몰디브 2표/)
   await tap(groups,'[data-tr-group="2"]')
@@ -952,7 +1009,7 @@ try {
   await ready(manual)
   assert.match(await manual.locator('[data-tr-count]').innerText(),/새 모임/)
   await tap(manual,'[data-tr-resume]')
-  assert.match(await manual.locator('[data-tr-count]').innerText(),/답장 세기 .1./)
+  assert.match(await manual.locator('[data-tr-count]').innerText(),/답장 세기 \(1표\)/)
   await manual.close()
 
   const denied=await visitor()
@@ -1038,6 +1095,7 @@ try {
         assert.ok((await view.title()).includes('섬 여행 투표'))
         assert.ok(await view.locator('.tr-list [data-tr-why="'+id+'"]').isVisible())
         await ready(view)
+        await checkBrand(view)
         await tap(view,'.tr-manage summary')
         await view.locator('.tr-pin').waitFor()
         assert.equal(await view.locator('#tr-pin').inputValue(),id)
@@ -1053,16 +1111,24 @@ try {
       await tap(view,'[data-tr-puzzle]')
       await view.locator('#game:not([inert]) .tile.chosen').first().waitFor()
       assert.equal(view.url(),path+'?play')
+      await checkBrand(view,'젤리 퍼즐')
       await view.goBack()
       await ready(view)
+      await checkBrand(view)
       await view.goto(url+'question/island/')
       await ready(view)
+      await checkBrand(view)
       assert.equal(await view.locator('#tr-pin').inputValue(),'')
     }
+    await tap(view,'.tr-games > summary')
+    assert.equal(await view.locator('.tr-games [data-tr-play]').filter({visible:true}).count(),4)
     await tap(view,'a[data-tr-play]:not([data-tr-puzzle])[href$="?play"]')
     await view.locator('#tape:not([inert]) .tp-key').first().waitFor()
+    await checkBrand(view,'첫 곡 내기')
+    assert.equal(await view.locator('#tape').getAttribute('aria-label'),'줄줄팡 첫 곡 내기')
     await view.goBack()
     await ready(view)
+    await checkBrand(view)
     await view.close()
   }
   assert.deepEqual(errors,[])

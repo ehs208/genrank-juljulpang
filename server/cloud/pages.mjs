@@ -1,12 +1,12 @@
 import { count, eligible, requestStep, stepFrom } from './usage.mjs'
 import { siteHeaders } from '../headers.mjs'
-import { render, sitemap, playDocument, songCover } from '../site/html.mjs'
+import { render, sitemap, playDocument, songCover, missingDocument } from '../site/html.mjs'
 import { collectionStart, read, refresh, targetWeek } from './weekly.mjs'
 import { directory, routePage, artKey } from './routes.mjs'
 import { drawCard } from './card.mjs'
 
 const html='text/html; charset=utf-8'
-const toAsset=/^(?:style\.css|tape\.css|trip\.css|jua\.(?:woff2|txt)|icon\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|encore\/\d{4}-\d\d-\d\d\.json)$/
+const toAsset=/^(?:style\.css|tape\.css|trip\.css|jua\.(?:woff2|txt)|(?:icon|sail)\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|encore\/\d{4}-\d\d-\d\d\.json)$/
 const route=/^(?:(?:(?:category|question)\/[a-z]+|brand\/[a-z]+\/[a-f0-9]{12})(?:\/(?:index\.html)?)?|index\.html)?$/
 const data=/^data\/(current|[a-f0-9]{20})\.json$/
 const image=/^og\/([a-f0-9]{20})-([a-z0-9-]+)\.png$/
@@ -31,7 +31,7 @@ export function pages({site,template,baseline,sheet,usage=false,now=Date.now,fet
     const head=request.method==='HEAD'
     const respond=(body,type=html,status=200,cache='no-store')=>new Response(head?null:body,
       {status,headers:{...siteHeaders,'Content-Type':type,'Cache-Control':cache}})
-    const missing=()=>respond('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>닫힌 판 | 줄줄팡!</title><main><h1>이 판은 닫혔어요</h1><p>측정된 이름과 질문이 바뀔 수 있어요.</p><a href="/">기본판 열기</a></main></html>',html,404)
+    const missing=()=>respond(missingDocument(),html,404)
     if (request.method!=='GET' && !head) return respond('GET or HEAD only','text/plain',405)
     if (toAsset.test(name) || name===songCover) return env.ASSETS.fetch(request)
     const file=data.exec(name),card=image.exec(name)

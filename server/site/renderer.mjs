@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { topicsKO } from '../../public/lib/levels.mjs'
+import {tripName} from '../../public/lib/trip.mjs'
 
 // Render the very same stage component used by the game. Browsers see no API
 // credentials, no private cache, no user's profile and no external requests.
@@ -25,7 +26,7 @@ export async function renderer(assets) {
     })
     await page.goto(base,{waitUntil:'load'})
     await page.addStyleTag({content:styles})
-    const available=await page.evaluate(async()=>{
+    const available=await page.evaluate(async brand=>{
       const {stageView}=await import('/lib/view.mjs')
       const {duelStage}=await import('/lib/duetview.mjs')
       const {ferry,pennant}=await import('/lib/ferry.mjs')
@@ -39,7 +40,9 @@ export async function renderer(assets) {
         ctx.fillText(text,4,55)
         return ctx.canvas.toDataURL()
       }
-      if (glyph('한')===glyph('글')) return false
+      // Catch a missing Korean font before exporting either set of travel cards.
+      const required=[...new Set('한글'+brand)]
+      if (new Set(required.map(glyph)).size!==required.length) return false
       document.body.innerHTML=jellyDefs()+'<section class="copy"><div class="logo">'+wordmark()+
         '</div><b></b><p></p><small></small></section><div class="toy"></div>'
       const oldLogo=document.querySelector('.logo').innerHTML
@@ -59,7 +62,7 @@ export async function renderer(assets) {
         const travel=!!(duel || landing)
         const copy=document.querySelector('.copy'), toy=document.querySelector('.toy')
         document.body.classList.toggle('trip-cover',travel)
-        copy.querySelector('.logo').innerHTML=travel?pennant+'줄줄팡!':oldLogo
+        copy.querySelector('.logo').innerHTML=travel?pennant+brand:oldLogo
         const label=copy.querySelector('b')
         label.textContent=title
         label.style.fontSize='70px'
@@ -82,7 +85,7 @@ export async function renderer(assets) {
         return frame
       }
       return true
-    })
+    },tripName)
     if (!available) throw Error('Korean font required')
     return {
       async song() {

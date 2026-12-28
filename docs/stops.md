@@ -1,6 +1,8 @@
-# 여행길에 하는 내기
+# 줄줄팡 게임
 
-[여행 투표](../README.md) | [개발 가이드](guide.md)
+[행선지 여행 투표](../README.md) | [개발 가이드](guide.md)
+
+행선지 화면 맨 아래의 **줄줄팡 게임**을 펼치면 내기와 퍼즐을 고를 수 있어요. 친구가 보내 준 게임 링크는 해당 게임으로 바로 열려요.
 
 **여행 첫 곡, 누가 고를까요?** 친구와 폰 하나로 해 보세요. 음악 앱을 하나씩 고르고 내가 퀴즈를 풀어요. 맞히면 내 곡, 틀리면 친구 곡이 먼저예요.
 
@@ -61,7 +63,7 @@
 
 [여가 카테고리](https://juljulpang.pages.dev/category/leisure/), [음악 앱 추천 질문](https://juljulpang.pages.dev/question/music/), [Spotify 브랜드](https://juljulpang.pages.dev/brand/music/ce613173ba53/)는 각각 해당 주의 자료와 게임으로 연결돼요. 첫 곡, 카페, 피자에 쓰인 브랜드라면 가능한 짝에 그 이름을 넣어 시작해요. 첫 HTML과 공유 그림, [사이트맵](https://juljulpang.pages.dev/sitemap.xml)은 같은 주의 자료로 만들어요. [젠랭크 질문 원문](https://www.genrank.com/ko-kr/q/entertainment-musicstreaming-best-general-2)과 [Spotify 이름별 순위](https://www.genrank.com/ko-kr/e/spotify-2)도 확인할 수 있어요.
 
-한 번 답한 뒤 같은 브라우저로 [홈](https://juljulpang.pages.dev/?play)에 돌아와 보세요. 지난번 두 앱으로 **듣기 내기**를 해 보세요. 두 주를 비교할 수 있으면 같은 AI가 추천한 순서를 날짜별로 들을 수 있어요.
+한 번 답한 뒤 같은 브라우저로 [첫 곡 내기](https://juljulpang.pages.dev/?play)에 돌아와 보세요. 지난번 두 앱으로 **듣기 내기**를 해 보세요. 두 주를 비교할 수 있으면 같은 AI가 추천한 순서를 날짜별로 들을 수 있어요.
 
 ## 같은 횟수인데 소리는 왜 다를까요?
 

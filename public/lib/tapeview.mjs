@@ -274,7 +274,7 @@ export function opener(m) {
   const stats=crossings(side.rows,m.pair)
   return `<div class="tp-wrap">
     <header class="tp-head">
-      <div class="tp-logo" role="heading" aria-level="1"><a href="${esc(m.base || './')}" aria-label="줄줄팡! 처음으로">${wordmark()}</a></div>
+      <div class="tp-logo" role="heading" aria-level="1"><a href="${esc(m.base || './')}" aria-label="행선지 여행 투표로 돌아가기">${wordmark()}</a></div>
       ${topicTabs()}
     </header>
     <div class="tp-pane">${intro(m,stats)}</div>

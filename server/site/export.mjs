@@ -6,6 +6,7 @@ import { publicationStart } from '../source/publication.mjs'
 import { makeBoard } from '../show.mjs'
 import { exportSite } from './build.mjs'
 import { siteUrl } from './model.mjs'
+import {tripName} from '../../public/lib/trip.mjs'
 
 const { SITE_URL, SITE_DIR, GENRANK_CACHE_DIR, GENRANK_UPDATE_TAG }=process.env
 const now=Date.now()
@@ -22,7 +23,7 @@ try {
   const pathToEncore=process.env.SITE_ENCORE_FILE
   const encore=pathToEncore ? JSON.parse(await readFile(resolve(pathToEncore),'utf8')) : undefined
   const result=await exportSite({site,board,previous,encore,now:issue,target:SITE_DIR || 'dist'})
-  console.log('줄줄팡',result.week,result.pages+'개 주소',result.files+'개 파일',result.bytes+' bytes')
+  console.log(tripName,result.week,result.pages+'개 주소',result.files+'개 파일',result.bytes+' bytes')
 } catch (error) {
   const safe=['Complete collection first','No current issue','Choose a new output directory',
     'SITE_URL must be an HTTPS site or a directory on it','Invalid public hostname',

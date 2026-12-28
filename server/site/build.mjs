@@ -2,20 +2,11 @@ import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { publicFiles, siteHeaders } from '../web.mjs'
 import { pagePlan, release, siteUrl } from './model.mjs'
-import { render, robots, sitemap, replayOrder, withReplay, songCover } from './html.mjs'
+import { render, robots, sitemap, replayOrder, withReplay, songCover, missingDocument } from './html.mjs'
 
 function headers() {
   const lines=Object.entries(siteHeaders).filter(([key])=>key!=='Cross-Origin-Resource-Policy')
   return '/*\n'+lines.map(([k,v])=>'  '+k+': '+v).join('\n')+'\n  Cache-Control: no-cache\n'
-}
-
-function missing(root) {
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>판을 찾지 못했어요 | 줄줄팡!</title><link rel="stylesheet" href="${root}style.css"></head>
-  <body><main id="shell"><section class="notice"><h1>이 판은 닫혔어요</h1>
-  <p>질문이나 확인할 수 있는 이름이 바뀌었어요.</p><a href="${root}">이번 주 기본판 열기</a>
-  </section></main></body></html>`
 }
 
 const chromium=async assets=>(await import('./renderer.mjs')).renderer(assets)
@@ -61,7 +52,7 @@ export async function exportSite({target,site,board,previous,encore,entityLinks,
     }
     await put('robots.txt',robots(url))
     await put('sitemap.xml',sitemap(url,pages))
-    await put('404.html',missing(root))
+    await put('404.html',missingDocument(root))
     await put('_headers',headers())
     const painter=await renderer(assets)
     try {

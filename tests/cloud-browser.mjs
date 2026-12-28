@@ -68,6 +68,7 @@ try {
   await p.locator('html[data-trip-ready] #trip').waitFor()
   assert.deepEqual(scripts.sort(),['/app.mjs','/lib/start.mjs'])
   scripts.length=0
+  await p.locator('#trip .tr-games > summary').tap()
   await p.locator('#trip a[data-tr-play][href="/?play"]').tap()
   await p.waitForURL(url+'?play')
   await p.locator('#tape:not([inert]) .tp-duel').tap()

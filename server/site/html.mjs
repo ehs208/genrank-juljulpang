@@ -8,6 +8,8 @@ import { factory } from '../../public/lib/draw.mjs'
 import { source } from '../../public/lib/view.mjs'
 import { esc, journal } from '../../public/lib/article.mjs'
 import { entryGuide, originIndex } from './entry.mjs'
+import {tripName} from '../../public/lib/trip.mjs'
+import {pennant} from '../../public/lib/ferry.mjs'
 import {tripShell} from '../../public/lib/tripview.mjs'
 import { firstView } from '../../public/lib/tapeview.mjs'
 import { liveSide } from '../../public/lib/tape.mjs'
@@ -23,15 +25,32 @@ export function sitemap(site,pages) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+paths.join('\n')+'\n</urlset>\n'
 }
 
+export function missingDocument(root='/') {
+  const href=esc(root)
+  return `<!doctype html><html lang="ko" data-trip><head><meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf9f5">
+  <title>페이지를 찾을 수 없어요 | ${tripName}</title>
+  <link rel="icon" href="${href}sail.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${href}trip.css"></head>
+  <body><main id="trip"><div class="tr-spread"><section class="tr-story">
+  <a class="tr-brand" href="${href}">${pennant}${tripName}</a>
+  <h1>페이지를 찾을 수 없어요</h1>
+  <a data-tr-new-link href="${href}">섬 여행 투표 열기</a>
+  </section></div></main></body></html>`
+}
+
 function meta(page,site) {
   const title=esc(page.title), desc=esc(page.description)
-  const url=esc(site+page.path), image=esc(site+page.image)
+  const travel=page.kind==='home' || !!page.landing
+  // Weekly cards may already be cached under the same data reference.
+  const url=esc(site+page.path), image=esc(site+page.image+(travel?'?v=sail':''))
   return `<title>${title}</title>
   <meta name="description" content="${desc}">
   <link rel="canonical" href="${url}">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
-  <meta property="og:site_name" content="줄줄팡!">
+  <meta property="og:site_name" content="${travel ? tripName : '줄줄팡!'}">
   <meta property="og:url" content="${url}">
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${desc}">
@@ -41,6 +60,11 @@ function meta(page,site) {
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="${title} / ${desc}">
   <meta name="twitter:card" content="summary_large_image">`
+}
+
+function gameHead(source) {
+  return source.replace('content="#faf9f5"','content="#fff5d9"')
+    .replace(/(<link rel="icon" href="[^"]*)sail\.svg"/,'$1icon.svg"')
 }
 
 // Only the home page has two public entry points. The game reuses its
@@ -54,8 +78,8 @@ export function playDocument(source) {
     path:'?play',image:songCover,title:'첫 곡 내기 | 줄줄팡!',
     description:'여행 첫 곡은 누가 고를까요? 음악 앱을 하나씩 고르고 AI 추천 퀴즈를 풀어요. 맞히면 내 곡, 틀리면 친구 곡이 먼저예요.'
   },site)
-  return source.replace(/<title>[^]*?<meta name="twitter:card" content="summary_large_image">/,()=>card)
-    .replace(' data-trip=""','').replace('content="#faf9f5"','content="#fff5d9"')
+  return gameHead(source).replace(/<title>[^]*?<meta name="twitter:card" content="summary_large_image">/,()=>card)
+    .replace(' data-trip=""','')
 }
 
 export function replayOrder(board,previous) {
@@ -128,16 +152,15 @@ else document.addEventListener('input',function lock(e){
   document.removeEventListener('input',lock)
   for(const button of document.querySelectorAll('#tape input[name=tp-opening]'))button.disabled=true
 })</script>`
-  return template.replace('<html lang="ko">',head)
+  return (trip?template:gameHead(template)).replace('<html lang="ko">',head)
     .replace('<meta charset="utf-8">',tag=>trip?tag+guard:tag)
-    .replace('content="#fff5d9"',tag=>trip?'content="#faf9f5"':tag)
     .replace(/  <meta name="description"[^>]*>[^]*?<\/title>/,()=> '  '+meta(page,site))
-    .replace(/(href|src)="(icon\.svg|style\.css|tape\.css|trip\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
+    .replace(/(href|src)="((?:icon|sail)\.svg|style\.css|tape\.css|trip\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
     .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyShapes()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
     // A jelly can precede its shape but its paint must already exist on first draw.
     .replace('<div id="shell">',()=>trip+jellyPaint()+(tape?
-      '<section id="tape" aria-label="줄줄팡 여행 첫 곡 내기"'+opening+
+      '<section id="tape" aria-label="줄줄팡 첫 곡 내기"'+opening+
       (priorMusic?' data-prior-music="'+esc(priorMusic)+'"':'')+(prior?' data-prior="'+esc(prior)+'"':'')+'>'+tape+'</section>'+
       '<p id="tp-loading" role="status"><span class="tp-wait">이번 주 추천을 확인하고 있어요.</span><span class="tp-queued">답을 골랐어요. 결과를 여는 중이에요.</span></p>':'')+
       '<div class="playground">'+entryGuide(root,board,page)+'<div id="shell">')

@@ -1,17 +1,18 @@
 import {esc} from './article.mjs'
 import {tripShell,tripView,tripData,startBallot,landingNote} from './tripview.mjs'
-import {previousWeek,pinEntry,together,slate,tripWeeks,readInvite,sharedInvite,nextChoice,followUp,editBallot,filterChoice,pollMessage,shareFact,replacement,draft,readDraft,singleSlot,optionsFor,limitBallot,domestic,withPin,catalogue,islandWeek} from './trip.mjs'
+import {tripName,travelFork,previousWeek,pinEntry,together,slate,tripWeeks,readInvite,sharedInvite,nextChoice,followUp,editBallot,filterChoice,pollMessage,shareFact,replacement,draft,readDraft,singleSlot,optionsFor,limitBallot,domestic,withPin,catalogue,islandWeek} from './trip.mjs'
 import {travelName,offerRoads} from './crossing.mjs'
 import {shortDate,sourceDates} from './tripevidence.mjs'
 import {poster} from './postcard.mjs'
-import {makeCounter} from './tripcount.mjs'
+import {makeCounter,roadExample} from './tripcount.mjs'
 import {replyText,copyReply,manualCopyHint,showReceipt} from './tripreply.mjs'
 import {getBoard} from './http.mjs'
 import {action,reached} from './usage.mjs'
 
 const key='jjp.travel.1'
 const stale='받은 투표를 확인할 수 없어요.'
-const savedLabel=(n,blocked)=>n?'답장 '+n+'개 이어 세기':
+const savedLabel=(poll,n,blocked)=>n?
+  (poll.size===1?'답장 '+n+'개':n+'표')+' 이어 세기'+(blocked.length?' (못 가는 섬 '+blocked.length+'곳)':''):
   blocked.length?'못 가는 섬 '+blocked.length+'곳 확인하기':'원래 투표로 답장 세기'
 const refresh={
   checking:'새 추천을 확인 중이에요.',waiting:'새 추천을 집계 중이에요.',
@@ -202,6 +203,7 @@ export function mountTrip() {
   openBallot()
   const reloading=performance.getEntriesByType?.('navigation')[0]?.type==='reload'
   let reopen=false
+  let onPositioned=done=>done()
   if (reloading) {
     // Restoring the old scroll position can place the copy button under
     // a finger, with a different list of islands above the viewport.
@@ -209,10 +211,18 @@ export function mountTrip() {
     const scrollMode=nav.scrollRestoration
     if (scrollMode) nav.scrollRestoration='manual'
     window.scrollTo(0,0)
-    window.addEventListener('pageshow',()=>requestAnimationFrame(()=>{
-      window.scrollTo(0,0)
-      if (scrollMode) nav.scrollRestoration=scrollMode
-    }),{once:true})
+    // A reload can apply its saved scroll after the module runs. Let the
+    // browser finish restoring before the ballot announces it is ready.
+    onPositioned=done=>{
+      const settle=()=>{
+        window.scrollTo(0,0)
+        if (scrollMode) nav.scrollRestoration=scrollMode
+        done()
+      }
+      const frame=()=>document.hidden?settle():requestAnimationFrame(settle)
+      if (document.readyState==='complete') frame()
+      else window.addEventListener('pageshow',frame,{once:true})
+    }
     const previewState=window.history.state?.tripPreview
     if (previewState && !original && (!location.hash || location.hash==='#trip')) {
       const priorView=readDraft(previewState.saved,weeks)
@@ -277,7 +287,7 @@ export function mountTrip() {
           transfer.textContent=transferLabel(prior,blocked)
         } else transfer?.remove()
       }
-      resume.querySelector('[data-tr-label]').textContent=savedLabel(n,blocked)
+      resume.querySelector('[data-tr-label]').textContent=savedLabel(prior,n,blocked)
     }
   }
   function draw({replaced,focus,top=false,detail}={}) {
@@ -292,7 +302,7 @@ export function mountTrip() {
     views.innerHTML=tripView(data,found,{received,vote,avoid,notice,stale:notice===stale,feedback,replaced,detail,
       canShare:typeof navigator.share==='function',back:history.length>0,revert:!!original,
       details,archived:archived && !savedTotal,transfer:!!conditions,transferLabel:conditions?transferLabel(prior,blocked):undefined,fromSearch:!!entry,
-      again:again && (prepared?savedLabel(savedTotal,blocked):
+      again:again && (prepared?savedLabel(prior,savedTotal,blocked):
         prior.paired?'두 주 투표 이어 보기':archived?'지난 투표 그대로 열기':'내 후보 이어 보기')})
     count.decorate(views.querySelector('[data-tr-count]'),found)
     views.querySelector('.tr-board').append(check)
@@ -425,7 +435,7 @@ export function mountTrip() {
       const a=document.createElement('a')
       a.href=art.toDataURL('image/png')
       if (!a.href.startsWith('data:image/png;base64,')) throw Error('Image unavailable')
-      a.download='줄줄팡-'+found.week.week+(url.includes('~')?'-'+url.split('~').at(-1):'')+'.png'
+      a.download=tripName+'-'+found.week.week+(url.includes('~')?'-'+url.split('~').at(-1):'')+'.png'
       document.body.append(a)
       try {a.click()} finally {a.remove()}
       rememberPoll()
@@ -454,7 +464,8 @@ export function mountTrip() {
       }
       action(share?'trip_share':'trip_copy')
       reached(received?'trip_answer':'trip_sent')
-      status.textContent=(share?'공유 화면을 열었어요.':received?
+      const group=!received && count.selection(found)
+      status.textContent=(group?'모임 '+group+' ':'')+(share?'공유 화면을 열었어요.':received?
         (found.size===1 || vote==='none'?'답장을 복사했어요. 단톡방에 붙여 넣으세요.':'한 표를 복사했어요. 단톡방에 답장해 주세요.'):
         found.size===1?'초대를 복사했어요. 단톡방에 붙여 넣고 참석 여부는 여기서 직접 세세요.':
         '투표를 복사했어요. 단톡방에 붙여 넣고 받은 번호는 여기서 직접 세세요.')+(notice.startsWith('새로고침하거나')?' '+notice:'')
@@ -627,6 +638,24 @@ export function mountTrip() {
       action('trip_drive')
       return commit(next,roadNote(next),'[data-tr-undo]',{top:true})
     }
+    if (!received && 'trSample' in a) {
+      const example=roadExample(found)
+      if (!example || found.week.reference!==data.current?.reference) return
+      const before={...checkpoint(),sample:true}
+      count.startNew(example.next)
+      return commit(example.next,'새 투표는 0표예요. 예시의 표는 가져오지 않았어요.','[data-tr-copy]',{before,top:true})
+    }
+    if (!received && (a.trPlan==='keep' || a.trPlan==='short')) {
+      const fork=travelFork(found)
+      if (!fork) return
+      const next=fork[a.trPlan]
+      action('trip_skip')
+      if (a.trPlan==='keep') action('trip_pin')
+      const changes=namesOf(next.picks.filter(p=>!found.ids.includes(p.id)))
+      const note=a.trPlan==='keep'?travelName(fork.omitted.name)+' 제외. '+travelName(fork.friend.name)+' 고정.':
+        namesOf([fork.omitted,fork.friend])+' 대신 '+changes+'.'
+      return commit(next,note,'[data-tr-undo]',{top:true})
+    }
     if (!received && 'trLimits' in a) {
       button.closest('details').open=false
       return choosePossible()
@@ -651,7 +680,8 @@ export function mountTrip() {
     if (!received && (a.trReballot || a.trDetour)) {
       const id=Number(a.trDetour || a.trReballot)
       const plan=count.retry(found,id)
-      const destination=a.trDetour?plan?.bypass:plan?.next
+      const alternative=plan?.choices.find(c=>c.place.id===a.trSaveLeader)
+      const destination=a.trSaveLeader?alternative?.poll:a.trDetour?plan?.bypass:plan?.next
       if (!destination) {
         count.sync(views,found)
         announce('모임의 답장이 달라졌어요. 다시 확인해 주세요.')
@@ -660,7 +690,8 @@ export function mountTrip() {
       const before=checkpoint()
       const label=exclusions(found,count.blocked(found,id))
       count.startNew(destination)
-      const note=label+(a.trDetour?', 교동도':'')+' 제외. '+(plan.winner && destination.choice.pin===plan.winner.id?travelName(plan.winner.name)+' 고정. ':'')+
+      const kept=alternative?.place || plan.winner
+      const note=label+(a.trDetour?', 교동도':'')+' 제외. '+(kept && destination.choice.pin===kept.id?travelName(kept.name)+' 고정. ':'')+
         (destination.rows.length<found.rows.length?
           '반영한 AI 답이 '+found.rows.length+'개에서 '+destination.rows.length+'개로 줄었어요. ':'')+
         '원래 표는 모임 '+id+'에 남겼어요.'
@@ -672,7 +703,7 @@ export function mountTrip() {
       const saved=count.recall(a.trRecover,Number(a.trGroup))
       if (saved) {
         action('trip_restore');reached('trip_revisit')
-        commit(saved,ballotDates(saved)+' 투표와 답장 수를 불러왔어요.',saved.paired?'[data-tr-single]':'.tr-manage summary',{before})
+        commit(saved,ballotDates(saved)+' 투표와 집계를 불러왔어요.',saved.paired?'[data-tr-single]':'.tr-manage summary',{before})
         count(views.querySelector('[data-tr-count]'),saved)
       }
       return
@@ -685,13 +716,26 @@ export function mountTrip() {
         count.restore(prior,priorGroup)
       }
       if ('trPlus' in a || 'trMinus' in a || 'trBatch' in a || 'trFresh' in a) save(found)
-      return count(button,found).then(()=>syncPrior())
+      return count(button,found).then(()=>{
+        if ('trFresh' in a) {
+          feedback='모임 '+count.activeNumber(found)+'에서 새로 세요.'
+          const hint=views.querySelector('.tr-update p')
+          if (hint) hint.textContent=feedback
+          views.querySelector('#tr-sent').replaceChildren()
+        }
+        syncPrior()
+      })
     }
     if ('trSource' in a) return reached('trip_source')
     if ('trMap' in a) {reached('trip_map');action('trip_map');return}
     if ('trPlay' in a) return reached('trip_play')
     if (button.matches('summary') && !button.parentNode.open) {
       if (button.closest('.tr-story,.tr-diff,.tr-trade,.tr-explain,.tr-editions')) reached('trip_evidence')
+      const example=button.closest('.tr-sample')
+      if (example) requestAnimationFrame(()=>{
+        if (example.isConnected && example.open && example.getBoundingClientRect().bottom>innerHeight)
+          example.scrollIntoView({block:'start'})
+      })
       if (button.closest('.tr-areas')) action('trip_areas')
       if (button.closest('.tr-trade')) {
         action('trip_trade')
@@ -826,6 +870,16 @@ export function mountTrip() {
       count.rewind(step.found,step.group)
       const id=count.selection(step.found)
       const message=id?'모임 '+id+'로 돌아왔어요.':step.expired?'이전 집계가 지워져 후보만 되돌렸어요.':'한 번 되돌렸어요.'
+      if (step.sample) {
+        commit(step.found,message,null,{undo:true,top:true})
+        const example=views.querySelector('.tr-sample')
+        if (example) {
+          example.open=true
+          example.querySelector('summary').focus({preventScroll:true})
+          example.scrollIntoView({block:'nearest'})
+        }
+        return
+      }
       return commit(step.found,message,'[data-tr-skip],.tr-manage summary',{undo:true})
     }
     if ('trUnpin' in a) {
@@ -859,9 +913,11 @@ export function mountTrip() {
   draw()
   if (reopen) preview(false,true)
   delete document.documentElement.dataset.invitation
-  document.documentElement.dataset.tripReady=''
-  document.dispatchEvent(new Event('game-ready'))
-  host.querySelector('#trip-loading').hidden=true
+  onPositioned(()=>{
+    document.documentElement.dataset.tripReady=''
+    document.dispatchEvent(new Event('game-ready'))
+    host.querySelector('#trip-loading').hidden=true
+  })
   checkUpdate(host,data,local && (board=>{
     if (changed || received || entry) return
     data=tripData(board,null,root)

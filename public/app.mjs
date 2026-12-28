@@ -2,12 +2,29 @@
 // directly in the same room that created them.
 import {startUsage} from './lib/usage.mjs'
 import {startPlay} from './lib/play.mjs'
+import {tripName,tripTitle} from './lib/trip.mjs'
 import {mountTrip} from './lib/tripplay.mjs'
 
 const pageRoot=document.documentElement
 const isTrip=hash=>hash==='#trip' || hash.startsWith('#trip/') ||
   !hash && !new URLSearchParams(location.search).has('play')
-if ((!pageRoot.dataset.site || document.getElementById('trip')) && isTrip(location.hash)) {
+const ballot=(!pageRoot.dataset.site || document.getElementById('trip')) && isTrip(location.hash)
+
+// A link fragment is never sent to the server. Match the tab to the room
+// opened by a saved invitation, including links shared from the other room.
+const icon=document.querySelector('link[rel="icon"]')
+const file=ballot?'sail.svg':'icon.svg'
+if (icon && !icon.href.endsWith('/'+file)) icon.href=new URL(file,icon.href).href
+const tint=document.querySelector('meta[name="theme-color"]')
+if (tint) tint.content=ballot?'#faf9f5':'#fff5d9'
+const siteName=document.querySelector('meta[property="og:site_name"]')
+if (siteName) siteName.content=ballot?tripName:'줄줄팡!'
+if (ballot) {
+  if (pageRoot.dataset.pageKind==='home' && document.title!==tripTitle) {
+    document.title=tripTitle
+    const title=document.querySelector('meta[property="og:title"]')
+    if (title) title.content=tripTitle
+  }
   pageRoot.dataset.trip=''
   if (typeof __USAGE_ORIGIN__==='string') startUsage(__USAGE_ORIGIN__)
   mountTrip()

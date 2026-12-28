@@ -6,6 +6,9 @@ import {examples,islandTag} from './tripweeks.mjs'
 import {crossing,roadTrip,travelName} from './crossing.mjs'
 import {catalog} from './catalog.mjs'
 
+export const tripName='행선지'
+export const tripTitle=tripName+' | 친구들과 떠날 섬 여행 투표'
+
 // A conservative, explicit allowlist for the optional domestic view.
 // Do not infer a location from spelling or a Korean-language recommendation.
 const korea=new Map(Object.entries({
@@ -111,15 +114,42 @@ export function slate(week,choice=cleanSlate()) {
     fixed:result.mandatory.filter(id=>id!==pin).map(find)}
 }
 
+// Show a trade-off only if one new island covers two different answers,
+// and keeping the friend's choice completely restores the other picks.
+export function travelFork(found) {
+  const {week,choice,paired,picks,ids,rows}=found
+  if (paired || choice.pin || choice.skip.length || choice.only || choice.drive || choice.local || picks.length<2) return null
+  for (const omitted of picks) {
+    const skip=[omitted.id]
+    const short=slate(week,{...choice,skip})
+    if (!short || short.rows.length!==rows.length || short.size>found.size) continue
+    const lost=picks.filter(p=>p.id!==omitted.id && !short.ids.includes(p.id))
+    if (lost.length!==1) continue
+    const friend=lost[0]
+    const keep=slate(week,{...choice,skip,pin:friend.id})
+    if (!keep || keep.size!==short.size+1 || !ids.every(id=>id===omitted.id || keep.ids.includes(id))) continue
+    for (const shared of short.picks.filter(p=>!ids.includes(p.id) && !keep.ids.includes(p.id))) {
+      const overlaps=[]
+      for (const old of [omitted,friend]) {
+        const row=old.hits.find(r=>!overlaps.some(o=>o.service===r.service) &&
+          r.stops.some(s=>s.id===shared.id && s.rank<=short.depth) &&
+          !r.stops.some(s=>s.id!==shared.id && short.ids.includes(s.id) && s.rank<=short.depth))
+        if (row) overlaps.push({service:row.service,rank:row.stops.find(s=>s.id===shared.id).rank})
+      }
+      if (overlaps.length===2) return {omitted,friend,shared,overlaps,keep,short}
+    }
+  }
+  return null
+}
+
 export function tripMeta(board,previous=null) {
   // The island question may be absent even though the other topics updated.
   // Use the same measured week or dated example as the visible ballot.
   const current=islandWeek(board)
   const found=slate(tripWeeks(current,islandWeek(previous))[0])
-  const title='줄줄팡! | 친구들과 떠날 섬 여행 투표'
   const description=found.week.week+(current?' 측정. ':' 측정 보관판. ')+'AI '+found.rows.length+'곳이 6위까지 추천한 섬 '+found.places.length+
     '곳에서 '+found.size+'곳만 뽑았어요. '+(found.active.some(p=>crossing(p.name))?'배 없이 차로 갈 국내 섬을 확인하고 ':'가 본 섬을 빼고 ')+'단톡방에 보낼 투표를 만드세요.'
-  return {title,description}
+  return {title:tripTitle,description}
 }
 
 // Search visitors can start with the island they looked up already pinned.

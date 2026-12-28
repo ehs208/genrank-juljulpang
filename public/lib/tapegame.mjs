@@ -66,7 +66,7 @@ export function mountTape(board,base,hash,replay=board,keyless=false) {
   if (m.beats) m.beatHistory=answers({...live,beat:true},undefined,session)
   document.documentElement.dataset.tape='play'
   root.setAttribute('role','main')
-  root.setAttribute('aria-label','줄줄팡 여행 첫 곡 내기')
+  root.setAttribute('aria-label','줄줄팡 첫 곡 내기')
   root.removeAttribute('inert')
 
   const overlap=sameWeek(fixed,live)

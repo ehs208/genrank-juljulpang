@@ -68,7 +68,9 @@ test('모든 질문, 주제 묶음과 이름에 진입 경로가 있고 이름�
     const start=page.kind==='home'?home.duel.match.boards[0]:buildRun(b,page.code,pool)[0]
     assert.equal(start.topic,page.question.topic)
     assert.ok(page.description.includes(b.week))
-    assert.ok(page.title.includes('줄줄팡'))
+    if (page.kind==='home') assert.equal(page.title,'행선지 | 친구들과 떠날 섬 여행 투표')
+    else if (/^(?:question|brand)\/island\//.test(page.path)) assert.match(page.title,/ \| 행선지$/)
+    else assert.match(page.title,/ \| 줄줄팡!$/)
     if(page.kind==='brand') {
       assert.ok(page.path.startsWith('brand/'))
       assert.ok(start.rows.some(r=>r.stops.some(s=>s.id===page.item.id)))
@@ -100,6 +102,7 @@ test('빈 순위 뒤에만 나온 이름은 투표와 순서에 남겨도 퍼즐
       assert.ok(view.title.includes(name))
       assert.doesNotMatch(view.title,/퍼즐/)
       if(topic==='island') {
+        assert.match(view.title,/ \| 행선지$/)
         assert.equal(view.landing.pin,id)
         assert.ok(view.landing.record)
       }
@@ -193,8 +196,11 @@ test('첫 HTML에서 출처와 주차, 직접 풀 질문과 경로의 차이를 
     const url=site+page.path
     assert.ok(map.includes('<loc>'+url+'</loc>'))
     assert.ok(html.includes('<link rel="canonical" href="'+url+'">'))
-    assert.ok(html.includes('<meta property="og:image" content="'+site+page.image+'">'))
+    const travel=page.kind==='home'||!!page.landing
+    assert.ok(html.includes('<meta property="og:image" content="'+site+page.image+(travel?'?v=sail':'')+'">'))
     assert.ok(html.includes('<meta property="og:url" content="'+url+'">'))
+    assert.ok(html.includes('property="og:site_name" content="'+(travel?'행선지':'줄줄팡!')+'"'),url)
+    assert.ok(html.includes('rel="icon" href="/puzzle/'+(travel?'sail':'icon')+'.svg"'),url)
     assert.ok(html.includes('src="/puzzle/app.mjs"'))
     assert.ok(html.includes('src="/puzzle/lib/start.mjs"'))
     assert.doesNotMatch(html,/noindex|젤리 채우는 중|hidden-debug/i)
@@ -307,7 +313,11 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   const built=await exportSite(args)
   assert.equal(built.pages,44)
   const files=await fs.readdir(target,{recursive:true})
+  assert.ok(files.includes('sail.svg') && files.includes('icon.svg'))
   assert.ok(files.includes('404.html')&&files.includes('robots.txt')&&files.includes('sitemap.xml'))
+  const missing=await fs.readFile(join(target,'404.html'),'utf8')
+  assert.match(missing,/<title>페이지를 찾을 수 없어요 \| 행선지<\/title>/)
+  assert.ok(missing.includes('href="/puzzle/sail.svg"') && missing.includes('href="/puzzle/">섬 여행 투표 열기'))
   assert.equal(files.filter(x=>x.endsWith('index.html')).length,built.pages)
   for (const file of files.filter(x=>x.endsWith('index.html'))) {
     const kind=file==='index.html'?'home':file.split(/[\\/]/)[0]
@@ -323,6 +333,8 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   const {playDocument}=await import('../server/site/html.mjs')
   const play=playDocument(html)
   assert.ok(play.includes('<title>첫 곡 내기 | 줄줄팡!</title>') && !play.includes(' data-trip=""'))
+  assert.ok(play.includes('property="og:site_name" content="줄줄팡!"'))
+  assert.ok(play.includes('rel="icon" href="/puzzle/icon.svg"'))
   assert.ok(play.includes('property="og:url" content="'+site+'?play"'))
   assert.ok(play.includes('property="og:image" content="'+site+'og/first-song.png"'))
   assert.equal((play.match(/<link rel="canonical"/g)||[]).length,1)

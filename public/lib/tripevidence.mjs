@@ -3,10 +3,12 @@ import {repeatedRanks,ifIncluded} from './tripcheck.mjs'
 import {questionPages,entityPage} from './catalog.mjs'
 import {ink} from './ferry.mjs'
 import {answersByPlace,crossing,travelName} from './crossing.mjs'
-import {domestic,shortService,nextChoice,previousWeek,slate,weeklyLead} from './trip.mjs'
+import {catalogue,domestic,shortService,nextChoice,previousWeek,slate,weeklyLead} from './trip.mjs'
 import {tradeExample,comparePopularity,bridgeWeeks,shorterBallot,alwaysMissing,separateRows,oldCoverage,oneAnswerChange} from './contrast.mjs'
 
 export const linkOut=(href,body,attrs='')=>`<a href="${esc(href)}" ${attrs} target="_blank" rel="noopener noreferrer">${body}</a>`
+export const questionSource=()=>linkOut(questionPages.island,'AI 추천 원문'+ink('out'),
+  'data-tr-source aria-label="GenRank.com 섬 질문의 최신 답변 새 창"')
 export const stampDate=week=>sources(week)
 // One link for the live question. Its current ranking cannot stand in for
 // a particular week's saved positions, especially across two different dates.
@@ -42,7 +44,7 @@ function savedWeek(found,w,title) {
   return `<details>
     <summary>${title} ${ink('down')}</summary>
     <h3>“${esc(w.question)}”</h3>
-    <p>${w.week} 측정 당시의 1~6위예요. 파란색은 투표 후보예요. 이름이 겹친 순위와 미확인 칸은 뺐어요. 링크는 GenRank.com의 최신 답변을 열어요.</p>
+    <p>${w.week} 측정 당시 AI ${w.rows.length}곳이 추천한 섬이에요. 1~6위에서 빈칸과 동순위를 빼고 같은 섬을 한 번만 세면 ${catalogue(w).length}곳이에요. 파란색은 투표 후보예요. 링크는 GenRank.com의 최신 답변을 열어요.</p>
     ${ranks(w)}
   </details>`
 }
@@ -495,7 +497,7 @@ function areaStory(found,weeks) {
     <button class="tr-onward" type="button" data-tr-by-car="${esc(one.id)}">${esc(name.name)} 넣고 차로 갈 섬 보기 ${ink('right')}</button>`:''
   return `<section class="tr-address">
     <h3>같은 구글인데, 국내 섬은 몇 번 나왔을까?</h3>
-    <p>“${esc(week.question)}”</p>
+    <p>${linkOut(questionPages.island,'“'+esc(week.question)+'”'+ink('out'),'data-tr-source')}</p>
     <p>${shortDate(prior)}와 ${shortDate(week)}의 1~5위예요. 같은 섬도 두 주에 나오면 두 번 세요. 빈칸과 중복 순위는 뺐어요.</p>
     <div class="tr-papers">${pair.map(group).join('')}</div>
     ${advice}

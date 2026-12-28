@@ -1,3 +1,4 @@
+import {tripName} from './trip.mjs'
 import {travelName} from './crossing.mjs'
 import {ferry} from './ferry.mjs'
 import {inviteQR} from './inviteqr.mjs'
@@ -65,7 +66,7 @@ export function poster(found,link) {
   c.fillStyle=paper
   c.fillRect(0,0,canvas.width,canvas.height)
   coast(c)
-  print('줄줄팡',66,99,42,850,blue)
+  print(tripName,66,99,42,850,blue)
   print(solo?'같이 갈래?':'어디로 갈까?',62,227,86,850)
   let top=306
   nameRows.forEach(({lines,size},i)=>{
