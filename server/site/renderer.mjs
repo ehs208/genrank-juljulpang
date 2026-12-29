@@ -30,6 +30,7 @@ export async function renderer(assets) {
       const {stageView}=await import('/lib/view.mjs')
       const {duelStage}=await import('/lib/duetview.mjs')
       const {ferry,pennant}=await import('/lib/ferry.mjs')
+      const {platform,logo:trainLogo}=await import('/lib/metroart.mjs')
       await document.fonts.load('400 50px Jua','줄줄팡 음악 앱')
       const {initial}=await import('/lib/game.mjs')
       const {jellyDefs,jelly,wordmark}=await import('/lib/art.mjs')
@@ -58,11 +59,12 @@ export async function renderer(assets) {
         document.querySelector('.toy').innerHTML=cassette([2,0],false,'A',true)
         await document.fonts.ready
       }
-      globalThis.draw=({board,level,code,focus,title,subtitle,duel,landing})=>{
-        const travel=!!(duel || landing)
+      globalThis.draw=({board,level,code,focus,title,subtitle,duel,landing,meeting})=>{
+        const travel=!!(duel || landing || meeting)
+        document.body.classList.toggle('train-cover',!!meeting)
         const copy=document.querySelector('.copy'), toy=document.querySelector('.toy')
         document.body.classList.toggle('trip-cover',travel)
-        copy.querySelector('.logo').innerHTML=travel?pennant+brand:oldLogo
+        copy.querySelector('.logo').innerHTML=meeting?trainLogo+brand:travel?pennant+brand:oldLogo
         const label=copy.querySelector('b')
         label.textContent=title
         label.style.fontSize='70px'
@@ -74,7 +76,10 @@ export async function renderer(assets) {
         const view=!level?null:duel?duelStage(board,duel.match):stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
         if (view && !duel) view.update(initial(level))
         const frame=view?.root.outerHTML || ''
-        if (landing) {
+        if (meeting) {
+          toy.innerHTML=platform(null)
+          if (meeting.kind==='home') copy.querySelector('small').textContent='서울 지하철에서 만날 곳    /    출처: GenRank.com'
+        } else if (landing) {
           toy.innerHTML=ferry
         } else if (duel) {
           // The selected places live in a private fragment. The same picture
@@ -97,13 +102,15 @@ export async function renderer(assets) {
         return prepareCards(page,boards)
       },
       async draw(board,pageData) {
-        const {kind,question,level,item,code,label,landing}=pageData
+        const {kind,question,level,item,code,label,landing,meeting}=pageData
         const topic=topicsKO[question.topic]
-        const title=landing?landing.name || '친구들과 떠나는 섬 여행':kind==='home'?'우리 이번엔 어느 섬으로 갈까?':kind==='category'?label:
+        const title=meeting?(kind==='home'?'친구가 늦으면 어디서 볼까?':kind==='question'?'만날 카페 찾기':label):
+          landing?landing.name || '친구들과 떠나는 섬 여행':kind==='home'?'우리 이번엔 어느 섬으로 갈까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
-        const subtitle=landing?(item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'):kind==='home'?'단톡방에 올릴 섬을 골라요':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
+        const subtitle=meeting?(kind==='home'?'만날 역과 카페가 바뀌어요':'서울 지하철에서 만날 곳 찾기'):
+          landing?(item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'):kind==='home'?'단톡방에 올릴 섬을 골라요':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
-          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel,landing
+          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel,landing,meeting
         })
         const png=await page.screenshot({type:'png',animations:'disabled'})
         return {frame,png}
@@ -144,4 +151,7 @@ const styles=`
   .trip-cover .copy small{font-size:21px;margin-top:32px;font-weight:500;color:#485461}
   .trip-cover .toy{width:535px;padding:0;background:none;border-radius:0;box-shadow:none;transform:translateY(38px)}
   .trip-cover .toy svg{width:100%;height:auto}
+  .train-cover .toy{transform:none}
+  .train-cover .toy svg{border-radius:20px;overflow:hidden}
+  .train-cover .copy b{letter-spacing:-.035em}
 `

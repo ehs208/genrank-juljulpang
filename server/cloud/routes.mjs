@@ -4,6 +4,7 @@ import { candidates, comparisonQuestion } from '../../public/lib/insights.mjs'
 import { decision } from '../../public/lib/game.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import { categories, home, group, question, brand, encounters, featuredPair } from '../../public/lib/article.mjs'
+import {meetingPage} from '../../public/lib/meet.mjs'
 import {tripName,tripMeta,islandLanding} from '../../public/lib/trip.mjs'
 
 export function directory(board) {
@@ -70,6 +71,7 @@ export function routePage(board,data,opener,previous=null) {
     page.description=measure+detail
     page.title=title+' | 줄줄팡!'
   }
+  Object.assign(page,meetingPage(board,page))
   page.image='og/'+board.reference+'-'+artKey(path)+'.png'
   return page
 }

@@ -11,6 +11,7 @@ import { openingDuel } from '../../public/lib/duet.mjs'
 import { buildRun, candidates, canStart } from '../../public/lib/levels.mjs'
 
 import { chooseWeek } from '../site/monday.mjs'
+import { coffeeWeek,shortWalks } from '../../public/lib/meet.mjs'
 import { openingStudy } from '../../public/lib/game.mjs'
 
 // The source labels its run with Sunday. The game switches at 09:00 Monday KST.
@@ -188,7 +189,12 @@ export async function refresh({db,key,now=Date.now,fetchImpl=fetch}) {
     const links={}
     next=await collect({key,budget,now,fetchImpl,links})
     if (next.week!==target) throw new SourceError('pending')
-    const old=prior.week===sunday(time-7*DAY) ? JSON.parse(prior.current_json) : null
+    // A new edition must still produce a café under the default 100 m
+    // rule. Keep the last working publication while a partial week fills in.
+    const last=JSON.parse(prior.current_json)
+    const usable=board=>shortWalks(coffeeWeek(board)).matches.length>0
+    if (usable(last) && !usable(next)) throw new SourceError('no-game')
+    const old=prior.week===sunday(time-7*DAY) ? last : null
     encoded=publication(next,old,links)
   } catch (error) {
     const lastResult=notices.has(error.reason)?error.reason:'retained'

@@ -3,8 +3,9 @@
   const entry=document.querySelector('script[type="module"]')
   const page=document.documentElement
   const trip=page.hasAttribute('data-trip')
+  const label=location.hash.startsWith('#trip/meet/') || (!location.hash && document.getElementById('meet-data'))?'만날 역 찾기':'여행 투표'
   const watch=(show,ready)=>{
-    const name=trip?'여행 투표를':'게임을'
+    const name=trip?label+'를':'게임을'
     const timer=setTimeout(()=>retry('여는 데 시간이 걸려요.'),8000)
     const failed=()=>retry('불러오지 못했어요.')
     const message=document.createElement('span')
@@ -12,7 +13,7 @@
     message.append(text)
     const button=document.createElement('button')
     button.type='button'
-    button.textContent=trip?'여행 투표 다시 열기':'게임 다시 열기'
+    button.textContent=trip?label+' 다시 열기':'게임 다시 열기'
     button.onclick=()=>location.reload()
     function retry(reason) {
       clearTimeout(timer)

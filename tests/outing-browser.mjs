@@ -139,6 +139,12 @@ async function checkTopic(topic) {
       const q=board.questions.find(q=>q.topic===topic)
       const item=q.lines.flatMap(l=>l.stops).find(s=>outing.names.includes(s.name) && s.name!==outing.pair[0])
       await place.goto(url+'brand/'+topic+'/'+item.id+'/')
+      if (topic==='cafe' && await place.locator('#meet-data').count()) {
+        const more=place.locator('a[data-me-game]')
+        assert.equal(await more.getAttribute('href'),'/brand/cafe/'+item.id+'/?play')
+        await more.tap()
+        await place.waitForURL(url+'brand/cafe/'+item.id+'/?play')
+      }
       const play=place.locator('a[data-entry-play]')
       assert.equal(await play.getAttribute('href'),'/#'+topic+'/'+item.id)
       await play.tap()

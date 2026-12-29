@@ -123,14 +123,17 @@ try {
   }
   browser=await engine.launch({args:['--mute-audio'],...(engine===chromium?{executablePath:CHROMIUM_PATH}:{})})
   const p=await visitor()
-  const page=await p.goto(url)
+  const page=await p.goto(url+'#trip')
   assert.equal(page.status(),200)
   if (TAPE_DIR || TAPE_SITE) {
-    const source=await page.text()
+    const pageHTML=await page.text()
+    assert.ok(pageHTML.includes('섬 여행 투표') && pageHTML.includes('id="tr-data"'))
+    const source=await (await p.request.get(url+'question/island/')).text()
     assert.ok(source.includes('우리 여행 후보') && source.includes('/ko-kr/q/islands-visit-ko'))
-    assert.ok(source.indexOf('<h1>')<source.indexOf('id="tape"'))
+    assert.ok(pageHTML.indexOf('<h1>')>=0 && pageHTML.indexOf('<h1>')<pageHTML.indexOf('id="tape"'))
+    assert.ok(source.indexOf('<h1>')>=0 && source.indexOf('<h1>')<source.indexOf('id="shell"'))
     const jsOff=await visitor({javaScriptEnabled:false})
-    await jsOff.goto(url)
+    await jsOff.goto(url+'question/island/')
     await checkBrand(jsOff)
     if (await jsOff.locator('.tr-games details').count()) {
       await jsOff.locator('.tr-games > summary').tap()
@@ -283,7 +286,7 @@ try {
   assert.equal(await p.locator('[data-tr-copy], [data-tr-vote], [data-tr-count]').count(),0)
   await tap(p,'[data-tr-new-link]')
   await p.locator('[data-tr-copy]').waitFor()
-  assert.equal(new URL(p.url()).hash,'')
+  assert.equal(new URL(p.url()).hash,'#trip')
   assert.equal(await p.locator('[data-tr-vote]').count(),0)
   await p.close()
 
@@ -298,7 +301,7 @@ try {
   // The first reply may come long after copying, even after a weekly update.
   for (const blocked of [false,true]) {
     const host=await visitor({viewport:{width:320,height:568}})
-    await host.goto(url)
+    await host.goto(url+'#trip')
     await pickExample(host)
     await host.locator('#tr-week').selectOption(examples[1].reference)
     if (blocked) await host.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
@@ -319,7 +322,7 @@ try {
   }
 
   const unsent=await visitor({viewport:{width:320,height:568}})
-  await unsent.goto(url)
+  await unsent.goto(url+'#trip')
   await pickExample(unsent)
   await tap(unsent,'.tr-local')
   await tap(unsent,'[data-tr-preview]')
@@ -341,7 +344,7 @@ try {
   await unsent.close()
 
   const imageHost=await visitor({viewport:{width:320,height:568}})
-  await imageHost.goto(url)
+  await imageHost.goto(url+'#trip')
   await pickExample(imageHost)
   await tap(imageHost,'[data-tr-drive]')
   await imageHost.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}))
@@ -406,7 +409,7 @@ try {
   await imageHost.close()
 
   const roads=await visitor({viewport:{width:320,height:568}})
-  await roads.goto(url)
+  await roads.goto(url+'#trip')
   await pickExample(roads)
   await tap(roads,'[data-tr-drive]')
   assert.deepEqual(await names(roads),['강화도','선재도'])
@@ -550,7 +553,7 @@ try {
   await roads.close()
   for(const received of [false,true]){
     const attempt=await visitor()
-    await attempt.goto(received?roadLetter.split('\n').at(-1):url)
+    await attempt.goto(received?roadLetter.split('\n').at(-1):url+'#trip')
     if (received) {await ready(attempt);await tap(attempt,'[data-tr-vote]')}
     else await pickExample(attempt)
     await attempt.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){
@@ -567,7 +570,7 @@ try {
   }
 
   const picker=await visitor({viewport:{width:320,height:568}})
-  await picker.goto(url)
+  await picker.goto(url+'#trip')
   await pickExample(picker)
   await tap(picker,'.tr-manage summary')
   await tap(picker,'[data-tr-limits]')
@@ -653,7 +656,7 @@ try {
   await picker.close()
 
   const sw=await visitor({viewport:{width:320,height:568}})
-  await sw.goto(url)
+  await sw.goto(url+'#trip')
   await pickExample(sw)
   await tap(sw,'[data-tr-options]')
   assert.equal(await sw.locator('[data-tr-options]').getAttribute('aria-expanded'),'true')
@@ -669,7 +672,7 @@ try {
   await sw.close()
 
   const attendance=await visitor({viewport:{width:320,height:568}})
-  await attendance.goto(url)
+  await attendance.goto(url+'#trip')
   await pickExample(attendance)
   await attendance.locator('#tr-week').selectOption(examples[1].reference)
   await tap(attendance,'[data-tr-skip]')
@@ -694,7 +697,7 @@ try {
 
   // Keep the plus under a thumb when the first result and map appear.
   const repeat=await visitor({viewport:{width:320,height:568}})
-  await repeat.goto(url)
+  await repeat.goto(url+'#trip')
   await pickExample(repeat)
   await tap(repeat,'[data-tr-skip]')
   await repeat.locator('#tr-local').check()
@@ -723,7 +726,7 @@ try {
 
   // Keep the visitor's place when they filter the ballot and come back.
   const again=await visitor({viewport:{width:320,height:568}})
-  await again.goto(url)
+  await again.goto(url+'#trip')
   await pickExample(again)
   const label=again.locator('.tr-peek strong').first()
   const pos=await label.boundingBox()
@@ -802,7 +805,7 @@ try {
   await again.close()
 
   const groups=await visitor({viewport:{width:320,height:568}})
-  await groups.goto(url)
+  await groups.goto(url+'#trip')
   await pickExample(groups)
   await tap(groups,'[data-tr-preview]')
   const draftText=groups.locator('#tr-manual textarea')
@@ -881,7 +884,7 @@ try {
   // Undoing the first reply is not deletion. Reload the empty poll and
   // check the incoming number against it, without touching the older poll.
   const zero=await visitor({viewport:{width:320,height:568}})
-  await zero.goto(url)
+  await zero.goto(url+'#trip')
   await pickExample(zero)
   await tap(zero,'[data-tr-copy]')
   assert.match(await zero.locator('#tr-sent').innerText(),/최근 두 주/)
@@ -913,7 +916,7 @@ try {
   // A second poll with identical choices must not change the target of
   // an already visible resume button for group one.
   const firstGroup=await visitor()
-  await firstGroup.goto(url)
+  await firstGroup.goto(url+'#trip')
   await ready(firstGroup)
   await tap(firstGroup,'[data-tr-count]')
   await tap(firstGroup,'[data-tr-plus="0"]')
@@ -937,7 +940,7 @@ try {
   const right=await shared.newPage()
   right.setDefaultTimeout(TAPE_SITE?20000:9000)
   for (const tab of [left,right]) {
-    await tab.goto(url)
+    await tab.goto(url+'#trip')
     await pickExample(tab)
     await tap(tab,'[data-tr-count]')
   }
@@ -980,7 +983,7 @@ try {
   // invitation should be available when the first reply comes back.
   const manual=await visitor({viewport:{width:320,height:568}})
   await manual.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
-  await manual.goto(url)
+  await manual.goto(url+'#trip')
   await ready(manual)
   await tap(manual,'[data-tr-copy]')
   const field=manual.locator('#tr-manual textarea')
@@ -1017,7 +1020,7 @@ try {
     Object.defineProperty(navigator,'clipboard',{value:undefined})
     Object.defineProperty(window,'localStorage',{get(){throw Error('storage blocked')}})
   })
-  await denied.goto(url)
+  await denied.goto(url+'#trip')
   await pickExample(denied)
   await tap(denied,'[data-tr-skip]')
   assert.match(await denied.locator('.tr-note').innerText(),/저장할 수 없.*새로고침.*창을 닫으면/)
@@ -1055,7 +1058,8 @@ try {
       [null,'인터넷 연결']
     ]) {
       await fail.route(route,r=>response?r.fulfill(response):r.abort())
-      await fail.goto(url)
+      await fail.goto('about:blank')
+      await fail.goto(url+'#trip')
       await ready(fail)
       await fail.locator('#tr-check').filter({hasText:expected}).waitFor()
       await tap(fail,'[data-tr-skip]')
@@ -1069,8 +1073,9 @@ try {
       assert.equal(await fail.locator('[data-tr-check]').isVisible(),false)
     }
     const same={...current,reference:current.reference.slice(0,8)+'abc456789abc'}
+    await fail.goto('about:blank')
     await fail.route(route,r=>r.fulfill({json:same}))
-    await fail.goto(url)
+    await fail.goto(url+'#trip')
     await ready(fail)
     await fail.locator('#tr-check a').filter({hasText:'수정된 추천 열기'}).waitFor()
     assert.doesNotMatch(await fail.locator('#tr-check').innerText(),/새 주/)
@@ -1079,7 +1084,7 @@ try {
 
   if (TAPE_DIR || TAPE_SITE) {
     const view=await visitor()
-    await view.goto(url)
+    await view.goto(url+'#trip')
     await ready(view)
     const first=await view.evaluate(()=>{
       const {current}=JSON.parse(document.getElementById('tr-data').dataset.editions)

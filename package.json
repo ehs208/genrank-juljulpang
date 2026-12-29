@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
-  "description": "AI가 추천한 섬으로 단톡방 여행 투표를 만들고 친구와 첫 곡, 카페, 피자를 정해요",
+  "description": "출발 시간이 다른 두 사람이 만날 지하철역과 카페를 찾아요",
   "engines": { "node": ">=22.13.0" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server/main.mjs",
@@ -16,6 +16,8 @@
     "test:browser": "node tests/browser.mjs",
     "test:choice": "node tests/choice-browser.mjs",
     "test:outing": "node tests/outing-browser.mjs",
+    "study": "node server/source/meeting-study.mjs",
+    "test:meet": "node tests/meet-browser.mjs",
     "test:trip": "node tests/trip-browser.mjs",
     "test:tape": "node tests/tape-browser.mjs",
     "test:duet": "node tests/duet-browser.mjs",

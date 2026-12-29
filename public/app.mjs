@@ -3,6 +3,8 @@
 import {startUsage} from './lib/usage.mjs'
 import {startPlay} from './lib/play.mjs'
 import {tripName,tripTitle} from './lib/trip.mjs'
+import {mountMeeting} from './lib/meetplay.mjs'
+import {meetTitle,meetRoot} from './lib/meet.mjs'
 import {mountTrip} from './lib/tripplay.mjs'
 
 const pageRoot=document.documentElement
@@ -20,14 +22,18 @@ if (tint) tint.content=ballot?'#faf9f5':'#fff5d9'
 const siteName=document.querySelector('meta[property="og:site_name"]')
 if (siteName) siteName.content=ballot?tripName:'줄줄팡!'
 if (ballot) {
-  if (pageRoot.dataset.pageKind==='home' && document.title!==tripTitle) {
-    document.title=tripTitle
+  const meeting=location.hash.startsWith(meetRoot) ||
+    (!location.hash && (!pageRoot.dataset.site || document.getElementById('meet-data')))
+  const titleText=meeting?meetTitle:tripTitle
+  if ((!pageRoot.dataset.site || pageRoot.dataset.pageKind==='home') && document.title!==titleText) {
+    document.title=titleText
     const title=document.querySelector('meta[property="og:title"]')
-    if (title) title.content=tripTitle
+    if (title) title.content=titleText
   }
   pageRoot.dataset.trip=''
   if (typeof __USAGE_ORIGIN__==='string') startUsage(__USAGE_ORIGIN__)
-  mountTrip()
+  if (meeting) mountMeeting()
+  else mountTrip()
 } else {
   delete pageRoot.dataset.trip
   startPlay(isTrip)

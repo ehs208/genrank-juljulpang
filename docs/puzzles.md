@@ -1,6 +1,6 @@
 # 줄줄팡 젤리 퍼즐 모아 보기
 
-[둘이서 선곡전](https://juljulpang.pages.dev/#duel) / [카세트 짝 맞히기](../README.md) / [개발 가이드](guide.md)
+[둘이서 선곡전](https://juljulpang.pages.dev/#duel) / [카세트 짝 맞히기](stops.md) / [개발 가이드](guide.md)
 
 아래는 2026년 12월 20일 판에서 실제로 나온 장면이에요. 매주 판이 바뀌면 이름과 풀이도 바뀌어요. 날짜가 붙은 링크에서 같은 판을 열 수 있어요.
 

@@ -36,15 +36,16 @@ export function missingDocument(root='/') {
   <body><main id="trip"><div class="tr-spread"><section class="tr-story">
   <a class="tr-brand" href="${href}">${pennant}${tripName}</a>
   <h1>페이지를 찾을 수 없어요</h1>
-  <a data-tr-new-link href="${href}">섬 여행 투표 열기</a>
+  <a href="${href}">만날 역과 카페 찾기</a>
+  <a data-tr-new-link href="${href}#trip">섬 여행 투표 열기</a>
   </section></div></main></body></html>`
 }
 
 function meta(page,site) {
   const title=esc(page.title), desc=esc(page.description)
-  const travel=page.kind==='home' || !!page.landing
+  const travel=page.kind==='home' || !!page.landing || !!page.meeting
   // Weekly cards may already be cached under the same data reference.
-  const url=esc(site+page.path), image=esc(site+page.image+(travel?'?v=sail':''))
+  const url=esc(site+page.path), image=esc(site+page.image+(page.meeting?'?v=metro':travel?'?v=sail':''))
   return `<title>${title}</title>
   <meta name="description" content="${desc}">
   <link rel="canonical" href="${url}">
@@ -138,7 +139,7 @@ export function render(template,site,board,page,frame='',previous=null) {
     {topic:'music',slug:priorQuestion.slug,question:priorQuestion.question,lines:priorQuestion.lines}]) : ''
   const prior=side && previous ? priorTrack(side,liveSide(previous)) : ''
   const tape=page.kind==='home' ? firstView(board,root,side,prior) : ''
-  const trip=page.kind==='home' || page.landing ? tripShell(board,previous,root,page.landing) : ''
+  const trip=page.kind==='home' || page.landing || page.meeting ? tripShell(board,previous,root,page.landing,page.meeting) : ''
   const head=`<html lang="ko" data-site="${root}" data-issue="${board.reference}" data-week="${board.week}" data-page-kind="${page.kind}" data-course="${page.code||0}" data-focus="${page.item?.id??''}"${record}${trip?' data-trip=""':''}${tape?' data-tape="loading"':''}>`
   const intro=`<noscript><p class="noscript">퍼즐 조작에는 자바스크립트가 필요해요. 아래에서 추천 순서와 풀이를 볼 수 있어요.</p></noscript>`
   // A link can specify a different pair while the modules are in flight.
@@ -182,7 +183,7 @@ else document.addEventListener('input',function lock(e){
   <details id="usage-note"><summary>이용 통계 안내</summary>
     <p>여행 투표에서 후보 바꾸기와 지도 보기, 공유와 답장 복사 같은 동작의 횟수만 집계해요. 투표를 받는 링크에는 측정판과 선택 조건, 후보의 번호가 담겨요. 공유한 친구가 확인할 수 있어요. 최근 조건은 이 기기에 저장하고 처음부터 누르면 지워요.</p>
     <p>공개판에서는 페이지 요청, 화면 크기별 진행 단계와 화면을 띄운 시간(10초, 30초, 1분 이상), 문제 유형, 후보 변경과 재도전, 순서 비교, 곡 잇기와 링크 열기, 재생, 복사와 링크 클릭을 5분 단위로 합산해요. 진행 단계는 페이지당 한 번, 반복 동작은 종류별 최대 12번 세요.</p>
-    <p>통계에는 IP 주소, 개인 식별자, 여행지, 고른 답과 곡명, 답장 내용을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>
+    <p>통계에는 IP 주소, 개인 식별자, 출발역과 시간 차, 카페, 여행지, 고른 답과 곡명, 답장 내용을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>
   </details>
   <canvas id="spark"`)
 }

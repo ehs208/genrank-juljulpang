@@ -29,6 +29,8 @@ test('entry categories follow the game links and never include their payload',()
   assert.equal(entryKind('','?replay'),'home')
   assert.equal(entryKind('#apps/01','?play'),'apps')
   assert.equal(entryKind('#trip/1/abc','?play'),'trip')
+  assert.equal(entryKind('#trip/meet/from/test'),'meet_search')
+  assert.equal(entryKind('#trip/meet/test'),'meet')
 })
 
 test('trip links and actions use fixed labels without votes, places or link text',()=>{

@@ -4,19 +4,20 @@ import { jelly, jellyDefs, wordmark } from '../../public/lib/art.mjs'
 import { ferry, pennant } from '../../public/lib/ferry.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import {tripName} from '../../public/lib/trip.mjs'
+import {platform,logo as metroLogo} from '../../public/lib/metroart.mjs'
 import { directory } from './routes.mjs'
 
 export async function prepareCards(page,boards) {
   const names=new Set(['AI 추천 젤리 퍼즐',...Object.values(topicsKO)])
-  const coast=new Set()
+  const coast=new Set(['먹거리와 커피',topicsKO.cafe])
   for (const b of boards.filter(Boolean)) for (const row of directory(b)) {
     names.add(row.label)
-    if (row.question?.topic==='island' && (row.kind==='brand' || row.kind==='question')) coast.add(row.label)
+    if (['island','cafe'].includes(row.question?.topic) && (row.kind==='brand' || row.kind==='question')) coast.add(row.label)
   }
   const defs=jellyDefs().match(/<defs>.*<\/defs>/s)[0]
   const svg=(html,w,h)=>html.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" ')
   const toys=[0,2,1,3].map(i=>svg(jelly(i).replace('<use',defs+'<use'),302,254))
-  const prepare=async ({logo,toys,boat,flag,islands,brand})=>{
+  const prepare=async ({logo,toys,boat,flag,islands,brand,station,mark})=>{
     const canvas=document.createElement('canvas')
     canvas.width=1200
     canvas.height=630
@@ -111,10 +112,22 @@ export async function prepareCards(page,boards) {
     type('곳의 섬 추천으로 투표하기',162,424,34)
     type('측정 주',60,528,26)
     type('출처: GenRank.com',60,575,25)
-    return {background,island:compact(0,0,1200,630,1)}
+    const island=compact(0,0,1200,630,1)
+    color('#faf9f5')
+    ctx.fillRect(0,0,1200,630)
+    await art(station,900,316,0)
+    await art(mark,95,139,0)
+    type(brand,147,156,45,'#124697')
+    type('만날 역과 카페',312,156,35,'#124697')
+    type('AI',76,425,36)
+    type('곳의 답으로 만날 곳 찾기',162,424,33)
+    type('측정 주',60,528,26)
+    type('출처: GenRank.com',60,575,25)
+    return {background,island,metro:compact(0,0,1200,630,1)}
   }
   const zip=x=>deflateSync(Buffer.from(x,'base64'),{level:9}).toString('base64')
   const frames=await page.evaluate(prepare,{logo:svg(wordmark(),416,165),toys,brand:tripName,
+    station:svg(platform(null),526,166),mark:svg(metroLogo,70,56),
     boat:svg(ferry,542,314),flag:svg(pennant.replace('currentColor','#124697'),66,55),islands:[...coast]})
   const background=zip(frames.background),island=zip(frames.island)
   const labels=Object.create(null)
@@ -124,5 +137,5 @@ export async function prepareCards(page,boards) {
     batch.forEach((name,k)=>{labels[name]=zip(images[k])})
   }
   const palette=await page.evaluate(()=>globalThis.coverPalette())
-  return {palette,background,island,labels}
+  return {palette,background,island,labels,metro:zip(frames.metro)}
 }

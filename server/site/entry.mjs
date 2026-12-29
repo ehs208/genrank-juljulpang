@@ -35,7 +35,7 @@ export function entryGuide(base,board,page) {
   const link=(data,text)=>`<a href="${esc(base+data.path)}">${esc(text || data.label)}</a>`
   const trip=board.questions.some(q=>q.topic==='island') &&
     (kind==='category'?questions.some(q=>q.topic==='island'):q.topic==='island')
-  const poll=trip?`<a data-entry-play href="${esc(base)}${item?'#trip/pick/'+board.reference+'/'+item.id:''}">${item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'}</a>`:''
+  const poll=trip?`<a data-entry-play href="${esc(base)}${item?'#trip/pick/'+board.reference+'/'+item.id:'#trip'}">${item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'}</a>`:''
   const week=`<time datetime="${board.week}">측정 주 ${board.week}</time>`
   const wrap=(title,body,credit,more='')=>`<section class="entry-guide" aria-labelledby="entry-title" data-kind="${kind}">
     <h2 id="entry-title">${esc(title)}</h2>${body}

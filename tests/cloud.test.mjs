@@ -27,6 +27,31 @@ async function setup(t){
   return {db,base}
 }
 
+test('지점과 맞는 추천이 사라진 주에 직전 약속 자료를 지키고 다음 확인에서 복구한다',async t=>{
+  const {prepare,collect,read,refresh}=await service()
+  const {meetingPage}=await import('../public/lib/meet.mjs')
+  const match=week=>{
+    const send=replies({week})
+    return async(...args)=>{
+      const data=await (await send(...args)).json()
+      if (data.entities) data.entities[0].name='메가커피'
+      return Response.json(data)
+    }
+  }
+  const db=database(t)
+  const base=await collect({key:token,budget:emptyBudget(now-7*DAY),now:()=>now-7*DAY,fetchImpl:match(prior)})
+  await prepare(db,base,null)
+  assert.ok(meetingPage(base,{kind:'home'}).meeting)
+  assert.equal(await refresh({db,key:token,now:()=>now,fetchImpl:replies()}),'no-game')
+  const held=await read(db)
+  assert.equal(held.current.reference,base.reference)
+  assert.equal(await refresh({db,key:token,now:()=>now+4*HOUR,fetchImpl:match(current)}),'updated')
+  const next=await read(db)
+  assert.equal(next.current.week,current)
+  assert.equal(next.previous.reference,base.reference)
+  assert.ok(meetingPage(next.current,{kind:'home'}).meeting)
+})
+
 test('새 한 주는 한국시간 월요일 오전 아홉 시부터 확인한다',async()=>{
   const {targetWeek}=await service()
   assert.equal(targetWeek(now-1),prior)
@@ -201,7 +226,7 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   assert.equal(notFound.status,404)
   const missing=await notFound.text()
   assert.match(missing,/<title>페이지를 찾을 수 없어요 \| 행선지<\/title>/)
-  assert.ok(missing.includes('href="/sail.svg"') && missing.includes('href="/">섬 여행 투표 열기'))
+  assert.ok(missing.includes('href="/sail.svg"') && missing.includes('href="/">만날 역과 카페 찾기') && missing.includes('href="/#trip">섬 여행 투표 열기'))
   assert.equal(jobs.length,0)
   assert.equal(await (await open('question/pizza/')).text(),'original')
   await Promise.all(jobs)

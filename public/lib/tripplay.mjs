@@ -35,7 +35,7 @@ function showStatus(button,state) {
   button.setAttribute('aria-controls','tr-check')
 }
 
-function checkUpdate(host,data,devReady) {
+export function checkUpdate(host,data,devReady,derive=islandWeek) {
   const block=host.querySelector('#tr-check')
   let serial=0
   async function inspect(again=false) {
@@ -50,7 +50,7 @@ function checkUpdate(host,data,devReady) {
         (when?' 한국 시간 '+when+' 이후 다시 확인해요.':'')
       const retry=document.createElement(open?'a':'button')
       retry.textContent=state==='corrected'?'수정된 추천 열기':open?'새 주 열기':state==='unconfigured'?'설정 후 다시 확인':'다시 확인'
-      if (open) retry.href=data.root
+      if (open) retry.href=data.root+(derive===islandWeek?'#trip':'')
       else retry.onclick=()=>{retry.disabled=true; inspect()}
       block.replaceChildren(message,retry)
       block.hidden=false
@@ -66,10 +66,10 @@ function checkUpdate(host,data,devReady) {
       if (ticket!==serial) return
       block.hidden=true
       host.querySelector('[data-tr-check]').hidden=true
-      const fresh=islandWeek(board)
+      const fresh=derive(board)
       const same=data.reference && board.reference===data.reference
       if (!fresh) notice('incomplete',board.update?.retryAt)
-      else if (same && data.current && fresh.reference!==data.current.reference) notice('invalid')
+      else if (same && data.current && (fresh.reference || fresh.ref)!==(data.current.reference || data.current.ref)) notice('invalid')
       else if (devReady && board.reference!==data.reference) devReady(board)
       else if (data.reference && board.reference!==data.reference && board.update?.state!=='backup') {
         notice(board.week>data.week?'ready':board.week===data.week?'corrected':'invalid')
@@ -929,6 +929,10 @@ export function mountTrip() {
   // Replace the choices and clear the old vote before another tap can land.
   function navigate() {
     if (location.href===shown) return
+    if (location.hash.startsWith('#trip/meet/') || (!location.hash && (local || document.getElementById('meet-data')))) {
+      location.reload()
+      return
+    }
     if ((location.hash && location.hash!=='#trip' && !location.hash.startsWith('#trip/')) ||
         (!location.hash && new URLSearchParams(location.search).has('play'))) {
       delete document.documentElement.dataset.tripReady
