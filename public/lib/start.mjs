@@ -3,9 +3,9 @@
   const entry=document.querySelector('script[type="module"]')
   const page=document.documentElement
   const trip=page.hasAttribute('data-trip')
-  const label=location.hash.startsWith('#trip/meet/') || (!location.hash && document.getElementById('meet-data'))?'만날 역 찾기':'여행 투표'
+  const label=location.hash.startsWith('#trip/meet')?'만날 역 찾기':location.hash.startsWith('#trip/coffee/') || (!location.hash && document.getElementById('meet-data'))?'커피 왕복 시간':'여행 투표'
   const watch=(show,ready)=>{
-    const name=trip?label+'를':'게임을'
+    const name=trip?label+(label==='커피 왕복 시간'?'을':'를'):'게임을'
     const timer=setTimeout(()=>retry('여는 데 시간이 걸려요.'),8000)
     const failed=()=>retry('불러오지 못했어요.')
     const message=document.createElement('span')

@@ -1,12 +1,12 @@
 import {esc} from './article.mjs'
 import {tripShell} from './tripview.mjs'
-import {checkUpdate} from './tripplay.mjs'
+import {checkUpdate,showStatus} from './tripplay.mjs'
 import {sample} from './coffeesample.mjs'
 import {stationName,stations,stationIndex,ride} from './rail.mjs'
-import {decide,exclude,coffeeWeek,delayLabel,shopTitle,spotName,meetHash,readMeeting,searchHash,readSearch,meetingText,clockText,departureMinutes,replyStart,changeHint,oppositeWait} from './meet.mjs'
+import {decide,exclude,coffeeWeek,delayLabel,shopTitle,spotName,meetHash,readMeeting,searchHash,readSearch,meetingText,clockText,departureMinutes,replyStart,changeHint,oppositeWait,meetingChoices} from './meet.mjs'
 import {meetData,meetView,meetingHeading,newPlan,pickers,when,filters,boardScene,destination,follow,
   matches,stationRow,summaryText,nav,stopsByDelay} from './meetview.mjs'
-import {choiceProof,stamp,brandSource,sources,singleLoss,studyText} from './meetproof.mjs'
+import {choiceProof,alternatives,stamp,brandSource,sources,singleLoss,studyText} from './meetproof.mjs'
 import {sign} from './metroart.mjs'
 import {reached,action} from './usage.mjs'
 
@@ -51,7 +51,7 @@ export function mountMeeting() {
     return
   }
   let meta=JSON.parse(printed.dataset.meet)
-  const book=()=>[meta.current,meta.previous].filter(Boolean)
+  const book=()=>[meta.current,meta.previous||meta.archive].filter(Boolean)
   let data=meta.current,plan=newPlan(meta),result,received=false,changed=false
   let shown=location.href,frame=0,side,origin,late=1,offered
   const views=$('#tr-views'),news=$('#tr-news')
@@ -71,22 +71,23 @@ export function mountMeeting() {
     $('[data-me=saved]').hidden=!have && !result.pick
     $('[data-me=saved] span').textContent=have?'저장한 약속':'약속 저장'
   }
-  const href=(hash='')=>{
+  const home='#trip/meet'
+  const href=(hash=home)=>{
     const link=new URL(root,location.href)
     link.hash=hash
     return link.href
   }
   // Only explicit internal searches carry inputs. Fragments do not reach
-  // the host, and an ordinary visit keeps the public URL without a hash.
+  // the host. The short fragment opens the two-person planner.
   let searching=false
   function searchFor(next) {
     const token=searchHash(data,next)
-    return data===meta.current && token===searchHash(data,newPlan(meta))?'':token
+    return data===meta.current && token===searchHash(data,newPlan(meta))?home:token
   }
   function followSearch() {
     if (meta.landing?.local) return
     const hash=searchFor(plan)
-    $('#me-pick').toggleAttribute('data-search',!!(searching && hash && !received))
+    $('#me-pick').toggleAttribute('data-search',!!(searching && hash!==home && !received))
     for (const link of views.querySelectorAll('a[data-me-search]')) link.hash=hash
     if (searching && !received && location.hash!==hash) {
       const url=new URL(location.href)
@@ -97,7 +98,7 @@ export function mountMeeting() {
   }
   function leaveLink() {
     if (history.state?.hsjRecall) history.replaceState(null,'',location.href)
-    if (!location.hash || searching) return
+    if (!location.hash || location.hash===home || searching) return
     history.pushState(null,'',href())
     shown=location.href
   }
@@ -107,6 +108,12 @@ export function mountMeeting() {
     result=decide(data,plan)
     late=plan.gap<0?-1:1
     views.innerHTML=meetView(meta,data,plan,result)
+    const status=$('#tr-check')
+    if (!status.hidden) {
+      const alert=$('[data-tr-check]')
+      alert.hidden=false
+      showStatus(alert,status.dataset.state)
+    }
     dialog=$('#me-dialog')
     dialog.addEventListener('close',()=>{
       if (!dialog.open) {
@@ -142,7 +149,7 @@ export function mountMeeting() {
     const offer=location.hash && readMeeting(location.hash,book())
     // A saved place is private to this browser, never an invitation.
     // A replacement or deletion in another tab invalidates this entry.
-    const recalled=!location.hash && history.state?.hsjRecall
+    const recalled=(!location.hash || location.hash===home) && history.state?.hsjRecall
     const saved=recalled && recalled===readSaved() && readMeeting(recalled,book())
     if (saved) {
       data=saved.data
@@ -162,7 +169,7 @@ export function mountMeeting() {
       reached('meet_received')
       showAll(data!==meta.current?'지난주 자료로 받은 약속이에요.':'')
     } else {
-      if (location.hash) {
+      if (location.hash && location.hash!==home) {
         reached('meet_invalid')
         const div=document.createElement('section')
         div.className='me-page me-broken'
@@ -232,7 +239,7 @@ export function mountMeeting() {
       location.assign(new URL(root+dest+searchFor(next),location.href))
       return
     }
-    if (kind!=='stay' && kind!=='instead') delete next.pin
+    if (!['stay','instead','answer'].includes(kind)) delete next.pin
     const prev=result.pick
     cancelAnimationFrame(frame)
     changed=true
@@ -261,7 +268,7 @@ export function mountMeeting() {
     savedState()
     if (brief) return
     updateMore()
-    const focus={beyond:'.me-actions [data-me=letter]',instead:'[data-me=stay]',stay:'[data-me=stay]',move:'[data-me=move]',renew:'#me-delay',station:'[data-side="'+side+'"]',swap:'[data-me=swap]',skip:result.alternative && plan.skip.length<6?'[data-me=skip]':'[data-me=restore]',all_stops:'[data-me=skip]',undo:'[data-me=undo]',rain:'[data-me=near]',coupon:'[data-me=coupon]',on_time:'[data-me=zero]'}[kind]
+    const focus={answer:'.me-actions [data-me=letter]',beyond:'.me-actions [data-me=letter]',instead:'[data-me=stay]',stay:'[data-me=stay]',move:'[data-me=move]',renew:'#me-delay',station:'[data-side="'+side+'"]',swap:'[data-me=swap]',skip:result.alternative && plan.skip.length<6?'[data-me=skip]':'[data-me=restore]',all_stops:'[data-me=skip]',undo:'[data-me=undo]',rain:'[data-me=near]',coupon:'[data-me=coupon]',on_time:'[data-me=zero]'}[kind]
     if (focus) ($(focus)||$('#me-delay')).focus({preventScroll:true})
     if (kind==='station' || kind==='rain' || kind==='coupon') window.scrollTo(0,0)
     if (kind) emit(kind)
@@ -285,11 +292,11 @@ export function mountMeeting() {
     tell('처음 출발 조건으로 돌아왔어요.')
   }
   function open(title,body,focus='[data-me=close]') {
-    origin=document.activeElement
+    if (!dialog.open) origin=document.activeElement
     dialog.innerHTML=`<div class="me-dialog-head"><h2 id="me-label">${esc(title)}</h2>
       <button type="button" data-me="close" aria-label="닫기">${sign('close')}</button></div>
       <div class="me-dialog-body">${body}</div>`
-    dialog.showModal()
+    if (!dialog.open) dialog.showModal()
     dialog.scrollTop=0
     dialog.querySelector(focus)?.focus({preventScroll:true})
   }
@@ -588,7 +595,7 @@ export function mountMeeting() {
       offered=undefined
       changed=true
       searching=renew
-      const target=href(renew?searchFor(plan):'')
+      const target=href(renew?searchFor(plan):home)
       const state=renew?null:{hsjRecall:saved}
       const fromOtherPage=location.pathname!==new URL(target).pathname
       if (location.href===target) history.replaceState(state,'',target)
@@ -735,11 +742,32 @@ export function mountMeeting() {
       }
       case 'zero': amend({...plan,gap:plan.gap?0:late*15},plan.gap?'on_time':'later');break
       case 'earlier': case 'later': amend({...plan,gap:late*(Math.abs(plan.gap)+(me==='later'?1:-1))},'delay');break
+      case 'only-first':
+        open('가장 많이 나온 1위는?',choiceProof(data,result,plan)+
+          '<button type="button" data-me="leader" data-answers class="me-outline">AI별 추천으로 돌아가기</button>')
+        emit('ranks')
+        break
       case 'leader':
-        open('가장 많이 나온 1위는?',choiceProof(data,result,plan))
+        if (button.hasAttribute('data-answers')) {
+          open('AI별 추천 카페로 만나면?',alternatives(data,result,plan,meetingChoices(data,plan,result.pick)))
+          emit('answers')
+        } else open('가장 많이 나온 1위는?',choiceProof(data,result,plan))
         reached('meet_compare')
         emit('compare')
         break
+      case 'answer': {
+        const group=meetingChoices(data,plan,result.pick).groups[Number(button.dataset.answer)]
+        if (!group) break
+        const {station,store}=group.item
+        if (same(result.pick,group.item)) {dialog.close();break}
+        const next={...plan}
+        if (same(result.fastest,group.item)) delete next.pin
+        else next.pin={station,store}
+        if (result.pick.station===station && result.pick.exit!==group.item.exit) emit('new_exit')
+        amend(next,'answer')
+        $('#me-pick').scrollIntoView({block:'nearest'})
+        break
+      }
       case 'instead': {
         const alternative=singleLoss(data,plan,result.pick)
         if (!alternative) break

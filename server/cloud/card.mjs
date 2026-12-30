@@ -34,11 +34,12 @@ function chunk(name,data) {
 }
 
 export function drawCard(sheet,page,week) {
-  if (page.kind==='home' && sheet.home) return Buffer.from(sheet.home,'base64')
+  if (page.kind==='home' && sheet.home && !page.meeting && !sheet.coffeeHome) return Buffer.from(sheet.home,'base64')
   const backdrop=page.meeting && sheet.metro ? sheet.metro : page.landing && sheet.island ? sheet.island : sheet.background
   const pixels=inflateSync(Buffer.from(backdrop,'base64'),{maxOutputLength:1201*630})
   const {label,kind,question,visits}=page
-  const key=kind==='home'?'AI 추천 젤리 퍼즐':label
+  const key=kind==='home'?(page.meeting?'커피 사려면 몇 번 출구?':page.landing?'섬 여행 투표':'AI 추천 젤리 퍼즐'):
+    page.meeting && kind==='question'?'AI가 고른 저가 커피':label
   const strip=Object.hasOwn(sheet.labels,key)?sheet.labels[key]:null
   if (strip) {
     const data=inflateSync(Buffer.from(strip,'base64'),{maxOutputLength:570*112})

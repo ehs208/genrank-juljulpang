@@ -5,11 +5,21 @@ import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { webServer } from '../server/web.mjs'
+import { webServer, publicFiles } from '../server/web.mjs'
 import { productionFeed } from '../server/service.mjs'
 import { gameFeed, makeBoard } from '../server/show.mjs'
 import { SLUGS } from '../public/lib/catalog.mjs'
 import { getBoard } from '../public/lib/http.mjs'
+
+test('the container includes all files needed by the local web server', async () => {
+  const ignore = await readFile(new URL('../.dockerignore', import.meta.url), 'utf8')
+  const inclusions = new Set(ignore.split(/\r?\n/).map(line => line.trim()))
+  assert.equal(ignore.split(/\r?\n/)[0], '**')
+  for (const name of (await publicFiles()).keys()) {
+    const rule = name.startsWith('lib/') ? '!public/lib/*.mjs' : '!public/' + name
+    assert.ok(inclusions.has(rule), 'missing ' + name + ' in Docker build context')
+  }
+})
 
 // Exercise the same Node request handler without binding a socket or running fetch.
 function client(server) {
@@ -233,7 +243,7 @@ test('only the expected local HTML, CSS, JS, SVG and font files are served, with
   await rm(join(root, 'lib'))
   for (const [name, type] of [
     ['index.html', 'text/html'], ['style.css', 'text/css'], ['app.mjs', 'text/javascript'],
-    ['icon.svg', 'image/svg+xml'], ['sail.svg', 'image/svg+xml'],
+    ['icon.svg', 'image/svg+xml'], ['sail.svg', 'image/svg+xml'], ['cup.svg', 'image/svg+xml'],
     ['jua.woff2', 'font/woff2'], ['jua.txt', 'text/plain']
   ]) {
     await writeFile(join(root, name), name)

@@ -5,7 +5,8 @@ import {crossing,travelName,roadTrip,offerRoads} from './crossing.mjs'
 import {tripName,catalogue,cleanSlate,domestic,shortService,travelFork,mapLink,slate,tripWeeks,islandWeek,singleSlot} from './trip.mjs'
 import {stampDate,questionSource,editions,tradeNote,nextReason,linkOut,nameLink,shortDate,evidence,why,difference} from './tripevidence.mjs'
 
-import {meetData,meetView} from './meetview.mjs'
+import {meetData} from './meetview.mjs'
+import {coffeePage} from './coffeeview.mjs'
 const labels=board=>categories.filter(g=>board?.questions.some(q=>g.topics.includes(q.topic))).map(g=>{
   const list=board.questions.filter(q=>g.topics.includes(q.topic))
   return {category:group(g),topics:list.map(question)}
@@ -297,9 +298,9 @@ export function tripShell(board,previous,root,landing,meeting) {
   if (landing) data.landing=landing
   const found=startBallot(data) || slate(tripWeeks(data.current,data.previous)[0])
   const meta=meeting && meetData(board,previous,root,meeting)
-  const output=meta?meetView(meta):tripView(data,found,{feedback:landingNote(data)})
+  const output=meta?coffeePage(meta):tripView(data,found,{feedback:landingNote(data)})
   return `<main id="trip">
-    <div id="trip-loading" role="status">${meta?'만날 역 찾기':'여행 투표'} 준비 중</div>
+    <div id="trip-loading" role="status">${meta?'커피 왕복 시간':'여행 투표'} 준비 중</div>
     <div id="tr-views">${output}</div>
     ${meta?`<div id="meet-data" data-meet="${esc(JSON.stringify(meta))}" hidden></div>`:''}
     <div id="tr-news" class="sr" role="status" aria-atomic="true"></div>

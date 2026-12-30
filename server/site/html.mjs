@@ -36,7 +36,8 @@ export function missingDocument(root='/') {
   <body><main id="trip"><div class="tr-spread"><section class="tr-story">
   <a class="tr-brand" href="${href}">${pennant}${tripName}</a>
   <h1>페이지를 찾을 수 없어요</h1>
-  <a href="${href}">만날 역과 카페 찾기</a>
+  <a href="${href}">커피 왕복 시간 계산하기</a>
+  <a href="${href}#trip/meet">만날 역과 카페 찾기</a>
   <a data-tr-new-link href="${href}#trip">섬 여행 투표 열기</a>
   </section></div></main></body></html>`
 }
@@ -45,7 +46,7 @@ function meta(page,site) {
   const title=esc(page.title), desc=esc(page.description)
   const travel=page.kind==='home' || !!page.landing || !!page.meeting
   // Weekly cards may already be cached under the same data reference.
-  const url=esc(site+page.path), image=esc(site+page.image+(page.meeting?'?v=metro':travel?'?v=sail':''))
+  const url=esc(site+page.path), image=esc(site+page.image+(page.meeting?'?v=coffee':travel?'?v=sail':''))
   return `<title>${title}</title>
   <meta name="description" content="${desc}">
   <link rel="canonical" href="${url}">
@@ -65,7 +66,7 @@ function meta(page,site) {
 
 function gameHead(source) {
   return source.replace('content="#faf9f5"','content="#fff5d9"')
-    .replace(/(<link rel="icon" href="[^"]*)sail\.svg"/,'$1icon.svg"')
+    .replace(/(<link rel="icon" href="[^"]*)(?:sail|cup)\.svg"/,'$1icon.svg"')
 }
 
 // Only the home page has two public entry points. The game reuses its
@@ -153,10 +154,11 @@ else document.addEventListener('input',function lock(e){
   document.removeEventListener('input',lock)
   for(const button of document.querySelectorAll('#tape input[name=tp-opening]'))button.disabled=true
 })</script>`
-  return (trip?template:gameHead(template)).replace('<html lang="ko">',head)
+  const entry=page.meeting?template.replace('href="sail.svg"','href="cup.svg"'):trip?template:gameHead(template)
+  return entry.replace('<html lang="ko">',head)
     .replace('<meta charset="utf-8">',tag=>trip?tag+guard:tag)
     .replace(/  <meta name="description"[^>]*>[^]*?<\/title>/,()=> '  '+meta(page,site))
-    .replace(/(href|src)="((?:icon|sail)\.svg|style\.css|tape\.css|trip\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
+    .replace(/(href|src)="((?:icon|sail|cup)\.svg|style\.css|tape\.css|trip\.css|coffee\.css|app\.mjs|lib\/start\.mjs)"/g,(_,attr,file)=>attr+'="'+root+file+'"')
     .replace('<div id="factory" aria-hidden="true"></div>',()=>'<div id="factory" aria-hidden="true">'+jellyShapes()+factory()+'</div>')
     .replace('<span id="mark" aria-hidden="true"></span>',()=>'<span id="mark" aria-hidden="true">'+wordmark()+'</span>')
     // A jelly can precede its shape but its paint must already exist on first draw.
@@ -181,6 +183,7 @@ else document.addEventListener('input',function lock(e){
   ${journal(root,board,page,origins)}
   ${tape?'</details>':''}
   <details id="usage-note"><summary>이용 통계 안내</summary>
+    <p>내 출구와 복귀 타이머는 이 기기의 브라우저에 저장해요. 출구와 시간 조건은 주소 뒤에 붙어 공유한 사람이 볼 수 있어요. 역 선택, 시간 조절, 출처, 지도, 저장과 타이머 동작은 횟수만 집계해요.</p>
     <p>여행 투표에서 후보 바꾸기와 지도 보기, 공유와 답장 복사 같은 동작의 횟수만 집계해요. 투표를 받는 링크에는 측정판과 선택 조건, 후보의 번호가 담겨요. 공유한 친구가 확인할 수 있어요. 최근 조건은 이 기기에 저장하고 처음부터 누르면 지워요.</p>
     <p>공개판에서는 페이지 요청, 화면 크기별 진행 단계와 화면을 띄운 시간(10초, 30초, 1분 이상), 문제 유형, 후보 변경과 재도전, 순서 비교, 곡 잇기와 링크 열기, 재생, 복사와 링크 클릭을 5분 단위로 합산해요. 진행 단계는 페이지당 한 번, 반복 동작은 종류별 최대 12번 세요.</p>
     <p>통계에는 IP 주소, 개인 식별자, 출발역과 시간 차, 카페, 여행지, 고른 답과 곡명, 답장 내용을 저장하지 않아요. 30일이 지난 집계는 다음 기록 때 지워요. 브라우저가 추적 거부 신호(DNT 또는 GPC)를 보내면 집계에서 제외해요.</p>

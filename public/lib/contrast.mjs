@@ -153,10 +153,12 @@ const unfiltered = found => valid(found) && found.week?.question &&
 
 // As with other weekly comparisons, a change of method starts a new series.
 const major = version => typeof version === 'string' && /^\d+(?:\.\d+)*$/.test(version) && version.split('.')[0]
-export function sameSeries(now, older) {
+export function sameMethod(now, older) {
   return !!now?.question && now.question === older?.question &&
-    !!major(now.version) && major(now.version) === major(older.version) &&
-    weekTime(now.week) - weekTime(older.week) === 7 * 86400000
+    !!major(now.version) && major(now.version) === major(older.version)
+}
+export function sameSeries(now, older) {
+  return sameMethod(now,older) && weekTime(now.week) - weekTime(older.week) === 7 * 86400000
 }
 
 const adjacent = (found, prior) => unfiltered(found) && unfiltered(prior) &&

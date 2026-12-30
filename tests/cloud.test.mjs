@@ -226,7 +226,7 @@ test('접속 요청으로 갱신한 뒤 HTML, 지도, 새 판과 직전 판의 �
   assert.equal(notFound.status,404)
   const missing=await notFound.text()
   assert.match(missing,/<title>페이지를 찾을 수 없어요 \| 행선지<\/title>/)
-  assert.ok(missing.includes('href="/sail.svg"') && missing.includes('href="/">만날 역과 카페 찾기') && missing.includes('href="/#trip">섬 여행 투표 열기'))
+  assert.ok(missing.includes('href="/sail.svg"') && missing.includes('href="/">커피 왕복 시간 계산하기') && missing.includes('href="/#trip/meet">만날 역과 카페 찾기') && missing.includes('href="/#trip">섬 여행 투표 열기'))
   assert.equal(jobs.length,0)
   assert.equal(await (await open('question/pizza/')).text(),'original')
   await Promise.all(jobs)

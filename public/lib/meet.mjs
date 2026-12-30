@@ -1,5 +1,7 @@
 // Keep candidates tied to one actual answer set. The branch catalogue
 // cannot create a recommendation, even when it contains a nearer shop.
+import {chainName,coffeeMeta} from './roundtrip.mjs'
+export {chainName} from './roundtrip.mjs'
 import {chains,cafes,walks,stopEdition} from './coffeestops.mjs'
 import {stations,stationIndex,stationName,timetable,accessMinutes} from './rail.mjs'
 import {catalog,entityPage} from './catalog.mjs'
@@ -9,7 +11,6 @@ export const meetRoot='#trip/meet/'
 const code=n=>n.toString(36)
 export const initial=()=>({a:stationIndex('강남'),b:stationIndex('당산'),gap:15,near:true,brand:'',skip:[]})
 const alias=new Map([['메가MGC커피','메가커피'],['메가엠지씨커피','메가커피'],['우지커피','우지'],['하삼동커피','하삼동']])
-export const chainName=n=>({우지:'우지커피',하삼동:'하삼동커피'})[n] || n
 const validStation=n=>Number.isInteger(n) && n>=0 && n<stations.length
 export function coffeeWeek(board) {
   const q=board?.questions?.find(x=>x.topic==='cafe' && x.slug===catalog.cafe)
@@ -88,6 +89,46 @@ export function optionsForMeeting(data,plan) {
   }
   return pool
 }
+// One answer is one set of eligible chains. Resolve ties without counting
+// mentions by the other services. Stations and exits come from our model.
+const byArrival=(x,y)=>x.at-y.at || x.wait-y.wait || x.changes-y.changes ||
+  x.walk-y.walk || x.station-y.station || x.store-y.store
+export function answerRoutes(data,plan) {
+  if (!data?.rows?.length || !validPlan(plan)) return []
+  const pool=optionsForMeeting(data,plan).filter(x=>!plan.brand || x.brand.id===plan.brand)
+  return data.rows.map(({name})=>{
+    let item=null,rank=null
+    for (const candidate of pool) {
+      if (item && byArrival(candidate,item)>=0) continue
+      const mention=candidate.brand.ranks.find(x=>x.service===name && x.rank<=3)
+      if (!mention) continue
+      item=candidate
+      rank=mention.rank
+    }
+    return {name,item,rank}
+  })
+}
+
+export function meetingChoices(data,plan,pick) {
+  const answers=answerRoutes(data,plan)
+  const groups=[]
+  for (const {name,item,rank} of answers) {
+    if (!item) continue
+    const group=groups.find(x=>samePlace(x.item,item))
+    if (group) group.mentions.push({name,rank})
+    else groups.push({item,mentions:[{name,rank}]})
+  }
+  groups.sort((a,b)=>byArrival(a.item,b.item))
+  const others=groups.filter(x=>!samePlace(x.item,pick))
+  const same=others.filter(x=>x.item.station===pick?.station)
+  const different=same.find(x=>x.item.exit!==pick.exit)
+  const noWait=others.find(x=>x.item.wait===0)
+  const stations=new Set(groups.map(x=>x.item.station))
+  return {answers,groups,different,noWait,stationCount:stations.size,
+    matched:answers.filter(x=>x.item).length,
+    missing:answers.filter(x=>!x.item).map(x=>x.name)}
+}
+
 export function decide(data,plan) {
   const all=optionsForMeeting(data,plan)
   const selected=data?.brands.find(b=>b.id===plan?.brand)
@@ -253,7 +294,19 @@ export function changeHint(data,plan,letter=false) {
   if (!next) return ''
   const person=plan.gap<0?'내가':letter?'네가':'친구가'
   const when=next.time?next.time+'에 나오면':next.delay+'분 더 늦으면'
-  return person+' '+when+' 추천 역은 '+stationName(next.station)+(letter?'이래.':'이에요.')
+  // Price the original shop at the new departure time as well. A new
+  // station can merely swap who waits, even if the train times differ.
+  const current=decide(data,plan).pick
+  const later=decide(data,{...plan,gap:next.gap}).fastest
+  if (!current || !later || later.station!==next.station) return ''
+  const saving=compareTimes(current,next.gap).at-later.at
+  const prefix=person+' '+when+' '
+  if (!saving) {
+    const both=stationName(current.station)+'도 '+stationName(next.station)+'도 '
+    const time=next.time?clockText(plan.start,later.at)+'쯤 만나':'만날 때는 같아'
+    return prefix+both+time+(letter?'.':'요.')
+  }
+  return prefix+stationName(next.station)+'에서 약 '+saving+'분 일찍 만나'+(letter?'.':'요.')
 }
 export function meetingText(data,plan,result,url) {
   const p=result.pick
@@ -302,18 +355,7 @@ export function meetingPage(board,page) {
   if (kind!=='home' && !(kind==='category'?path==='category/food/':q?.topic==='cafe')) return
   const data=coffeeWeek(board)
   if (!data || !data.brands.some(b=>eligible(b) && b.top)) return
-  const focus=data.brands.find(b=>b.id===item?.id)
-  if (item && !focus) return
-  const plan={...initial(),brand:focus?.id || ''}
-  const {pick}=decide(data,plan)
-  const c=kind==='category'
-  const title=focus ? focus.name+(pick?' 역 근처 매장과 AI 추천 순서':' AI 추천과 다른 카페 찾기')+' | 행선지' :
-    c?'먹거리와 커피 추천, 두 사람이 만날 역 찾기 | 행선지':
-    kind==='home'?meetTitle:data.question+' 지하철에서 만날 곳 | 행선지'
-  const fact=focus?focus.name+' 추천 '+focus.ranks.length+'건, '+focus.ranks[0].service+' '+focus.ranks[0].rank+'위. ':
-    c?'카페, 피자와 라면 질문을 둘러보세요. ':kind==='home'?'두 출발역과 늦는 시간을 바꾸면 카페와 기다릴 시간이 달라져요. ':data.question+' AI 답변 '+data.rows.length+'개. '
-  const description=data.week+' 측정. '+fact+(pick?'강남역에서 출발하고 당산역에서 15분 늦게 나오면 '+spotName(pick)+' 근처 '+shopTitle(pick)+'에서 '+waitText(pick.wait)+'예요.':'지점을 확인하지 못한 브랜드예요. 다른 후보로 만날 곳을 찾아보세요.')
-  return {title,description,meeting:{kind,path,focus:plan.brand,answers:focus?.ranks.length||data.rows.length}}
+  return coffeeMeta(data,page)
 }
 
 // A platform changes when a later departure gives a different station

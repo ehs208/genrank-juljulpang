@@ -685,8 +685,8 @@ html:has(.tr-picker[open]){overflow:hidden}
 #me-delay[data-side=b]{--marker:var(--red)}
 #me-delay::-webkit-slider-thumb{appearance:none;background:var(--milk);border:8px solid var(--marker);height:28px;width:28px;border-radius:50%;box-shadow:0 0 0 3px var(--milk)}
 #me-delay::-moz-range-thumb{background:var(--milk);border:8px solid var(--marker);height:12px;width:12px;border-radius:50%;box-shadow:0 0 0 3px var(--milk)}
-.me-scale{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin:0 42px 1px}
-.me-scale span{width:32px;text-align:center}
+
+
 #me-options{display:flex;align-items:center;gap:0 20px;flex-wrap:wrap;margin:5px 0 8px}
 #trip #me-options button{font-size:15px;color:var(--muted);font-weight:660}
 #me-options .me-icon{width:18px;height:18px}
@@ -916,7 +916,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   .me-depart{padding-top:5px}
   .me-time{padding-top:26px}
   .me-time strong{font-size:23px}
-  .me-scale{font-size:14px}
+
   #me-options{margin-top:20px;gap:12px 22px}
   #trip #me-options button{font-size:17px}
   .me-gain{padding-top:25px}
@@ -940,7 +940,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   #me-stops>button[data-side]{min-height:58px;padding:5px 0}
   .me-time{padding-top:1px}
   .me-time strong{font-size:17px}
-  .me-scale{margin-top:-4px}
+
   #me-options{margin:0;gap:0 14px}
   #trip #me-options button{font-size:14px}
   .me-gain{padding:11px 6px 0}
@@ -971,7 +971,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   #trip .me-who button{font-size:14px;padding:0 7px}
   #trip .me-time>button{font-size:13px}
   .me-time{gap:2px}
-  .me-scale{margin-inline:32px}
+
   .me-compare{font-size:14px}
   .me-range button{width:36px}
   #me-stops{grid-template-columns:minmax(0,1fr) 37px minmax(0,1fr)}
@@ -1020,7 +1020,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   .me-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"depart" "art" "pick" "options" "stops"}
   #me-steps{grid-area:stops}
   #me-options{grid-area:options;justify-content:space-around;gap:0 12px;margin:0}
-  .me-scale{margin-bottom:16px}
+
   .me-actions{margin-bottom:6px}
   #me-steps:not(:empty){margin-top:6px}
 }
@@ -1037,7 +1037,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   .me-title p{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .me-header{min-height:44px}
   .me-gain{padding-top:7px}
-  .me-scale{margin-block:0 6px}
+
   .me-shop{padding:6px 0 2px}
   .me-shop strong{font-size:19px}
   .me-shop p{margin-top:0}
@@ -1051,7 +1051,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   #trip .tr-peek .tr-swap-label{display:block;margin:0;grid-column:2;align-self:start}
 }
 @media(scripting:none){
-  #trip .tr-peek .tr-swap-label,.me-page button,.me-range,.me-scale,.me-actions,.me-steps,#me-steps,.me-header>button{display:none!important}
+  #trip .tr-peek .tr-swap-label,.me-page button,.me-range,.me-actions,.me-steps,#me-steps,.me-header>button{display:none!important}
   #me-stops{display:none}
 }
 
@@ -1094,7 +1094,7 @@ html:has(#me-dialog[open]){overflow:hidden}
 }
 @media(max-height:600px) and (max-width:545px){
   .me-times{padding-bottom:0}
-  .me-scale{margin-bottom:1px}
+
   .me-title{padding-top:4px}
   .me-note{font-size:14px}
   .me-gain{padding:4px 7px 0}
@@ -1110,7 +1110,7 @@ html:has(#me-dialog[open]){overflow:hidden}
   #me-stops>button[data-side]{padding-block:1px;min-height:50px}
   #trip .me-page .me-actions button{min-height:45px}
   .me-shop{padding-bottom:3px}
-  .me-scale{margin-top:-2px}
+
   .me-gain .me-switch{margin-top:1px}
   #trip .me-walk-cap{margin-block:-9px -8px}
   .me-point b{margin-top:1px}
@@ -1152,19 +1152,18 @@ html:has(#me-dialog[open]){overflow:hidden}
   #me-pick .me-compare{min-height:36px}
 }
 @media(max-width:545px) and (min-height:741px) and (max-height:860px){
-  .me-page .me-scale{margin-bottom:10px}
+
   .me-page .me-shop{padding:13px 0 4px}
   .me-page .me-actions{margin-top:8px}
   #me-pick:has([data-me=best]) .me-actions{margin-top:1px}
   #me-pick:has(.me-shop[data-brand]) .me-shop{padding-block:7px 2px}
 }
 @media(max-width:545px) and (min-height:601px) and (max-height:660px){
-  .me-page .me-scale{margin-block:-4px 2px}
+
   .me-page .me-scene{margin-block:-10px -4px}
   .me-page .me-actions{margin-top:1px}
 }
 @media(max-height:600px) and (max-width:545px){
-  .me-page:has(.me-compare :is([data-me=leader],[data-me=beyond],[data-me=best]),.me-shop[data-brand]) .me-scale{display:none}
   .me-page:has(.me-compare :is([data-me=leader],[data-me=beyond])) .me-time{padding-top:0}
   .me-page:has(.me-compare :is([data-me=leader],[data-me=beyond])) .me-city{overflow:hidden}
   .me-page:has(.me-compare :is([data-me=leader],[data-me=beyond])) .me-scene{margin-block:-17px -10px}
@@ -1179,3 +1178,34 @@ html:has(#me-dialog[open]){overflow:hidden}
   #me-pick:has([data-me=leader]) .me-shop{padding-block:3px 0}
   #trip #me-pick:has([data-me=leader]) .me-actions button{min-height:44px}
 }
+
+.me-title p:empty{display:none}
+.me-range{margin-block:4px 15px}
+#trip .me-compare button[data-answers]{font-weight:735;justify-content:space-between;gap:4px;line-height:1.35}
+#trip .me-compare button[data-answers] svg{width:16px}
+.me-answers>p:first-child{font-weight:760;font-size:17px;letter-spacing:-.04em}
+.me-answers>p.me-small{margin:6px auto}
+.me-answers>ul{margin-block:8px}
+.me-original{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;color:var(--muted);font-size:14px;flex-wrap:wrap}
+.me-answers>ul>li{border-top:1px solid var(--rule)}
+#trip button[data-me=answer]{display:grid;gap:5px;width:100%;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;line-height:1.32;text-align:left;padding:15px 0;letter-spacing:-.025em;font-weight:530}
+.me-answer-main,.me-answer-place{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;grid-column:1/-1}
+.me-answer-main{font-size:18px;letter-spacing:-.047em}
+.me-answer-main strong,.me-answer-main b{font-weight:820}
+.me-answer-place{font-size:15px;color:#344e5d}
+.me-mentions{display:flex;gap:2px 10px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.me-answer-end{font-weight:730;font-size:14px;color:var(--blue);align-self:center;white-space:nowrap}
+.me-answer-end .me-icon{width:15px}
+[data-me=answer][aria-pressed=true] .me-answer-main{color:var(--blue)}
+[data-me=answer][aria-pressed=true] .me-answer-end{color:#15664e}
+.me-answer-leaders{border-top:1px solid var(--rule)}
+#trip .me-answer-leaders>summary{font-weight:695;font-size:16px;letter-spacing:-.035em}
+.me-answer-leaders>p{margin:8px 0 12px;line-height:1.55;font-size:15px}
+@media(hover:hover){#trip button[data-me=answer]:hover{background:#eaf1fa}}
+@media(max-width:360px){
+  .me-answer-main{font-size:17px}
+  .me-answer-place{font-size:14px}
+  .me-answers>p:first-child{font-size:16px}
+}
+@media(max-width:849px) and (max-height:720px){.me-range{margin-block:0 6px}}
+@media(max-width:849px) and (max-height:600px){.me-range{margin-block:-3px 0}}

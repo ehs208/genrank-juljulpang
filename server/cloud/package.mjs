@@ -68,7 +68,10 @@ export async function pack(dir,site,{usage=false}={}) {
   for (const art of [homeArt,await readFile(join(dir,songCover))]) {
     if (art.length>450000 || art.readUInt32BE(16)!==1200 || art.readUInt32BE(20)!==630) throw Error('Invalid cover')
   }
-  sheet.home=homeArt.toString('base64')
+  // A measured example belongs to this issue only. For a future D1 issue
+  // use the dated, per-page picture generated from that issue's own answers.
+  sheet.coffeeHome=html.includes('class="coffee"')
+  if (!sheet.coffeeHome) sheet.home=homeArt.toString('base64')
   const week=html.match(/<body data-encore="(\d{4}-\d\d-\d\d)" /)?.[1]
   if (!week) throw Error('Missing encore')
   const replay=JSON.parse(await readFile(join(dir,'encore',week+'.json'),'utf8'))

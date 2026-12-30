@@ -28,7 +28,7 @@ const statusNames={
   corrected:'자료 수정',unconfigured:'키 설정',offline:'연결 끊김',failed:'갱신 실패',
   invalid:'확인 실패',backup:'예비판',incomplete:'자료 부족'
 }
-function showStatus(button,state) {
+export function showStatus(button,state) {
   const label=statusNames[state] || '저장판'
   button.textContent=label
   button.setAttribute('aria-label',label+' 안내 보기')
@@ -50,7 +50,7 @@ export function checkUpdate(host,data,devReady,derive=islandWeek) {
         (when?' 한국 시간 '+when+' 이후 다시 확인해요.':'')
       const retry=document.createElement(open?'a':'button')
       retry.textContent=state==='corrected'?'수정된 추천 열기':open?'새 주 열기':state==='unconfigured'?'설정 후 다시 확인':'다시 확인'
-      if (open) retry.href=data.root+(derive===islandWeek?'#trip':'')
+      if (open) retry.href=data.root+(derive===islandWeek?'#trip':host.querySelector('.me-page')?'#trip/meet':'')
       else retry.onclick=()=>{retry.disabled=true; inspect()}
       block.replaceChildren(message,retry)
       block.hidden=false
@@ -929,7 +929,7 @@ export function mountTrip() {
   // Replace the choices and clear the old vote before another tap can land.
   function navigate() {
     if (location.href===shown) return
-    if (location.hash.startsWith('#trip/meet/') || (!location.hash && (local || document.getElementById('meet-data')))) {
+    if (location.hash==='#trip/meet' || location.hash.startsWith('#trip/meet/') || location.hash.startsWith('#trip/coffee/') || (!location.hash && (local || document.getElementById('meet-data')))) {
       location.reload()
       return
     }

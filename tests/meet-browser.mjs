@@ -7,6 +7,7 @@ import {webServer} from '../server/web.mjs'
 import {preview} from '../server/site/preview.mjs'
 import {stationIndex as index,stationName} from '../public/lib/rail.mjs'
 import {decide,initial,shopTitle,readMeeting,meetHash,readSearch,delayLabel} from '../public/lib/meet.mjs'
+import {initialBreak,outAndBack,placeName,branchName} from '../public/lib/roundtrip.mjs'
 import {questionPages} from '../public/lib/catalog.mjs'
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const {ENGINE,TAPE_DIR,TAPE_SITE,CHROMIUM_PATH}=process.env
@@ -97,6 +98,10 @@ async function delay(p,n) {
   await p.locator('#me-delay').fill(String(Math.abs(n)))
   assert.equal(await p.locator('#me-delay').getAttribute('aria-valuetext'),delayLabel(n))
 }
+async function showLeaders(p) {
+  const button=p.locator('[data-me=only-first]')
+  if (await button.count()) await button.tap()
+}
 async function check(p,me,plan) {
   const {pick}=decide(me,plan)
   assert.equal(await text(p,'.me-shop strong'),shopTitle(pick))
@@ -123,7 +128,7 @@ try {
   }
   browser=await engine.launch({args:['--mute-audio'],...(engine===chromium?{executablePath:CHROMIUM_PATH}:{})})
   const p=await phone()
-  const r=await p.goto(url)
+  const r=await p.goto(url+'#trip/meet')
   assert.equal(r.status(),200)
   await ready(p)
   const meta=JSON.parse(await p.locator('#meet-data').getAttribute('data-meet'))
@@ -136,12 +141,14 @@ try {
     const plain=await phone({javaScriptEnabled:false,viewport:{width:320,height:568}})
     const ssr=await plain.goto(url)
     const raw=await ssr.text()
-    assert.ok(raw.includes('id="meet-data"') && raw.indexOf('class="me-page"')<raw.indexOf('id="tape"'))
+    assert.ok(raw.includes('id="meet-data"') && raw.indexOf('class="coffee"')>0 && raw.indexOf('class="coffee"')<raw.indexOf('id="tape"'))
     assert.ok(!/noindex/i.test(raw))
-    await check(plain,me,plan)
-    assert.equal(await plain.locator('button:visible').count(),0)
-    await hit(plain,'[data-me-panel=compare]>summary')
-    assert.ok((await text(plain,'.me-trial')).includes(base.pick.brand.name))
+    const d=initialBreak(),pick=outAndBack(me,d).pick
+    assert.ok((await text(plain,'#cf-location')).includes(placeName(d)))
+    if (pick) assert.equal(await text(plain,'#cf-result h2'),branchName(pick))
+    assert.equal(await plain.locator('#trip button:visible').count(),0)
+    await hit(plain,'[data-cf-panel=why]>summary')
+    assert.ok((await text(plain,'[data-cf-panel=why]')).includes(me.question))
     await hit(plain,'#trip a[href="#tape"]')
     await plain.locator('#tape .tp-static').waitFor()
     await plain.close()
@@ -214,7 +221,7 @@ try {
     }
     const brandPage=await phone()
     for (const path of ['category/food/','question/cafe/',...me.brands.map(b=>'brand/cafe/'+b.id+'/')]) {
-      const res=await brandPage.goto(url+path)
+      const res=await brandPage.goto(url+path+'#trip/meet')
       assert.equal(res.status(),200)
       await ready(brandPage)
       const b=me.brands.find(b=>path.includes(b.id))
@@ -224,7 +231,7 @@ try {
       let target=path
       async function changedBrand() {
         target='question/cafe/'
-        await brandPage.waitForURL(url+target)
+        await brandPage.waitForURL(url+target+'#trip/meet')
         await ready(brandPage)
         assert.equal(await text(brandPage,'.me-title h1'),'어느 역에서 커피 마실까?')
       }
@@ -268,7 +275,7 @@ try {
         assert.equal(await brandPage.locator('#me-reply').isVisible(),false)
         assert.match(await text(brandPage,'#me-stops'),/내 출발역[^]*공덕역[^]*친구 출발역[^]*영등포시장역/)
       }
-      await brandPage.goto(url)
+      await brandPage.goto(url+'#trip/meet')
       await ready(brandPage)
       await enter(brandPage,'a','공덕','공덕')
       await enter(brandPage,'b','영등포시장','영등포시장')
@@ -328,6 +335,7 @@ try {
     await fits(p)
     await tap(p,'close')
     await tap(p,'leader')
+    await showLeaders(p)
     assert.match(await text(p,'.me-choice'),/AI 5곳 중 4곳의 1위는 컴포즈커피[^]*1~6위[^]*33분[^]*2분 더[^]*6곳 중 5곳[^]*네이버 AI탭/)
     assert.match(await text(p,'[data-me=instead]'),/2분 더, 동시 도착 예상/)
     assert.match(await text(p,'.me-choice'),/43곳에서 116곳/)
@@ -368,6 +376,7 @@ try {
     await tap(p,'close')
     await tap(p,'move')
     await tap(p,'leader')
+    await showLeaders(p)
     assert.match(await text(p,'.me-choice'),/여기선 내가 20분 대기[^]*당산역에선 친구가 20분/)
     for (const [width,height] of [[320,568],[568,320],[390,844]]) {
       await p.setViewportSize({width,height})
@@ -417,6 +426,7 @@ try {
     await enter(p,'b','왕십리','왕십리')
     await delay(p,12)
     await tap(p,'leader')
+    await showLeaders(p)
     await hit(p,'.me-ranking summary')
     assert.match(await text(p,'.me-ranking'),/AI 5곳 중 3곳에서 3위 안[^]*GPT-6 Luna[^]*4위[^]*Claude Haiku 5.5[^]*4위/)
     await tap(p,'close')
@@ -434,6 +444,7 @@ try {
     assert.match(await text(p,'[data-position="1"]'),/친구 도보 약 4분/)
     assert.equal(await p.locator('[data-walk][data-car="1"]').count(),1)
     await tap(p,'leader')
+    await showLeaders(p)
     assert.match(await text(p,'.me-choice'),/28분[^]*9분 더 걸려요/)
     assert.match(await text(p,'[data-me=instead]'),/빽다방 선택하기[^]*9분 더, 약 14분 대기/)
     await hit(p,'.me-study>summary')
@@ -521,8 +532,8 @@ try {
   const live=readMeeting(new URL(address).hash,weeks)
   assert.deepEqual(live.plan,{...plan,start:1080})
   if (me.week==='2026-12-27') {
-    assert.match(message,/네가 18:21에 나오면 추천 역은 영등포구청역/)
-    assert.match(await text(p,'#me-threshold'),/친구가 18:21에 나오면 추천 역은 영등포구청역/)
+    assert.match(message,/네가 18:21에 나오면 대림역도 영등포구청역도 18:37쯤 만나/)
+    assert.match(await text(p,'#me-threshold'),/친구가 18:21에 나오면 대림역도 영등포구청역도 18:37쯤 만나요/)
   }
   assert.equal(await p.locator('a.me-preview').getAttribute('href'),address)
   assert.equal(address.split('#')[0],url)
@@ -579,7 +590,7 @@ try {
   assert.ok((await text(friend,'[data-me=station][data-side=a]')).includes('당산역'))
   assert.ok((await text(friend,'[data-me=station][data-side=b]')).includes('강남역'))
   assert.equal(await friend.locator('#me-delay').inputValue(),'15')
-  if (me.week==='2026-12-27') assert.match(await friend.locator('.me-title p').textContent(),/내가 18:21에 나오면 추천 역은 영등포구청역/)
+  if (me.week==='2026-12-27') assert.match(await friend.locator('.me-title p').textContent(),/내가 18:21에 나오면 대림역도 영등포구청역도 18:37쯤 만나요/)
   await check(friend,me,{...plan,a:plan.b,b:plan.a,gap:-15})
   assert.ok((await text(friend,'.me-clock')).includes('18:00'))
   const before={station:base.pick.station,store:base.pick.store}
@@ -617,7 +628,7 @@ try {
   await check(friend,me,{...plan,a:plan.b,b:plan.a,gap:-16})
   assert.match(await text(friend,'.me-clock'),/내 출발 18:16/)
   await delay(friend,-21)
-  assert.equal(new URL(friend.url()).hash,'')
+  assert.equal(new URL(friend.url()).hash,'#trip/meet')
   const answer=await previewLetter(friend)
   assert.ok(answer.includes('나는 당산역') && answer.includes('너는 강남역'))
   await friend.close()
@@ -677,7 +688,7 @@ try {
     Object.defineProperty(navigator,'clipboard',{value:{writeText(){throw Error('no copy')}},configurable:true})
     Object.defineProperty(navigator,'share',{value:async()=>{throw new DOMException('canceled','AbortError')},configurable:true})
   })
-  await denied.goto(url)
+  await denied.goto(url+'#trip/meet')
   await ready(denied)
   await tap(denied,'saved')
   assert.match(await text(denied,'#me-msg'),/저장할 수 없어요/)

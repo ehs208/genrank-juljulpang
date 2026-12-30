@@ -1,7 +1,7 @@
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
 import {stationName,linesAt,stations,directions} from './rail.mjs'
-import {searchHash,chainName,shopTitle,spotName,exitNote,mapUrl,decide,shortWalks,waitText,delayLabel,clockText} from './meet.mjs'
+import {searchHash,chainName,shopTitle,spotName,exitNote,mapUrl,decide,samePlace,shortWalks,waitText,delayLabel,clockText} from './meet.mjs'
 import {sign} from './metroart.mjs'
 import {cafes,walks} from './coffeestops.mjs'
 
@@ -123,6 +123,54 @@ export function choiceProof(data,r,plan) {
   </div>`
 }
 
+// The service ranks are for coffee chains. A row shows the branch we
+// would choose if we had only that answer, with these two departures.
+const serviceName=name=>name==='Naver AI Briefing'?'네이버 AI 브리핑':name
+export function alternatives(data,r,plan,study) {
+  const {pick:p}=r
+  const {groups,missing}=study
+  const rows=groups.map(({item:q,mentions},i)=>{
+    const selected=samePlace(p,q)
+    const wait=q.wait?(q.arrival[0]<q.arrival[1]?'내가':'친구가')+' '+q.wait+'분 대기':'같이 도착'
+    const when=plan.start===undefined?q.at+'분 뒤':clockText(plan.start,q.at)
+    const services=mentions.map(({name,rank})=>`<span>${esc(serviceName(name))} ${rank}위</span>`).join('')
+    return `<li>
+      <button type="button" data-me="answer" data-answer="${i}" aria-pressed="${selected}">
+        <span class="me-answer-main"><strong>${esc(spotName(q))}</strong><b>${when}</b></span>
+        <span class="me-answer-place"><span>${esc(shopTitle(q))} (${q.walk}m)</span><span>${wait}</span></span>
+        <span class="me-mentions">${services}</span>
+        <span class="me-answer-end">${selected?sign('check')+' 선택됨':'여기서 만나기 '+sign('next')}</span>
+      </button>
+      <div class="me-original">${original(q.brand)} <time datetime="${data.week}">측정 주 ${data.week}</time></div>
+    </li>`
+  }).join('')
+  const picked=groups.some(({item})=>samePlace(p,item))
+  const both=study.different?.item
+  const question=both?`${stationName(p.station)} ${p.exit}번과 ${both.exit}번, 어느 쪽으로 갈까요?`:
+    study.stationCount>1?`두 사람이 만날 역이 ${study.stationCount}곳으로 갈려요.`:
+    groups.length>1?'같은 역에 다른 카페가 있어요.':'만날 곳이 같아요.'
+  const more=r.first && !r.pinned && r.first.at>p.at
+  return `<div class="me-answers">
+    <p>${esc(question)}</p>
+    <p class="me-small">AI마다 추천한 카페 3위 안에서 가장 빨리 만날 지점을 계산했어요. 시간은 예상이에요.</p>
+    ${stamp(data)}
+    ${picked?'':`<p class="me-small">지금 고른 ${esc(shopTitle(p))} 말고도 이런 곳이 있어요.</p>`}
+    <ul>${rows}</ul>
+    ${missing.length?`<p class="me-small">조건에 맞는 지점 없음<br>${missing.map(x=>esc(serviceName(x))).join(', ')}</p>`:''}
+    ${more?`<button type="button" class="me-outline" data-me="only-first">1위 카페만 고르면 왜 ${r.first.at-p.at}분 더 걸릴까? ${sign('next')}</button>`:evidenceCount(data)}
+    <details class="me-answer-leaders" data-me-panel="ranks">
+      <summary>AI별 순위와 계산법 ${sign('drop')}</summary>
+      <p>“${esc(data.question)}”</p>
+      ${data.rows.map(row=>{
+        const listed=data.brands.flatMap(b=>b.ranks.filter(x=>x.service===row.name && x.rank<=3).map(x=>({b,rank:x.rank}))).sort((a,b)=>a.rank-b.rank)
+        return `<p><b>${esc(serviceName(row.name))}</b><br>${listed.map(({b,rank})=>rank+'위 '+original(b)).join(', ')||'비교할 순위 없음'}</p>`
+      }).join('')}
+      <p>AI는 브랜드를 골랐어요. 같은 출발 조건에서 지하철과 걷는 시간을 더해 두 사람이 일찍 만날 지점을 골랐어요. 시간이 같으면 대기, 환승, 출구부터의 거리가 작은 순이에요. 1~2분 차이는 배차에 따라 바뀔 수 있어요.</p>
+      ${stamp(data)}
+    </details>
+  </div>`
+}
+
 function tryExample(row,gap,walkCap,context) {
   if (!context || !row.example) return ''
   const {a,b,withMention,withoutMention}=row.example
@@ -190,7 +238,7 @@ export function nearby(data,plan,r) {
     ${stamp(data)}
     <button type="button" data-me="near" class="me-outline" aria-pressed="${!!plan.near}">${sign('rain')} ${plan.near?'100m 제한 풀기':'우리도 100m 안에서 찾기'}</button>
     <p class="me-small">${stations.length}개 역을 같은 조건으로 세고, 환승역도 한 번만 셌어요. 아래는 추가로 찾은 역마다 가장 가까운 지점 한 곳이에요. 빠진 출구나 지점이 있을 수 있어요.</p>
-    <ul class="me-list">${evidence.map(({closest:p})=>`<li><b>${spotName(p)}에서 약 ${p.walk}m</b>${pinned(p,esc(shopTitle(p))+' '+sign('go'))}</li>`).join('')}</ul>
+    <ul class="me-list">${evidence.map(({closest:p})=>`<li><b>${spotName(p)}에서 약 ${p.walk}m</b>${pinned(p,esc(shopTitle(p))+' '+sign('go'))}<div class="me-original">${original(p.brand)} <time datetime="${data.week}">측정 주 ${data.week}</time></div></li>`).join('')}</ul>
     </div></details>`
 }
 

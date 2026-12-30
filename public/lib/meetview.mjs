@@ -1,6 +1,7 @@
 import {esc} from './article.mjs'
+import {sameMethod} from './contrast.mjs'
 import {stations,stationName,stationIndex,extraStops} from './rail.mjs'
-import {coffeeWeek,initial,decide,shopTitle,delayLabel,waitText,spotName,stopLabel,changes,chainName,clockText,oppositeWait} from './meet.mjs'
+import {coffeeWeek,initial,decide,shopTitle,delayLabel,waitText,spotName,stopLabel,changes,chainName,clockText,oppositeWait,samePlace,meetingChoices} from './meet.mjs'
 import {platform,sign,logo} from './metroart.mjs'
 import {original,stamp,pinned,subway,routes,trial,method,nearby,sources,singleLoss} from './meetproof.mjs'
 
@@ -9,7 +10,11 @@ export function meetData(board,previous,root,landing={kind:'home'}) {
   if (current && past) for (const b of past.brands) {
     b.page ||= current.brands.find(item=>item.id===b.id && item.name===b.name)?.page || null
   }
-  return {current,previous:past,root,landing,week:board?.week,reference:board?.reference}
+  // Retain the previous answers for open trips and timers, even when
+  // the question or measurement method no longer permits a comparison.
+  const compatible=sameMethod(current,past)
+  return {current,previous:compatible?past:null,archive:compatible?null:past,
+    root,landing,week:board?.week,reference:board?.reference}
 }
 export function newPlan(data) {
   return {...initial(),brand:data.landing?.focus || ''}
@@ -33,7 +38,6 @@ export function departure(plan) {
       <input type="range" id="me-delay" aria-label="나와 친구의 출발 시간 차이" aria-valuetext="${delayLabel(plan.gap)}" min="0" max="45" step="1" value="${Math.abs(plan.gap)}">
       <button type="button" data-me="later" aria-label="출발 간격 1분 늘리기">${sign('plus')}</button>
     </div>
-    <div class="me-scale" aria-hidden="true"><span>0분</span><span>15분</span><span>30분</span><span>45분</span></div>
   </section>`
 }
 
@@ -77,8 +81,8 @@ export function gain(r,plan) {
   const p=r.fastest,k=r.choice || r.kept
   const extra=extraStops(plan.gap<0?plan.b:plan.a,k.station,p.station)
   const who=plan.gap<0?'친구가':'내가'
-  const from=r.agreed?'약속한 곳에서':'동시 출발 때보다'
-  const intro=extra?from+' '+who+' '+extra+'정거장 더 가면':r.agreed?'받은 약속을 바꾸면':'같이 나설 때 고른 곳에서 바꾸면'
+  const from=r.agreed?'약속한 곳에서 ':''
+  const intro=extra?from+who+' '+extra+'정거장 더 가면':r.agreed?'받은 약속을 바꾸면':'같이 나설 때 고른 곳에서 바꾸면'
   if (r.choice) return choosePoint(r,plan,intro)
   const unlike=p.station!==k.station || p.store!==k.store
   const both=p.station===k.station && p.brand.id!==k.brand.id
@@ -116,9 +120,36 @@ function quicker(data,plan,p,other) {
   </button></div>${more}${stamp(data,'기본은 AI별 3위까지')}`
 }
 
+function sideBySide(study,p) {
+  const {groups,different,noWait,stationCount,matched}=study
+  const other=different?.item
+  if (other) {
+    const a=groups.find(x=>samePlace(x.item,p))
+    const shared=a?.mentions.find(x=>different.mentions.some(y=>x.rank===y.rank))
+    if (other.wait===0 && p.wait>0) return `${other.exit}번 출구라면 둘이 같이 도착`
+    if (shared) return `같은 ${shared.rank}위인데 ${p.exit}번과 ${other.exit}번 출구로 갈려요`
+    return `${stationName(p.station)} ${p.exit}번과 ${other.exit}번 출구 비교`
+  }
+  if (p.wait && noWait && noWait.item.station!==p.station)
+    return `${stationName(noWait.item.station)}에서는 같이 도착`
+  if (stationCount>1) return `AI ${matched}곳의 카페로 찾은 역 ${stationCount}곳`
+  return `${stationName(p.station)}에서 만날 카페 ${groups.length}곳 비교`
+}
+
 export function brief(data,r,plan) {
   const {pick:p,first,selected,unrestricted,beyond}=r
   if (beyond) return quicker(data,plan,p,beyond)
+  if (!selected) {
+    const study=meetingChoices(data,plan,p)
+    if (study.groups.length>1) {
+      const title=esc(sideBySide(study,p))
+      return `<div class="me-compare">
+        <button type="button" data-me="leader" data-answers aria-haspopup="dialog">
+          <span>${title}</span> ${sign('next')}
+        </button>
+      </div>${stamp(data,'AI별 카페 3위까지')}`
+    }
+  }
   let fact
   if (r.pinned && !(selected && oppositeWait(p,r.fastest))) {
     fact=`<span>${original(p.brand)} 추천은 AI ${p.brand.ranks.length}곳, 가장 높은 순위는 ${p.brand.ranks[0].rank}위</span>`
@@ -144,7 +175,7 @@ export function brief(data,r,plan) {
 }
 
 function arrival(p,plan) {
-  return p.minutes.map((m,i)=>`<span data-position="${i}">${i?'친구':'나'} ${p.station===(i?plan.b:plan.a)?'도보 약 '+m+'분':'약 '+m+'분 이동'}</span>`).join('')
+  return p.minutes.map((m,i)=>`<span data-position="${i}">${i?'친구':'나'} ${p.station===(i?plan.b:plan.a)?'도보 약 '+m+'분':'약 '+m+'분'}</span>`).join('')
 }
 export function boardScene(r,plan) {
   const p=r.pick
@@ -154,7 +185,7 @@ export function boardScene(r,plan) {
     <div class="me-gain">${gain(r,plan)}</div>
     <div class="me-city">${platform(p,plan)}</div>
     <div class="me-times">${arrival(p,plan)}
-      <button type="button" data-me="ride" aria-label="두 사람의 이동 과정 재생">${sign('play')} ${p.station===plan.a || p.station===plan.b?'같이 보기':'같이 타보기'}</button>
+      <button type="button" data-me="ride" aria-label="두 사람의 이동 과정 재생">${sign('play')} ${p.station===plan.a || p.station===plan.b?'이동 보기':'타보기'}</button>
     </div>
   </div>`
 }
@@ -166,9 +197,9 @@ export function destination(data,r,plan) {
     <button data-me="loosen" class="me-primary">${r.canWalk?'도보 제한 풀기':'다른 카페도 보기'}</button></div>`
   const restore=r.agreed?'제외 풀기':'첫 추천으로'
   return `<div class="me-shop"${r.selected?' data-brand':''}><div>
-    <p class="me-eta">${plan.start===undefined?'첫 출발부터 약 '+p.at+'분':clockText(plan.start,p.at)+'쯤 만나요'}${plan.near?' <button type="button" class="me-walk-cap" data-me="wide" aria-label="출구에서 100m 이내 조건 풀기">100m 이내 ×</button>':''}</p><strong>${original({...p.brand,name:chainName(p.brand.name)})} ${esc(p.branch[1] || p.branch[2])}</strong>
+    <p class="me-eta">${plan.start===undefined?'약 '+p.at+'분 뒤':clockText(plan.start,p.at)+'쯤 만나요'}</p><strong>${original({...p.brand,name:chainName(p.brand.name)})} ${esc(p.branch[1] || p.branch[2])}</strong>
     <p>${subway(p.station)} ${/\d+번출구/.test(p.branch[1])?'추천 ':''}${p.exit}번 출구에서 약 ${p.walk}m</p></div>
-    ${pinned(p,'<span>'+sign('map')+' 지도</span><small>'+(r.selected?'쿠폰은<br>매장에 문의':'영업 확인')+'</small>')}
+    ${pinned(p,'<span>'+sign('map')+' 지도</span>'+(r.selected?'<small>쿠폰은<br>매장에 문의</small>':''))}
   </div>
   <div class="me-brief">${brief(data,r,plan)}</div>
   ${plan.start===undefined?'':`<button type="button" class="me-clock" data-me="letter">${sign('time')}첫 출발 ${clockText(plan.start)}, ${plan.gap?(plan.gap<0?'내':'친구')+' 출발 '+clockText(plan.start,Math.abs(plan.gap)):'동시에 출발'} ${sign('next')}</button>`}
@@ -260,7 +291,7 @@ export function meetView(meta,data=meta.current,plan=newPlan(meta),r=decide(data
     <div id="me-msg" role="status" hidden></div>
     <div class="me-title">
       <h1>${esc(meetingHeading(meta,r))}</h1>
-      <p>${home?'만날 카페를 보내면 친구도 시간을 바꿔 답해요.':meta.landing.kind==='category'?'두 사람이 만날 카페를 찾거나 피자와 라면 추천을 열어 보세요.':esc(data.question)}</p>
+      <p>${home?'':meta.landing.kind==='category'?'두 사람이 만날 카페를 찾거나 피자와 라면 추천을 열어 보세요.':esc(data.question)}</p>
     </div>
     <div id="me-reply" hidden></div>
     <div id="me-live">${selection(data,meta,r,plan)}</div>

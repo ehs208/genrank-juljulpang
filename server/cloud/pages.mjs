@@ -6,7 +6,7 @@ import { directory, routePage, artKey } from './routes.mjs'
 import { drawCard } from './card.mjs'
 
 const html='text/html; charset=utf-8'
-const toAsset=/^(?:style\.css|tape\.css|trip\.css|jua\.(?:woff2|txt)|(?:icon|sail)\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|encore\/\d{4}-\d\d-\d\d\.json)$/
+const toAsset=/^(?:style\.css|tape\.css|trip\.css|coffee\.css|jua\.(?:woff2|txt)|(?:icon|sail|cup)\.svg|app\.mjs|lib\/[a-z]+\.mjs|robots\.txt|encore\/\d{4}-\d\d-\d\d\.json)$/
 const route=/^(?:(?:(?:category|question)\/[a-z]+|brand\/[a-z]+\/[a-f0-9]{12})(?:\/(?:index\.html)?)?|index\.html)?$/
 const data=/^data\/(current|[a-f0-9]{20})\.json$/
 const image=/^og\/([a-f0-9]{20})-([a-z0-9-]+)\.png$/

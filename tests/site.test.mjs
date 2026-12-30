@@ -317,7 +317,7 @@ test('배포본은 명시된 공개 파일만 쓰고 실패해도 이전 폴더�
   assert.ok(files.includes('404.html')&&files.includes('robots.txt')&&files.includes('sitemap.xml'))
   const missing=await fs.readFile(join(target,'404.html'),'utf8')
   assert.match(missing,/<title>페이지를 찾을 수 없어요 \| 행선지<\/title>/)
-  assert.ok(missing.includes('href="/puzzle/sail.svg"') && missing.includes('href="/puzzle/">만날 역과 카페 찾기') && missing.includes('href="/puzzle/#trip">섬 여행 투표 열기'))
+  assert.ok(missing.includes('href="/puzzle/sail.svg"') && missing.includes('href="/puzzle/">커피 왕복 시간 계산하기') && missing.includes('href="/puzzle/#trip/meet">만날 역과 카페 찾기') && missing.includes('href="/puzzle/#trip">섬 여행 투표 열기'))
   assert.equal(files.filter(x=>x.endsWith('index.html')).length,built.pages)
   for (const file of files.filter(x=>x.endsWith('index.html'))) {
     const kind=file==='index.html'?'home':file.split(/[\\/]/)[0]

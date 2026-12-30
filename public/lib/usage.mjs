@@ -4,9 +4,13 @@ const tripStages=new Map([
   ['trip_sent','sent'],['trip_received','received'],['trip_answer','answer']
 ])
 const frequent=[
+  ...['expand','wider','compare','scope','search','doors','station','exit','other','jump','time','settings','tune','change',
+    'short','empty','choose','why','week','route','walk','map','source','home',
+    'all','branch','more','reply','service','reset','saved','save','save_use','blocked',
+    'forget','go','turn','over','resume','stop','time_check','revisit','pin','today','copy','manual','pair_open','pair_edit','pair_use','pair_receive','swap_exit','pair_reply','exchange'].map(k=>'meet_cup_'+k),
   ...['station','swap','first','second','delay','on_time','change_stop','same_stop','rain','coupon','impossible',
     'route','ride','finish','old','compare','source','how','map','list','skip','undo','save','restore','forget',
-    'preview','copy','share','manual','decline','edit','reset','brand','jump','later','clock','extra','stay','move','renew','inspect','instead','all_stops','study','ranks','beyond','example','wait_swap','wait_shift','choose_first','clock_error'].map(k=>'meet_'+k),
+    'preview','copy','share','manual','decline','edit','reset','brand','jump','later','clock','extra','stay','move','renew','inspect','instead','all_stops','study','ranks','beyond','example','wait_swap','wait_shift','choose_first','answers','answer','new_exit','clock_error'].map(k=>'meet_'+k),
   ...['skip','pin','options','swap','limits','restrict','drive','road_source','areas','batch','repoll','picture','decline','trade','prefer','editions','undo','reset','copy','share','week','filter','more','restore','vote','map'].map(k=>'trip_'+k),
   'check_cut','copy_bet','pass_second','copy_second','hand_second','answer_second','join_second','resume_second',
   'audio_start','audio_stop','audio_end','audio_fail','silent_range',
@@ -19,6 +23,7 @@ const frequent=[
 ]
 const actions=new Set(frequent.map(k=>'act_'+k))
 export const steps = [
+  'entry_meet_cup','meet_cup_open',
   'entry_meet','entry_meet_search','meet_open','meet_saved','meet_received','meet_invalid','meet_sent','meet_adjusted','meet_returned','meet_compare','meet_empty','meet_reached',
   'entry_trip','entry_play',...tripStages.keys(),...Array.from(tripStages.values(),k=>'trip_exit_'+k),
   'trip_revisit','trip_stale','trip_vote','trip_evidence','trip_changed_week','trip_impossible',
@@ -114,7 +119,8 @@ export function action(step) { report?.('act_'+step) }
 export function entryKind(hash,search='') {
   if (!hash) return new URLSearchParams(search).has('play')?'play':'home'
   if (hash.startsWith('#trip/meet/from/')) return 'meet_search'
-  if (hash.startsWith('#trip/meet/')) return 'meet'
+  if (hash.startsWith('#trip/coffee/')) return 'meet_cup'
+  if (hash==='#trip/meet' || hash.startsWith('#trip/meet/')) return 'meet'
   if (hash.startsWith('#trip/')) return 'trip'
   if (hash==='#side-a') return 'fixed'
   if (['#cafe','#pizza','#beat'].includes(hash)) return hash.slice(1)

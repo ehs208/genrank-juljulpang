@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {stations,stationName,stationIndex as id,timetable,directions,extraStops,ride,accessMinutes} from '../public/lib/rail.mjs'
 import {exitNote,validPlan,oppositeWait,initial,meetHash,readMeeting,searchHash,readSearch,meetingText,shopTitle,stopLabel,mapUrl,coffeeWeek,
-  decide,exclude,optionsForMeeting,changes,shortWalks,meetingPage,clockText,departureMinutes,replyStart,nextChange,changeHint} from '../public/lib/meet.mjs'
+  decide,exclude,answerRoutes,meetingChoices,optionsForMeeting,changes,shortWalks,meetingPage,clockText,departureMinutes,replyStart,nextChange,changeHint} from '../public/lib/meet.mjs'
 import {sample} from '../public/lib/coffeesample.mjs'
 import {chains,cafes,walks,stopEdition} from '../public/lib/coffeestops.mjs'
 import {meetView,meetData,matches,stopsByDelay} from '../public/lib/meetview.mjs'
@@ -244,15 +244,56 @@ test('the next station is a decision boundary, even if both cafés tie that minu
   const plan={...base,start:1080}
   const next=nextChange(data,plan)
   assert.deepEqual(next,{time:'18:21',delay:6,gap:21,station:id('영등포구청')})
-  assert.match(changeHint(data,plan,true),/네가 18:21에 나오면 추천 역은 영등포구청역/)
+  assert.equal(changeHint(data,plan,true),'네가 18:21에 나오면 대림역도 영등포구청역도 18:37쯤 만나.')
   const other={...plan,gap:-15,a:plan.b,b:plan.a}
-  assert.match(changeHint(data,other),/내가 18:21에 나오면 추천 역은 영등포구청역/)
+  assert.equal(changeHint(data,other),'내가 18:21에 나오면 대림역도 영등포구청역도 18:37쯤 만나요.')
+  assert.equal(changeHint(data,base,true),'네가 6분 더 늦으면 대림역도 영등포구청역도 만날 때는 같아.')
+  assert.equal(changeHint(data,{...plan,start:1435}),'친구가 다음 날 00:16에 나오면 대림역도 영등포구청역도 다음 날 00:32쯤 만나요.')
+  assert.equal(changeHint(data,{...plan,gap:45}), '')
+  assert.equal(changeHint(data,{...plan,pin:decide(data,plan).kept}), '')
   assert.equal(suggest({gap:20}).pick.station,id('대림'))
   assert.equal(suggest({gap:21}).pick.station,next.station)
   assert.equal(nextChange(data,{...plan,start:1435}).time,'다음 날 00:16')
   assert.equal(nextChange(data,{...plan,gap:45}),null)
   assert.equal(nextChange(data,{...plan,gap:0}),null)
   assert.equal(nextChange(data,{...plan,pin:decide(data,plan).kept}),null)
+})
+
+test('independent answers can agree on the station and disagree on the exit',()=>{
+  const choices=meetingChoices(data,base,suggest().pick)
+  assert.deepEqual(choices.answers.map(({item:p,rank})=>[stationName(p.station),p.exit,shopTitle(p),p.at,p.wait,rank]),[
+    ['대림역','11','빽다방 대림역점',33,0,3],
+    ['대림역','11','빽다방 대림역점',33,0,3],
+    ['봉천역','4','더벤티 봉천역점',40,17,3],
+    ['대림역','11','메가커피 대림역점',33,0,3],
+    ['대림역','6','더리터 대림역점',31,1,3]
+  ])
+  assert.equal(choices.stationCount,2)
+  assert.equal(choices.groups.length,4)
+  assert.equal(choices.matched,5)
+  assert.equal(choices.different.item.exit,'11')
+  assert.equal(choices.noWait.item.store,choices.different.item.store)
+  assert.equal(choices.noWait.mentions.length,2)
+  assert.deepEqual(choices.missing,[])
+})
+
+test('an answer cannot borrow another service’s recommendations',()=>{
+  const plan={...base,a:id('홍제'),b:id('지축')}
+  const answers=answerRoutes(data,plan)
+  assert.equal(answers.filter(r=>r.item.station===id('지축')).length,1)
+  const google=answers.find(r=>r.name==='Google AI Overviews')
+  assert.equal(google.rank,3)
+  assert.equal(google.item.at,19)
+  assert.equal(google.item.wait,0)
+  assert.equal(google.item.minutes[1],4)
+  const others=answerRoutes(data,{...plan,skip:[google.item.store]})
+  assert.equal(Math.min(...others.map(x=>x.item.at)),28)
+  const single=meetingChoices(data,{...plan,brand:brand('더리터')},google.item)
+  assert.equal(single.matched,1)
+  assert.equal(single.missing.length,4)
+  assert.equal(single.different,undefined)
+  assert.deepEqual(answerRoutes(null,plan),[])
+  assert.deepEqual(answerRoutes(data,{...plan,a:-1}),[])
 })
 
 test('separate an exit in a shop name from the exit used for the walking estimate',()=>{

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
-  "description": "출발 시간이 다른 두 사람이 만날 지하철역과 카페를 찾아요",
+  "description": "지하철 출구에서 약속 전에 커피를 사서 돌아올 수 있는지 계산해요",
   "engines": { "node": ">=22.13.0" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server/main.mjs",
@@ -17,7 +17,9 @@
     "test:choice": "node tests/choice-browser.mjs",
     "test:outing": "node tests/outing-browser.mjs",
     "study": "node server/source/meeting-study.mjs",
+    "study:coffee": "node server/source/coffee-study.mjs",
     "test:meet": "node tests/meet-browser.mjs",
+    "test:coffee": "node tests/coffee-browser.mjs",
     "test:trip": "node tests/trip-browser.mjs",
     "test:tape": "node tests/tape-browser.mjs",
     "test:duet": "node tests/duet-browser.mjs",
