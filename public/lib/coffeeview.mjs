@@ -172,7 +172,7 @@ function hasNone(d,plan,result,focus) {
   return `<strong>${placeName(plan)} 근처에선 3위 안에 든 지점을 확인하지 못했어요.</strong>`
 }
 export function clockAction(item,running=false,exit='') {
-  if (exit && !running) return `<span>시계 시작</span><small>알림 없음</small>`
+  if (exit && !running) return `<span>시계 시작</span><small>${item.turn}분 뒤 가게 출발</small>`
   return running?`<span>진행 중인 타이머 보기</span><small>${sign('time')} 자동 알림 없음</small>`:
     `<span>${item.turn}분 뒤 가게에서 출발</span><small>${sign('time')} 알림 없이 시간 재기</small>`
 }

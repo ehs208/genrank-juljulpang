@@ -5,8 +5,8 @@ import {exitWalks,moreCafes,routeEdition} from './exitwalks.mjs'
 import {stationIndex,stationName} from './rail.mjs'
 
 export const chainName=n=>({우지:'우지커피',하삼동:'하삼동커피'})[n] || n
-const coffeeOffer='커피 사 갈게.'
-const coffeeAsk='답장 얼마나 기다릴까?'
+const coffeeOffer='커피 사 오려면'
+const coffeeAsk='언제 나갈까?'
 export const coffeeTitle=coffeeOffer+' '+coffeeAsk+' | 행선지'
 
 
@@ -423,7 +423,7 @@ export function remaining(timer,now) {
 
 // Previews describe the dated public example. A saved plan, an invitation and
 // its clock belong to the visitor and must never be used to make a link card.
-export function coffeeMeta(data,page,replyBoard) {
+export function coffeeMeta(data,page,replyBoard,exitSchedule) {
   const {kind,item,path}=page
   const b=data.brands.find(b=>b.id===item?.id)
   if (item && !b) return
@@ -450,9 +450,13 @@ export function coffeeMeta(data,page,replyBoard) {
   let example,detail,message
   if (waiting) {
     example=station+' 약속까지 '+p.minutes+'분'
-    detail=options.some(o=>o.exit!==p.exit)?'출구 사이 이동 시간은 빼고 계산해요':'같은 출구로 돌아오는 시간도 포함해요'
+    const [first,second]=exitSchedule(data,p)
+    const departure=step=>p.exit+'번 '+chainName(step.item.brand.name)+' '+(step.until?step.until+'분까지':'지금 바로')
+    detail=departure(second || first)+' 출발'
     const choices=options.map(o=>o.exit+'번 '+o.name+(o.wait?' '+o.wait+'분 안에 답장':' 바로 출발'))
-    message=example+'이라면? '+choices.join(', ')+'. 링크를 복사하면 시간이 줄고 마감 시각엔 선택할 수 없어요. '+detail+'.'
+    const note=options.some(o=>o.exit!==p.exit)?' 출구 간 이동 제외.':''
+    message=example+'이라면? '+(second?departure(first)+', ':'')+detail+'할 수 있어요. '+
+      choices.join(', ')+'. 마감 정각에는 답장 없이 바로 출발만 가능해요.'+note
   } else if (pick) {
     example=place+' 예시'
     detail=(b?'편도 '+pick.metres+'m':chainName(pick.brand.name))+' 왕복 '+pick.need+'분'

@@ -1,6 +1,6 @@
 import {esc} from './article.mjs'
 import {shortService} from './trip.mjs'
-import {chainName,branchName,selectedCafe} from './roundtrip.mjs'
+import {chainName,branchName,selectedCafe,outAndBack} from './roundtrip.mjs'
 import {stationName} from './rail.mjs'
 import {replyBoard,exitSchedule,localReversals,replyReach,replyTarget,firstChoiceExits} from './replytime.mjs'
 import {sign} from './metroart.mjs'
@@ -23,24 +23,30 @@ function bestRank(brand) {
   return name+' '+best[0].rank+'위'
 }
 
-function departures(schedule,plan,link,delay) {
+function departures(schedule,plan,link,delay,other,newHere) {
   const steps=schedule.filter(s=>s.until>=delay)
   const end=schedule.at(-1).until-delay
   const past=n=>n?n+'분 초과':'늦으면'
   const exit=esc(plan.exit)+'번'
   const stop=steps.length?past(end):delay+'분 뒤'
-  const lost=steps.length?'커피는 건너뛰기':'왕복할 시간이 부족해요'
+  const lost=steps.length?exit+'에서는 건너뛰기':exit+' 왕복 시간 부족'
+  const next=steps.length && other && other.wait-delay>end
+  const final=next?`<li class="rt-last rt-other">
+    <b>${stop}<small>${exit} 마감</small></b>
+    <div>${esc(other.exit)}번 출발, ${esc(chainName(other.brand.name))} ${delay?'추가 ':''}${other.wait-delay}분까지<small>출구 간 이동 제외</small></div>
+  </li>`:`<li class="rt-last"><b>${stop}</b><span>${lost}</span></li>`
   const rows=steps.map(({item,from,until},i)=>{
     const name=esc(chainName(item.brand.name)),branch=esc(item.shop[1]||item.shop[2])
     const at=i?from:delay
     const when=i?past(from-1-delay):delay?'이때':'지금'
     const last=until===at?'바로 출발':(delay?'추가 ':'')+'대기 '+(until-delay)+'분까지'
     return `<li class="rt-stop">
-      <button type="button" data-cf="here-route" data-store="${item.store}" data-delay="${at}"
+      <button type="button" data-cf="here-route" data-store="${item.store}"
         aria-haspopup="dialog" aria-label="${when} ${exit} 출구에서 ${name} ${branch} 길 보기">
         <span class="rt-when">${when}</span>
         <span class="rt-name">${name} <small>${branch}</small></span>${sign('next')}
       </button>
+      ${!i && !delay && newHere?'<small class="rt-new">지난주엔 없던 추천</small>':''}
       <noscript>${when} ${name} ${branch}</noscript>
       <div class="rt-facts"><b>${last}</b><span>왕복 ${item.need}분</span>${link(item.brand,bestRank(item.brand))}</div>
     </li>`
@@ -49,7 +55,7 @@ function departures(schedule,plan,link,delay) {
     <div class="rt-guide"><strong>${exit} 출구에서 왕복</strong>
       <button type="button" data-cf="tune" aria-haspopup="dialog">주문 ${plan.order}분 + 여유 ${plan.spare}분 ${sign('drop')}</button>
     </div>
-    <ol>${rows}<li class="rt-last"><b>${stop}</b><span>${lost}</span></li></ol>
+    <ol>${rows}${final}</ol>
   </section>`
 }
 
@@ -58,7 +64,10 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const {options}=replyBoard(data,plan,store,fixed)
   if (!options.length) return ''
   const canAsk=options.some(x=>x.wait>0)
-  const different=options.some(o=>o.exit!==plan.exit)
+  const other=options.find(o=>o.exit!==plan.exit)
+  const different=!!other
+  const newHere=meta.previous && Date.parse(data.week)-Date.parse(meta.previous.week)===7*86400000 &&
+    !outAndBack(meta.previous,plan).pick
   const sample=localReversals(data,plan)[0]
   const reach=replyReach(data,plan)
   const hint=sample?
@@ -86,18 +95,18 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const schedule=exitSchedule(data,plan,store)
   const local=schedule.find(step=>step.until>=delay)
   const elsewhere=delay && !local && route && different
-  const laterPath=delay && local?`<button type="button" class="cf-main rt-leave" data-cf="here-route" data-delay="${delay}" data-store="${local.item.store}" aria-haspopup="dialog">${plan.exit}번 ${esc(chainName(local.item.brand.name))} 길 보기 ${sign('map')}</button>`:''
+  const laterPath=delay && local?`<button type="button" class="cf-main rt-leave" data-cf="here-route" data-store="${local.item.store}" aria-haspopup="dialog">${plan.exit}번 ${esc(chainName(local.item.brand.name))} 길 보기 ${sign('map')}</button>`:''
   return `<section class="rt-board${delay?' is-later':''}" data-delay="${delay}" aria-label="커피를 고를 수 있는 시간">
-    ${delay?`<div class="rt-switch"><label><select id="rt-delay" aria-label="답장을 기다릴 시간">${Array.from({length:plan.minutes-1},(_,i)=>
-        `<option value="${i+1}" ${delay===i+1?'selected':''}>${i+1}분 뒤</option>`).join('')}</select> <strong>${remaining}분 남음</strong></label>
+    ${delay?`<div class="rt-switch"><label><span class="rt-select"><select id="rt-delay" aria-label="답장을 기다릴 시간">${Array.from({length:plan.minutes-1},(_,i)=>
+        `<option value="${i+1}" ${delay===i+1?'selected':''}>${i+1}분 뒤</option>`).join('')}</select>${sign('drop')}</span> <strong>${remaining}분 남음</strong></label>
       <button type="button" data-cf="later" aria-pressed="true"><span>지금 보기</span></button></div>`:''}
-    ${departures(schedule,plan,link,delay)}
+    ${departures(schedule,plan,link,delay,other,newHere)}
     ${delay?laterPath:links}
     ${elsewhere?`<button type="button" data-cf="later-walk" class="rt-leave rt-else" aria-haspopup="dialog">
       ${take}<small>왕복 ${route.need}분, 출구 간 이동 제외</small>
     </button>`:''}
     ${delay?'':`<div class="rt-tools">
-      <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>2분 뒤라면?</span></button>
+        <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>2분 뒤라면?</span></button>
         <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?'친구에게 물어보기 '+sign('send'):'답장 마감'}</button>
     </div>`}
     <div class="cf-note">${origin(data)}</div>
@@ -106,7 +115,7 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
       ${options.map(signpost).join('')}
     ${delay && !elsewhere?`<button type="button" data-cf="later-walk" class="rt-ask" ${route?'aria-haspopup="dialog"':'disabled'}>${take} ${route?sign('map'):''}</button>`:''}
     </details>
-    <div class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인</div>
+    <div class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인. 알림 없음</div>
     ${reach && reach.firstNow?`<button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">${hint} ${sign('next')}</button>`:''}
   </section>`
 }

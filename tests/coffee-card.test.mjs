@@ -19,12 +19,14 @@ test('공개 예시는 첫 두 선택지의 답장 기한을 따르고 개인 �
   const p=homeBreak()
   const {options}=replyBoard(data,p)
   const page=meetingPage(sample,home)
-  assert.equal(page.title,'커피 사 갈게. 답장 얼마나 기다릴까? | 행선지')
+  assert.equal(page.title,'커피 사 오려면 언제 나갈까? | 행선지')
   assert.match(page.description,/경복궁역 약속까지 12분.*1번 컴포즈커피 1분 안에 답장.*4번 빽다방 5분 안에 답장/)
+  assert.match(page.description,/1번 메가커피 3분까지 출발.*출구 간 이동 제외/)
+  assert.ok(labels(page).includes('1번 메가커피 3분까지 출발'))
   assert.deepEqual(page.meeting.options,options.map(o=>({
     name:chainName(o.brand.name),exit:o.exit,need:o.need,wait:p.minutes-o.need
   })))
-  assert.deepEqual(labels(page).slice(4),['1번 컴포즈커피','1분','안에 답장','4번 빽다방','5분','안에 답장'])
+  assert.deepEqual(labels(page).slice(4),['1번 컴포즈커피','1분','안에 답장','4번 빽다방','5분','안에 답장','출구 간 이동 제외'])
   const plan={...p,minutes:34}
   const hash=replyHash(data,plan,1798701234567)
   assert.ok(hash)
@@ -38,6 +40,10 @@ test('주간 추천 하나가 빠지면 사라진 선택지의 기한을 설명�
   board.week='2026-12-20'
   assert.equal(outAndBack(coffeeWeek(board),initialBreak()).closest.fits,false)
   assert.equal(meetingPage(board,home).meeting.options.length,2)
+  const late=meetingPage(board,question)
+  assert.match(late.description,/안에 다녀올 추천 카페가 없어요.*2026-12-20/)
+  assert.ok(labels(late).includes('10분이면 3분 부족'))
+  assert.doesNotMatch([late.description,...labels(late)].join(' '),/더리터|안에 답장|2026-12-27/)
   for (const line of board.questions[0].lines) {
     line.stops=line.stops.filter(o=>!['컴포즈커피','메가커피','빽다방'].includes(o.name))
   }

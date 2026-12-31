@@ -8,6 +8,9 @@ const minute=60000
 const left=(seconds)=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')
 const clock=t=>new Date(t+9*3600000).toISOString().slice(11,19)
 const until=(session,item)=>session.start+item.wait*minute
+// The recipient needs time to reply. A walk agreed on earlier can start
+// at the last possible instant, with no extra minute or second added.
+const canDepart=(s,item,now)=>now>=s.start && now<=until(s,item)
 const digits=(session,item,now)=>Math.max(0,Math.ceil((until(session,item)-now)/1000))
 const waitPath=breakPrefix+'wait/'
 
@@ -46,12 +49,12 @@ function atMeetingExit(s,now) {
   const alternatives=[]
   const answer=s.id!==null
   const original=s.options[s.id??0]
-  if (answer && original.exit===s.plan.exit && same?.fits && now<until(s,same)) return []
-  if (!answer && rows.some(row=>row.fits && atHome(row) && now<until(s,row))) return []
+  if (answer && original.exit===s.plan.exit && same?.fits) return []
+  if (!answer && rows.some(row=>row.fits && atHome(row))) return []
   const other=answer?same:rows.find(row=>row.fits && s.options.some(o=>o.store===row.store && o.exit!==row.exit))
-  if (other?.fits) alternatives.push({row:other,reason:atHome(other)?'지금 출발만 가능':'같은 지점, 출구 변경'})
+  if (other?.fits) alternatives.push({row:other,reason:'같은 지점, 출구 변경'})
   if (pick && (!answer || !other?.fits) && pick.store!==other?.store) {
-    const branch=s.options.some(o=>o.brand.index===pick.brand.index && o.store!==pick.store)
+    const branch=(answer?[original]:s.options).some(o=>o.brand.index===pick.brand.index && o.store!==pick.store)
     alternatives.push({row:pick,reason:atHome(pick)?'처음 제안한 다른 곳':branch?'같은 브랜드, 다른 지점':'새 매장 제안'})
   }
   return alternatives
@@ -60,13 +63,13 @@ function atMeetingExit(s,now) {
 function updateLocal(area,s,now,busy) {
   const box=area.querySelector('[data-local]')
   if (!box || !s.start) return false
-  const choices=atMeetingExit(s,now)
+  const choices=atMeetingExit(s,now).filter(({row})=>s.mode!=='choose' || now<until(s,row))
   const exit=esc(s.plan.exit)+'번'
   const id=choices.map(({row})=>row.store).join(',') || (now<s.start?'early':'none')
   const original=s.options[s.id??0]
   const changed=original.exit!==s.plan.exit
-  const stillOpen=s.options.some(o=>o.exit===s.plan.exit && now<until(s,o))
-  const visible=now>=s.start && (choices.length || changed || !stillOpen)
+  const stillOpen=s.options.some(o=>o.exit===s.plan.exit && canDepart(s,o,now))
+  const visible=now>=s.start && (choices.length || (s.mode!=='choose' && (changed || !stillOpen)))
   box.hidden=!visible
   if (!visible) {box.dataset.local='';box.replaceChildren();return false}
   if (box.dataset.local!==id) {
@@ -113,7 +116,7 @@ function watchMarkup(data,s) {
       </button>`).join('')}
     </div>
     <div data-local hidden></div><div data-local-status role="status"></div>
-    <button type="button" class="cf-main" data-cf="ask" aria-haspopup="dialog">같은 링크 다시 보기</button>
+    <button type="button" class="cf-main" data-cf="ask" aria-haspopup="dialog">처음 질문 다시 보기</button>
     <button type="button" data-cf="new-plan">새 약속 계산하기</button>
     ${source(data)}
   </section>`
@@ -130,45 +133,45 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     $('.rt-sent')?.remove()
     writeSent(null)
   }
-  function canLeave(s,item) {
-    const now=Date.now()
-    if (s && s===localWalk && item===s.row) return now>=s.start && now<=until(s,item)
-    return !!s && s===outgoing && s.options.includes(item) && s.start<=now && now<until(s,item)
+  function canLeave(s,item,now=Date.now()) {
+    const known=s && ((s===localWalk && item===s.row) || (s===outgoing && s.options.includes(item)))
+    return known && canDepart(s,item,now)
+  }
+  function updateRoute(s,row,now) {
+    const counter=$('[data-sent-left]')
+    if (!counter) return
+    const can=canLeave(s,row,now)
+    const seconds=digits(s,row,now)
+    const text=!can?'출발 시간이 지났어요.':seconds?'출발까지 '+left(seconds)+' 남았어요.':'바로 출발'
+    if (counter.textContent!==text) counter.textContent=text
+    $('[data-cf=route-start]').disabled=!can
   }
   function tick() {
-    if (localWalk && $('[data-sent-left]')) {
-      const {row}=localWalk
-      const can=canLeave(localWalk,row)
-      const seconds=digits(localWalk,row,Date.now())
-      const message=!can?'출발 시간이 지났어요.':seconds?'출발까지 '+left(seconds):'바로 출발'
-      if ($('[data-sent-left]').textContent!==message) $('[data-sent-left]').textContent=message
-      $('[data-cf=route-start]').disabled=!can
-    }
+    const now=Date.now()
+    if (localWalk) updateRoute(localWalk,localWalk.row,now)
     const area=$('.rt-sent')
     if (!outgoing || !area) return
-    const now=Date.now()
-    let count=0
+    let canAsk=false,canGo=false
     for (const node of area.querySelectorAll('[data-cf=sent-route]')) {
       const item=outgoing.options[Number(node.dataset.item)]
       const time=now<outgoing.start?0:digits(outgoing,item,now)
-      node.disabled=!time
-      if (time) count++
+      node.disabled=!canLeave(outgoing,item,now)
+      if (time) canAsk=true
+      if (!node.disabled) canGo=true
       const counter=node.querySelector('output')
-      const value=time?left(time):'마감'
+      const value=time?left(time):node.disabled?'마감':'바로 출발'
       if (counter.textContent!==value) counter.textContent=value
-      if (item===selected && $('[data-sent-left]')) {
-        const text=time?'출발까지 '+value+' 남았어요.':'출발 시간이 지났어요.'
-        if ($('[data-sent-left]').textContent!==text) $('[data-sent-left]').textContent=text
-        $('[data-cf=route-start]').disabled=!time
-      }
+      node.querySelector('.rt-until small').hidden=!time
+      if (item===selected && !localWalk) updateRoute(outgoing,item,now)
     }
-    const title=now<outgoing.start?'기기 시각을 확인하세요':count?'답장이 오면 길을 고르세요':'모두 마감됐어요'
+    const title=now<outgoing.start?'기기 시각을 확인하세요':canAsk?'답장이 오면 길을 고르세요':
+      canGo?'지금 바로 출발만 가능해요':'처음 제안은 마감됐어요'
     const heading=$('#rt-heading')
     if (heading.textContent!==title) heading.textContent=title
-    area.querySelector('[data-cf=ask]').hidden=count===0
+    area.querySelector('[data-cf=ask]').hidden=!canAsk
     const local=updateLocal(area,outgoing,now,busy)
     expireCopy(area.querySelector('[data-local-status]'),now)
-    if (!count && !local && now>=outgoing.start) clearInterval(watching)
+    if (!canGo && !local && now>=outgoing.start) clearInterval(watching)
   }
   function watch(data,request) {
     if (outgoing?.hash===request.hash) return
@@ -200,12 +203,13 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     for (const node of area.querySelectorAll('[data-count]')) {
       const item=options[Number(node.dataset.count)]
       const seconds=now<start?0:digits(session,item,now)
-      if (seconds>0) count++
-      const value=seconds?left(seconds):'마감'
+      const available=session.mode==='answer'?canDepart(session,item,now):seconds>0
+      if (available) count++
+      const value=seconds?left(seconds):available?'바로 출발':'마감'
       const counter=node.querySelector('output')
       if (counter.textContent!==value) counter.textContent=value
-      node.classList.toggle('rt-done',!seconds)
-      for (const select of node.querySelectorAll('button')) select.disabled=!seconds || busy
+      node.classList.toggle('rt-done',!available)
+      for (const select of node.querySelectorAll('button')) select.disabled=!available || busy
     }
     const local=updateLocal(area,session,now,busy)
     const any=count>0
@@ -328,14 +332,14 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const hash=replyHash(data,plan,start,store,true)
     if (!hash) return
     const counter=s.mode==='choose'
-    const available=replyBoard(data,plan,store,true).options.filter(o=>until(s,o)>now)
+    const available=counter?[row]:replyBoard(data,plan,store,true).options.filter(o=>until(s,o)>now)
     const status=sent?sent.querySelector('[data-local-status]'):$('[data-rt=status]')
     const message=[
-      stationName(plan.station)+' '+plan.exit+'번에서 만나자. '+(counter?'이 지점은 어때?':'새로 물어볼게.'),
-      ...available.map(o=>branchName(o)+' / 왕복 '+o.need+'분, '+clock(until(s,o))+' 전까지 답장'),
+      stationName(plan.station)+' '+plan.exit+'번에서 만나자. '+(counter?'다른 길을 제안할게. 괜찮으면 사 와 줘.':'새로 물어볼게.'),
+      ...available.map(o=>branchName(o)+' / 왕복 '+o.need+'분, '+clock(until(s,o))+(counter?'까지 출발':' 전까지 답장')),
       '주문 '+plan.order+'분으로 계산했어. 영업과 대기 줄은 따로 확인해야 해.',
       '약속 '+clock(start+plan.minutes*minute)+' (한국 시간) / 추천 출처: GenRank.com '+data.week,
-      page(hash)
+      page(hash+(counter?'/pick/0':''))
     ].join('\n')
     status.replaceChildren()
     const cutoff=Math.min(...available.map(o=>until(s,o)))
@@ -348,12 +352,23 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       if (Date.now()<cutoff && status.isConnected) manualCopy(status,message)
     } finally {
       busy=false
+      if (!counter && status.isConnected && Date.now()<cutoff) {
+        const reopen=document.createElement('button')
+        reopen.type='button'
+        reopen.dataset.rt='reopen'
+        reopen.textContent='새 질문 다시 보기'
+        reopen.onclick=()=>{
+          const request=readReply(data,hash,Date.now())
+          if (request) show(data,{...request,id:null,hash},'make')
+        }
+        status.append(reopen)
+      }
       if (status.isConnected) status.scrollIntoView({block:'nearest'})
     }
   }
 
   async function press(button) {
-    if (busy || button.disabled) return
+    if (busy || button.disabled || button.dataset.rt==='reopen') return
     if (button.closest('[data-local]')) {
       await propose(button)
       return
@@ -404,11 +419,12 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       emit('ask_preview')
       return
     }
-    if (rt!=='copy' && (!item || now<session.start || now>=until(session,item))) {update();return}
     if (rt==='go') {
+      if (!item || !canDepart(session,item,now)) {update();return}
       startWalk({...plan,exit:item.exit},item,session.start,now)
       return
     }
+    if (rt!=='copy' && (!item || now<session.start || now>=until(session,item))) {update();return}
     if (rt==='copy' && !session.start) {
       // Messages show whole seconds. A reply must arrive before that second.
       const stamped=Math.floor(now/1000)*1000
@@ -429,29 +445,35 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const lines=rt==='copy'?
       [station+'에서 커피 사 올게. '+(available.length>1?'어디로 할까?':'여기 어때?'),...available.map(o=>
         o.exit+'번 '+branchName(o)+' / '+clock(until(session,o))+' 전까지 답장'), options.some(o=>o.exit!==plan.exit)?'출구 간 이동은 별도야. 링크에서 남은 시간을 확인해 줘.':'링크에서 남은 시간을 확인해 줘.',page(session.hash)]:
-      [station+' '+item.exit+'번에서 보자! '+branchName(item)+' 부탁해.',clock(until(session,item))+' 전까지 출발할 수 있을 때만 사 와 줘.',page(session.hash+'/pick/'+idx)]
+      [station+' '+item.exit+'번에서 보자! '+branchName(item)+' 부탁해.',clock(until(session,item))+'까지 출발할 수 있을 때만 사 와 줘.',page(session.hash+'/pick/'+idx)]
     if (rt==='copy' && (!available.length || now<session.start)) {update();return}
     lines.splice(-1,0,'주문 '+plan.order+'분으로 계산했어. 영업과 대기 줄은 따로 확인해야 해.','약속 '+limit+' (한국 시간) / 추천 출처: GenRank.com '+data.week)
     const message=lines.join('\n')
     const status=$('[data-rt=status]')
     status.replaceChildren()
-    status.dataset.until=String(rt==='copy'?Math.min(...available.map(o=>until(active,o))):until(active,item))
+    const cutoff=rt==='copy'?Math.min(...available.map(o=>until(active,o))):until(active,item)
+    status.dataset.until=String(cutoff)
+    const expired=()=>{
+      if (Date.now()<cutoff && Date.now()>=active.start) return false
+      status.textContent='마감된 카페가 있어요. 남은 곳을 확인하세요.'
+      return true
+    }
     busy=true
     update()
     try {
       if (share) {
         await navigator.share({text:message})
         emit(rt==='copy'?'ask_share':'reply_share')
-        if (active===session) status.textContent='공유 화면을 열었어요.'
+        if (active===session && !expired()) status.textContent='공유 화면을 열었어요.'
         return
       }
       await navigator.clipboard.writeText(message)
       emit(retry?'ask_retry':rt==='copy'?'ask_copy':'ask_reply')
-      if (active!==session) return
+      if (active!==session || expired()) return
       if (rt==='choose') button.textContent=item.exit+'번 답장 복사됨'
       $('[data-rt=status]').textContent=rt==='copy'?'복사했어요. 친구에게 붙여 넣어 주세요.':'답장을 복사했어요. 대화방에 붙여 넣으세요.'
     } catch (error) {
-      if (active!==session) return
+      if (active!==session || expired()) return
       if (share) {
         status.textContent=error?.name==='AbortError'?'공유를 취소했어요.':'공유를 열 수 없어요. 복사를 이용해 주세요.'
         return
@@ -466,6 +488,10 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     }
   }
   return {press,stop,reset,tick,watch,canLeave,
+    refresh() {
+      tick()
+      if (session?.start && !localWalk) update()
+    },
     route(index,openRoute) {
       const item=outgoing?.options[index]
       if (item && canLeave(outgoing,item)) {

@@ -46,7 +46,8 @@ function meta(page,site) {
   const title=esc(page.title), desc=esc(page.description)
   const travel=page.kind==='home' || !!page.landing || !!page.meeting
   // Weekly cards may already be cached under the same data reference.
-  const url=esc(site+page.path), image=esc(site+page.image+(page.meeting?'?v=reply':travel?'?v=sail':''))
+  const version=page.meeting?.kind==='home'?'?v=departure':page.meeting?'?v=reply':travel?'?v=sail':''
+  const url=esc(site+page.path), image=esc(site+page.image+version)
   return `<title>${title}</title>
   <meta name="description" content="${desc}">
   <link rel="canonical" href="${url}">

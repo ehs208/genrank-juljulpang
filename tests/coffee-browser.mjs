@@ -132,7 +132,8 @@ async function verify(p,d,plan,focus='') {
 async function verifyTurn(p,minutes) {
   const turn=new RegExp(minutes+'분 뒤 가게에서 출발[^]*알림 없이')
   if (!await p.locator('.rt-board').count()) return assert.match(await text(p,q('go')),turn)
-  assert.match(await text(p,q('go')),/시계 시작[^]*알림 없음/)
+  assert.ok((await text(p,q('go'))).includes(minutes+'분 뒤 가게 출발'))
+  assert.match(await text(p,'.rt-basis'),/알림 없음/)
   await hit(p,'walk')
   assert.match(await text(p,q('route-start')),turn)
   await hit(p,'close')
@@ -630,7 +631,7 @@ async function landings(meta) {
     assert.ok(html.includes('class="coffee"') && html.includes(d.week) && html.includes(questionPages.cafe))
     if (!path && d.week==='2026-12-27') {
       const first=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
-      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*대기 1분까지[^]*메가커피[^]*대기 3분까지[^]*커피는 건너뛰기/)
+      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*대기 1분까지[^]*메가커피[^]*대기 3분까지[^]*1번 마감[^]*4번 출발, 빽다방 5분까지/)
       assert.ok(first.includes(d.week) && first.includes(questionPages.cafe))
       for (const name of ['컴포즈커피','메가커피']) {
         const brand=d.brands.find(b=>b.name===name)
@@ -647,7 +648,8 @@ async function landings(meta) {
     assert.equal(await attr('meta[property="og:description"]'),description)
     assert.equal(await attr('meta[property="og:url"]'),canonical)
     assert.ok(canonical.endsWith('/'+path) && !/noindex/i.test(html))
-    assert.ok(image.includes('/og/') && image.endsWith('.png?v=reply'))
+    assert.equal(await attr('meta[property="og:image:alt"]'),title+' / '+description)
+    assert.ok(image.includes('/og/') && image.endsWith(path?'.png?v=reply':'.png?v=departure'))
     for(const [values,x] of [[titles,title],[images,image],[urls,canonical],[descriptions,description]]) {
       assert.ok(x && !values.has(x),path+' '+x)
       values.add(x)
@@ -690,7 +692,7 @@ try {
   await p.goto(url)
   await ready(p)
   const meta=await board(p),d=meta.current,plan=initialBreak()
-  assert.match(await p.title(),/커피 사 갈게\. 답장 얼마나 기다릴까\?/)
+  assert.match(await p.title(),/커피 사 오려면 언제 나갈까\?/)
   await fit(p,built)
   await verify(p,d,homeBreak())
   await p.goto('about:blank')
@@ -708,6 +710,7 @@ try {
   }
   await details(p,meta)
   if (d.week==='2026-12-27') {
+    if (meta.previous?.week==='2026-12-20') assert.match(await text(p,'.rt-local'),/지난주엔 없던 추천/)
     assert.equal(pick.metres,91)
     await hit(p,'saved')
     await hit(p,'save')

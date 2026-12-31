@@ -60,7 +60,7 @@ async function exercise(engine) {
       if (u.pathname==='/' || u.pathname==='/'+brandPath) {
         loads++
         const landing=u.pathname==='/'?{kind:'home',path:'',focus:''}:{kind:'brand',path:brandPath,focus}
-        const shell=tripShell(printed,null,'/',null,landing)
+        const shell=tripShell(printed,printed===next?old:null,'/',null,landing)
         const body=assets.get('index.html').toString().replace('<html lang="ko">','<html lang="ko" data-site="/" data-trip data-page-kind="'+landing.kind+'">')
           .replace('<head>','<head><base href="/">')
           .replace('<body>',()=>'<body>'+shell)
@@ -163,6 +163,15 @@ async function exercise(engine) {
     await verify(11)
     const request=replyHash(coffeeWeek(old),initialBreak(),clock-1000)
     assert.ok(request)
+    printed=next
+    await open(request+'/pick/1')
+    assert.match(await p.locator('.rt-live').innerText(),/8번[^]*컴포즈커피[^]*2026-12-27/)
+    await p.locator('[data-rt=go]').click()
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('hsj.return.1')).end),clock-1000+600000)
+    await press('stop')
+    await open(request.replace('4.10.3','4.11.3'))
+    assert.equal(await p.locator('.rt-live').count(),0)
+    printed=old
     for (const hash of [request,coffeeLink(initialBreak(),176,'8')]) {
       await open(hash)
       assert.match(await status('ready'),/처음 추천과 시간을 유지/)
@@ -173,6 +182,14 @@ async function exercise(engine) {
     await press('ask');await p.locator('[data-rt=copy]').click();await press('close')
     await again()
     assert.match(await status('ready'),/처음 추천과 시간을 유지/)
+    printed=next
+    await p.reload()
+    await p.locator('.rt-sent').waitFor()
+    assert.match(await p.locator('.rt-sent').innerText(),/2026-12-27/)
+    await press('new-plan')
+    assert.match(await p.locator('.rt-board .cf-note').innerText(),/2027-01-03/)
+    assert.equal(await p.locator('.rt-sent').count(),0)
+    printed=old
     await open();await status('ready')
     await press('go');await press('close')
     const count=loads

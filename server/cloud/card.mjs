@@ -55,6 +55,7 @@ export function coffeeLines(meeting,week) {
       line('안에 답장',1026,y+4,135,30,green)
     } else line('바로 출발',909,y,235,46,green)
   }
+  if (options.some(o=>o.exit!==meeting.exit)) line('출구 간 이동 제외',648,560,380,29,'#435563')
   if (week) line(week,145,560,184,29,'#435563')
   return lines
 }
