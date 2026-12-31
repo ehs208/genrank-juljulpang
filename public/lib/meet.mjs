@@ -1,6 +1,7 @@
 // Keep candidates tied to one actual answer set. The branch catalogue
 // cannot create a recommendation, even when it contains a nearer shop.
 import {chainName,coffeeMeta} from './roundtrip.mjs'
+import {replyBoard} from './replytime.mjs'
 export {chainName} from './roundtrip.mjs'
 import {chains,cafes,walks,stopEdition} from './coffeestops.mjs'
 import {stations,stationIndex,stationName,timetable,accessMinutes} from './rail.mjs'
@@ -355,7 +356,7 @@ export function meetingPage(board,page) {
   if (kind!=='home' && !(kind==='category'?path==='category/food/':q?.topic==='cafe')) return
   const data=coffeeWeek(board)
   if (!data || !data.brands.some(b=>eligible(b) && b.top)) return
-  return coffeeMeta(data,page)
+  return coffeeMeta(data,page,replyBoard)
 }
 
 // A platform changes when a later departure gives a different station

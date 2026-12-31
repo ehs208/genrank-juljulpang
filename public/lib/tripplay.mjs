@@ -6,7 +6,8 @@ import {shortDate,sourceDates} from './tripevidence.mjs'
 import {poster} from './postcard.mjs'
 import {makeCounter,roadExample} from './tripcount.mjs'
 import {replyText,copyReply,manualCopyHint,showReceipt} from './tripreply.mjs'
-import {getBoard} from './http.mjs'
+import {getBoard,validRef} from './http.mjs'
+import {breakHash,readBreak,routesAt,placeName} from './roundtrip.mjs'
 import {action,reached} from './usage.mjs'
 
 const key='jjp.travel.1'
@@ -35,22 +36,82 @@ export function showStatus(button,state) {
   button.setAttribute('aria-controls','tr-check')
 }
 
-export function checkUpdate(host,data,devReady,derive=islandWeek) {
+// Only a deliberate change of edition can carry a calculation across a reload.
+// No shop, invitation, deadline or timer is copied into a public URL or storage.
+export function readCoffeeUpdate(meta,skip=false,nav=globalThis.history,now=Date.now()) {
+  try {
+    const {coffeeUpdate:pending,...rest}=nav.state || {}
+    if (!pending) return null
+    nav.replaceState(rest,'')
+    const plan=readBreak(pending.route)
+    if (skip || !plan || !validRef(pending.to) || !Number.isSafeInteger(pending.at) ||
+        pending.at>now || now-pending.at>120000) return null
+    const ok=pending.to===meta.reference
+    const found=routesAt(meta.current,plan,meta.landing.focus).length
+    const message=!ok?'새 판을 확인하지 못해 기존 조건으로 계산했어요.':
+      !found?'이 출구에서 새 추천으로 갈 수 있는 길을 찾지 못했어요.':
+      placeName(plan)+', '+plan.minutes+'분으로 다시 계산했어요.'
+    return {plan,message}
+  } catch {return null}
+}
+
+function coffeeChange(data,fresh,selection) {
+  const {plan,fixed,store,protected:keep}=selection
+  if (keep==='timer') return {hold:'진행 중인 타이머를 마친 뒤 다시 확인하세요.'}
+  if (keep) return {hold:'주고받은 약속은 처음 추천과 시간을 유지해요.'}
+  const route=breakHash(plan)
+  if (!route || !fresh) return {hold:'출구와 추천을 다시 확인해 주세요.'}
+  const focus=data.landing.focus
+  const rows=routesAt(fresh,plan,focus)
+  const lostBrand=!!focus && !rows.length
+  const choices=lostBrand?routesAt(fresh,plan):rows
+  if (!choices.length) return {hold:'새 추천에 이 출구의 경로가 없어요. 출구를 바꾸거나 다시 확인하세요.'}
+  const lostStore=store!=null && !choices.some(row=>row.store===store)
+  const alternate=lostBrand || lostStore
+  return {route,fixed,plan,alternate,lostBrand,
+    message:alternate?'이 지점의 새 경로가 없어요. 같은 출구에서 다른 카페를 찾을까요?':'출구와 시간은 그대로예요.'}
+}
+
+// A matching reference cannot justify a change to the measured answers.
+// Compare the rows only. Profile links are embedded in HTML, not in the feed.
+function matchingCoffee(current,fresh) {
+  return current.week===fresh.week && current.version===fresh.version && current.question===fresh.question &&
+    JSON.stringify(current.rows)===JSON.stringify(fresh.rows)
+}
+
+export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
   const block=host.querySelector('#tr-check')
   let serial=0
   async function inspect(again=false) {
     const ticket=++serial
-    function notice(state,retryAt) {
+    function notice(state,retryAt,fresh) {
       if (ticket!==serial) return
+      if (coffee) host.querySelector('#cf-recovered')?.remove()
       const when=Number.isSafeInteger(retryAt) && retryAt>Date.now() && retryAt<Date.now()+31*86400000?
         new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}).format(Math.ceil(retryAt/60000)*60000):''
-      const open=state==='ready' || state==='corrected'
+      const offer=state==='ready' || state==='corrected'
+      const change=offer && coffee && coffeeChange(data,fresh,coffee())
+      const open=offer && !change?.hold
       const message=document.createElement('span')
-      message.textContent=(refresh[state]||refresh.failed)+(open?'':' 지금 표시된 추천은 계속 쓸 수 있어요.')+
+      message.textContent=(refresh[state]||refresh.failed)+(change?' '+(change.hold || change.message):
+        open?'':coffee?' 보고 있던 계산은 그대로예요.':' 지금 표시된 추천은 계속 쓸 수 있어요.')+
         (when?' 한국 시간 '+when+' 이후 다시 확인해요.':'')
-      const retry=document.createElement(open?'a':'button')
-      retry.textContent=state==='corrected'?'수정된 추천 열기':open?'새 주 열기':state==='unconfigured'?'설정 후 다시 확인':'다시 확인'
-      if (open) retry.href=data.root+(derive===islandWeek?'#trip':host.querySelector('.me-page')?'#trip/meet':'')
+      const retry=document.createElement(open && !coffee?'a':'button')
+      retry.textContent=open?(change?.alternate?'다른 카페 보기':state==='corrected'?'수정된 추천 열기':'새 주 열기'):
+        state==='unconfigured'?'설정 후 다시 확인':'다시 확인'
+      if (open && !coffee) retry.href=data.root+(derive===islandWeek?'#trip':host.querySelector('.me-page')?'#trip/meet':'')
+      else if (open) retry.onclick=()=>{
+        // The visitor can edit a plan or start a timer while the notice is up.
+        if (ticket!==serial) return
+        const next=coffeeChange(data,fresh,coffee())
+        if (next.hold || next.alternate!==change.alternate) {notice(state,retryAt,fresh);return}
+        try {
+          const oneExit=next.fixed?next.plan.station+'/'+next.plan.exit:null
+          const coffeeUpdate={route:next.route,to:fresh.ref,at:Date.now()}
+          history.replaceState({...history.state,oneExit,coffeeUpdate},'',next.lostBrand?data.root:location.pathname)
+          location.reload()
+        } catch {notice('failed')}
+      }
       else retry.onclick=()=>{retry.disabled=true; inspect()}
       block.replaceChildren(message,retry)
       block.hidden=false
@@ -64,17 +125,27 @@ export function checkUpdate(host,data,devReady,derive=islandWeek) {
     try {
       const board=await getBoard()
       if (ticket!==serial) return
+      const recovering=!block.hidden
       block.hidden=true
       host.querySelector('[data-tr-check]').hidden=true
       const fresh=derive(board)
       const same=data.reference && board.reference===data.reference
-      if (!fresh) notice('incomplete',board.update?.retryAt)
-      else if (same && data.current && (fresh.reference || fresh.ref)!==(data.current.reference || data.current.ref)) notice('invalid')
+      if (!fresh || (coffee && !fresh.brands.some(b=>b.top && b.index>=0 && !b.ambiguous))) notice('incomplete',board.update?.retryAt)
+      else if (same && data.current && ((fresh.reference || fresh.ref)!==(data.current.reference || data.current.ref) ||
+        (coffee && !matchingCoffee(data.current,fresh)))) notice('invalid')
       else if (devReady && board.reference!==data.reference) devReady(board)
       else if (data.reference && board.reference!==data.reference && board.update?.state!=='backup') {
-        notice(board.week>data.week?'ready':board.week===data.week?'corrected':'invalid')
+        notice(board.week>data.week?'ready':board.week===data.week?'corrected':'invalid',undefined,fresh)
       }
       else if (board.update?.state) notice(again && board.update.state==='checking'?'delayed':board.update.state,board.update.retryAt)
+      else if (coffee && recovering) {
+        // Keep the recovery message beside the retry control, below the actions.
+        const note=document.createElement('p')
+        note.id='cf-recovered'
+        note.textContent='추천을 다시 확인했어요. 출구와 시간은 그대로예요.'
+        host.querySelector('#cf-details').prepend(note)
+        host.querySelector('#tr-news').textContent=note.textContent
+      }
     } catch (e) {
       const state={'missing-key':'unconfigured','invalid-key':'unconfigured',denied:'unconfigured','rate-limit':'limited',quota:'limited','no-game':'incomplete','invalid-data':'invalid',
         timeout:'delayed',network:'offline'}[e.message]

@@ -122,6 +122,12 @@ async function verify(p,d,plan,focus='') {
   return picked
 }
 
+async function expandJourney(p) {
+  if (await p.locator('.cf-journey:not([open])').count()) {
+    await touch(p,'.cf-journey summary')
+    assert.ok(await p.locator('.cf-journey [data-cf=offer]').isVisible())
+  }
+}
 async function details(p,meta) {
   const d=meta.current
   const plan=initialBreak()
@@ -140,6 +146,7 @@ async function details(p,meta) {
   if (!meta.previous) return
   if (d.week==='2026-12-27' && meta.previous.week==='2026-12-20') {
     assert.match(await text(p,panel('week')),/지난주엔 없던 10분 내 추천/)
+    await expandJourney(p)
     assert.match(await text(p,'.cf-dual'),/컴포즈커피[^]*4번 17분[^]*8번 7분[^]*같은 지점, 출구 간 이동 제외/)
     assert.match(await p.locator('.cf-dual [data-cf=compare]').getAttribute('aria-label'),/같은 지점까지 두 길 비교/)
     assert.equal(await p.locator('.cf-ticket [data-cf=other]').count(),0)
@@ -149,7 +156,7 @@ async function details(p,meta) {
     assert.match(await text(p,'.cf-verdict'),/10분 안에 되는 건 4번/)
     await hit(p,'close')
     await hit(p,'tune')
-    assert.match(await text(p,'#cf-dialog'),/왕복 4분 \+ 주문 3분 \+ 여유 2분 = 9분/)
+    assert.match(await text(p,'#cf-dialog'),/걷기 4분 \+ 주문 3분 \+ 여유 2분 = 9분/)
     await hit(p,'close')
     await hit(p,'more')
     await hit(p,'more')
@@ -346,7 +353,7 @@ async function returnTrip() {
   const routine=await phone()
   await routine.goto(url)
   await ready(routine)
-  assert.match(await text(routine,q('saved')),/출구와 단골 저장[^]*다음엔 시간만/)
+  assert.match(await text(routine,q('saved')),/출구와 단골 저장/)
   await at(routine,'구산','3')
   await hit(routine,'saved')
   assert.match(await text(routine,q('pin')),/컴포즈커피 단골로 저장/)
@@ -614,7 +621,7 @@ async function landings(meta) {
     assert.equal(await attr('meta[property="og:description"]'),description)
     assert.equal(await attr('meta[property="og:url"]'),canonical)
     assert.ok(canonical.endsWith('/'+path) && !/noindex/i.test(html))
-    assert.ok(image.includes('/og/') && image.endsWith('.png?v=coffee'))
+    assert.ok(image.includes('/og/') && image.endsWith('.png?v=reply'))
     for(const [values,x] of [[titles,title],[images,image],[urls,canonical],[descriptions,description]]) {
       assert.ok(x && !values.has(x),path+' '+x)
       values.add(x)
@@ -657,7 +664,7 @@ try {
   await p.goto(url)
   await ready(p)
   const meta=await board(p),d=meta.current,plan=initialBreak()
-  assert.match(await p.title(),/커피 사 올 시간/)
+  assert.match(await p.title(),/커피 사 갈게\. 답장 얼마나 기다릴까\?/)
   const pick=await verify(p,d,plan)
   await fit(p,built)
   if (pick) {
@@ -680,12 +687,15 @@ try {
     }
     await hit(p,'forget')
     await hit(p,'close')
+    await expandJourney(p)
     assert.match(await text(p,'.cf-outcome'),/4번은 AI 5곳 중 구글 3위만 가능/)
     assert.match(await text(p,'.cf-dual'),/AI 4곳의 1위/)
     for (const [i,expected] of [['4번 더리터','9분','13분'],['8번 컴포즈커피','17분','7분']].entries()) {
-      const sign=p.locator(q('shop-sign')).nth(i)
+      const sign=p.locator(q('reply-route')).nth(i)
       assert.equal((await sign.textContent()).trim().replace(/\s+/g,' '),expected[0])
       await sign.tap()
+      assert.match(await text(p,'#cf-dialog'),i?/8번[^]*59m/:/4번/)
+      await hit(p,'pair')
       assert.deepEqual(await p.locator('.cf-two-doors strong').allTextContents(),expected.slice(1))
       await hit(p,'close')
     }
@@ -772,6 +782,7 @@ try {
     await verify(p,d,{...plan,minutes:9})
     await p.locator('#cf-minutes').press('ArrowRight')
     await verify(p,d,plan)
+    await expandJourney(p)
     await hit(p,'tune')
     await p.selectOption('#cf-order','5')
     await hit(p,'apply')

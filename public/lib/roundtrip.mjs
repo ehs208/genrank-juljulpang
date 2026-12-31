@@ -5,7 +5,9 @@ import {exitWalks,moreCafes,routeEdition} from './exitwalks.mjs'
 import {stationIndex,stationName} from './rail.mjs'
 
 export const chainName=n=>({우지:'우지커피',하삼동:'하삼동커피'})[n] || n
-export const coffeeTitle='행선지 | 지하철 출구별로 커피 사 올 시간 비교하기'
+const coffeeOffer='커피 사 갈게.'
+const coffeeAsk='답장 얼마나 기다릴까?'
+export const coffeeTitle=coffeeOffer+' '+coffeeAsk+' | 행선지'
 
 
 const shops=cafes.concat(moreCafes)
@@ -337,6 +339,19 @@ export function readCoffeeLink(hash) {
   return other===null?{plan,store}:{plan,store,other}
 }
 
+// The exit restriction belongs to a saved preference, not the public route.
+// Older clients wrote a plain route string for every favorite.
+export function saveCoffeeChoice({plan,store=null,fixed=false}) {
+  const route=coffeeLink(plan,store)
+  return route && (fixed?'only:'+route:route)
+}
+export function readCoffeeChoice(value) {
+  if (typeof value!=='string') return null
+  const fixed=value.startsWith('only:')
+  const entry=readCoffeeLink(fixed?value.slice(5):value)
+  return entry && entry.other===undefined?{...entry,fixed}:null
+}
+
 // Recompute both walks locally. The link carries no times for either leg.
 export function pairedTrip(data,plan,shop,other,original=plan.exit) {
   if (!shop || !other || other===plan.exit) return null
@@ -403,24 +418,53 @@ export function remaining(timer,now) {
 }
 
 
-export function coffeeMeta(data,page) {
+// Previews describe the dated public example. A saved plan, an invitation and
+// its clock belong to the visitor and must never be used to make a link card.
+export function coffeeMeta(data,page,replyBoard) {
   const {kind,item,path}=page
   const b=data.brands.find(b=>b.id===item?.id)
   if (item && !b) return
   const focus=b?.id || ''
   const p=breakFor(data,focus)
-  const r=outAndBack(data,p,focus)
-  const what=b?b.name:kind==='question'?'저가 커피 추천':kind==='category'?'먹거리와 커피':''
-  const headline=kind==='home'?coffeeTitle:
-    (b&&!r.rows.length?b.name+' AI 추천 순위와 다른 카페':
-      kind==='question'?data.question+' 역 출구별 왕복 시간':what+' | 역 근처 커피 포장 시간')+' | 행선지'
-  const prefix=b?b.name+'에 대한 추천 '+b.ranks.length+'건. ':kind==='category'?'카페, 피자와 라면에 대한 답에서 저가 커피를 살펴봐요. ':
-    kind==='question'?data.rows.length+'개 AI 답변에서 추천한 저가 커피를 비교해요. ':'같은 카페에 다녀와도 출구에 따라 시간이 달라요. 두 출구를 비교하고 만날 곳을 정해 보세요. '
-  const message=r.pick?`예를 들어 ${placeName(p)}에서 ${branchName(r.pick)}까지 편도 ${r.pick.metres}m, 주문과 여유를 합쳐 약 ${r.pick.need}분이에요.`:
-    r.closest?`${placeName(p)}에서 ${p.minutes}분 안에 다녀올 후보가 없어요. 시간을 바꿔 보세요.`:
-    '걸어갈 지점은 확인하지 못했어요. 원문과 다른 브랜드를 볼 수 있어요.'
-  const description=prefix+message+' '+data.week+' 측정.'
-  return {title:headline,description,meeting:{kind,path,focus,answers:b?.ranks.length||data.rows.length,
-    label:what,exit:p.exit,metres:r.pick?.metres||0,
-    example:r.pick?placeName(p)+' 예시, 약 '+r.pick.need+'분':r.closest?'시간을 바꿔서 찾아보세요':'지점 자료 없음, 추천 순위 보기'}}
+  const {pick,closest}=outAndBack(data,p,focus)
+  const home=kind==='home',question=kind==='question'
+  const name=b?(b.ambiguous?b.name:chainName(b.name)):''
+  const place=placeName(p)
+  const station=stationName(p.station)
+  const rank=b?.ranks[0].rank
+  const answers=b?.ranks.length || data.rows.length
+  const label=home?coffeeOffer:question?'AI가 고른 저가 커피':b?name:'먹거리와 커피'
+  const subtitle=home?coffeeAsk:b?'AI 답변 '+answers+'개에서 최고 '+rank+'위':
+    question?'AI 답변 '+answers+'개의 추천 순위':'카페, 피자와 라면 추천'
+  const title=home?coffeeTitle:(b?name+(closest?' 지하철 출구별 왕복 시간과 AI 추천 순위':' AI 추천 순위와 다른 카페'):
+    question?data.question+' AI 추천 순위와 출구별 왕복 시간':'먹거리와 커피 | 역 근처 카페와 피자, 라면 추천')+' | 행선지'
+  const options=home && pick?replyBoard(data,p).options.map(({exit,brand,need,wait})=>
+    ({exit,name:chainName(brand.name),need,wait})):[]
+  const waiting=options.some(o=>o.wait>0)
+  const prefix=b?name+' 추천은 AI 답변 '+answers+'개에서 나왔고 최고 '+rank+'위예요. ':
+    question?'AI 답변 '+answers+'개의 저가 커피 순위와 지하철 출구별 왕복 시간을 비교해요. ':
+    home?'':'카페까지 다녀올 시간을 계산하고 피자와 라면 추천도 살펴보세요. '
+  let example,detail,message
+  if (waiting) {
+    example=station+' 약속까지 '+p.minutes+'분'
+    detail=options.some(o=>o.exit!==p.exit)?'출구 사이 이동 시간은 빼고 계산해요':'같은 출구로 돌아오는 시간도 포함해요'
+    const choices=options.map(o=>o.exit+'번 '+o.name+(o.wait?' '+o.wait+'분 안에 답장':' 바로 출발'))
+    message=example+'이라면? '+choices.join(', ')+'. 링크를 복사하면 시간이 줄고 마감 시각엔 선택할 수 없어요. '+detail+'.'
+  } else if (pick) {
+    example=place+' 예시'
+    detail=(b?'편도 '+pick.metres+'m':chainName(pick.brand.name))+' 왕복 '+pick.need+'분'
+    message=place+'에서 '+branchName(pick)+'까지 편도 '+pick.metres+'m, 주문과 여유를 포함해 왕복 '+pick.need+'분이에요.'
+  } else if (closest) {
+    example=place+' 예시'
+    detail=p.minutes+'분이면 '+(-closest.spare)+'분 부족'
+    message=place+'에서 '+p.minutes+'분 안에 다녀올 추천 카페가 없어요. 가장 가까운 '+branchName(closest)+'도 왕복 '+closest.need+'분이에요.'
+  } else {
+    example=b?'지점까지 가는 길은 미확인':place+' 경로 미확인'
+    detail=b?'AI 추천 순위와 다른 카페 보기':'역과 출구를 바꿔 보세요'
+    message=b?'확인된 지점 경로가 없어요. 추천 순위와 다른 브랜드를 살펴보세요.':
+      place+'에서 갈 수 있는 상위 3위 카페의 경로가 없어요. 역과 출구를 바꿔 보세요.'
+  }
+  return {title,description:prefix+message+' '+data.week+' 측정.',
+    meeting:{kind,path,focus,answers,label,subtitle,example,detail,exit:p.exit,metres:pick?.metres || 0,
+      hasRoute:!!closest,options:waiting?options:[]}}
 }

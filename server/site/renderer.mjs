@@ -1,6 +1,8 @@
 import { createRequire } from 'node:module'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import {tripName} from '../../public/lib/trip.mjs'
+import {prepareCards} from '../cloud/paint.mjs'
+import {drawCard} from '../cloud/card.mjs'
 
 // Render the very same stage component used by the game. Browsers see no API
 // credentials, no private cache, no user's profile and no external requests.
@@ -30,7 +32,6 @@ export async function renderer(assets) {
       const {stageView}=await import('/lib/view.mjs')
       const {duelStage}=await import('/lib/duetview.mjs')
       const {ferry,pennant}=await import('/lib/ferry.mjs')
-      const {street,coffeeMark}=await import('/lib/street.mjs')
       await document.fonts.load('400 50px Jua','줄줄팡 음악 앱')
       const {initial}=await import('/lib/game.mjs')
       const {jellyDefs,jelly,wordmark}=await import('/lib/art.mjs')
@@ -59,12 +60,11 @@ export async function renderer(assets) {
         document.querySelector('.toy').innerHTML=cassette([2,0],false,'A',true)
         await document.fonts.ready
       }
-      globalThis.draw=({board,level,code,focus,title,subtitle,duel,landing,meeting})=>{
-        const travel=!!(duel || landing || meeting)
-        document.body.classList.toggle('train-cover',!!meeting)
+      globalThis.draw=({board,level,code,focus,title,subtitle,duel,landing})=>{
+        const travel=!!(duel || landing)
         const copy=document.querySelector('.copy'), toy=document.querySelector('.toy')
         document.body.classList.toggle('trip-cover',travel)
-        copy.querySelector('.logo').innerHTML=meeting?coffeeMark+brand:travel?pennant+brand:oldLogo
+        copy.querySelector('.logo').innerHTML=travel?pennant+brand:oldLogo
         const label=copy.querySelector('b')
         label.textContent=title
         label.style.fontSize='70px'
@@ -76,9 +76,7 @@ export async function renderer(assets) {
         const view=!level?null:duel?duelStage(board,duel.match):stageView(level,board,0,null,code,{score:0},focus?[focus]:[])
         if (view && !duel) view.update(initial(level))
         const frame=view?.root.outerHTML || ''
-        if (meeting) {
-          toy.innerHTML=street(meeting.exit,meeting.metres,'cover')
-        } else if (landing) {
+        if (landing) {
           toy.innerHTML=ferry
         } else if (duel) {
           // The selected places live in a private fragment. The same picture
@@ -91,26 +89,29 @@ export async function renderer(assets) {
       return true
     },tripName)
     if (!available) throw Error('Korean font required')
+    let coffeeSheet
     return {
       async song() {
         await page.evaluate(()=>globalThis.songCard())
         return page.screenshot({type:'png',animations:'disabled'})
       },
       async covers(boards) {
-        const {prepareCards}=await import('../cloud/paint.mjs')
         return prepareCards(page,boards)
       },
       async draw(board,pageData) {
         const {kind,question,level,item,code,label,landing,meeting}=pageData
         const topic=topicsKO[question.topic]
-        const title=meeting?(kind==='home'?'커피 사려면 몇 번 출구?':kind==='question'?'AI가 고른 저가 커피':label):
-          landing?landing.name || '친구들과 떠나는 섬 여행':kind==='home'?'우리 이번엔 어느 섬으로 갈까?':kind==='category'?label:
+        const title=landing?landing.name || '친구들과 떠나는 섬 여행':kind==='home'?'우리 이번엔 어느 섬으로 갈까?':kind==='category'?label:
           kind==='brand'?item.name:topic+' 추천 퍼즐'
-        const subtitle=meeting?meeting.example:
-          landing?(item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'):kind==='home'?'단톡방에 올릴 섬을 골라요':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
+        const subtitle=landing?(item?'이 섬을 넣어 투표 만들기':'섬 여행 투표 만들기'):kind==='home'?'단톡방에 올릴 섬을 골라요':level ? topic+' / '+level.total+'개를 '+level.par+'번에 터뜨려!' : topic+' / AI 추천 순서 보기'
         const frame=await page.evaluate(input=>globalThis.draw(input),{
-          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel,landing,meeting
+          board,level,code,focus:item?.id,title,subtitle,duel:pageData.duel,landing
         })
+        // Keep the original game frame for ?play, even on coffee pages.
+        if (meeting) {
+          coffeeSheet ??= await prepareCards(page,[board])
+          return {frame,png:drawCard(coffeeSheet,pageData,board.week)}
+        }
         const png=await page.screenshot({type:'png',animations:'disabled'})
         return {frame,png}
       },
@@ -150,9 +151,4 @@ const styles=`
   .trip-cover .copy small{font-size:21px;margin-top:32px;font-weight:500;color:#485461}
   .trip-cover .toy{width:535px;padding:0;background:none;border-radius:0;box-shadow:none;transform:translateY(38px)}
   .trip-cover .toy svg{width:100%;height:auto}
-  .train-cover .toy{transform:none}
-  .train-cover .logo,.train-cover .copy p{color:#126253}
-  .train-cover [data-drink]{display:none}
-  .train-cover .toy svg{border-radius:20px;overflow:hidden}
-  .train-cover .copy b{letter-spacing:-.035em}
 `

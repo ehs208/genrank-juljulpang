@@ -44,6 +44,7 @@ const letters={
   '+':[0,4,4,31,4,4,0],'-':[0,0,0,31,0,0,0],'.':[0,0,0,0,0,6,6],
   '&':[12,18,20,8,21,18,13],'/':[1,1,2,4,8,16,16],"'":[4,4,8,0,0,0,0],
   '#':[10,31,10,10,31,10,0],':':[0,4,4,0,4,4,0],'!':[4,4,4,4,4,0,4],
+  '?':[14,17,1,2,4,0,4],',':[0,0,0,0,0,6,4],
   '(':[2,4,8,8,8,4,2],')':[8,4,2,2,2,4,8],'_':[0,0,0,0,0,0,31]
 }
 
@@ -92,15 +93,15 @@ function hangul(pixels,n,left,top,size) {
   if (end) letter(end,16,74,62,21)
 }
 
-export function writeLabel(pixels,text) {
+export function writeLabel(pixels,text,left=60,middle=291,width=554,limit=76) {
   const glyphs=[...text.normalize('NFC')]
   if (glyphs.some(c=>c!==' ' && !Object.hasOwn(letters,c) && !/^[가-힣]$/.test(c))) return false
   const advance=c=>c===' ' ? 0.45 : Object.hasOwn(letters,c) ? 0.78 : 1.07
   const em=glyphs.reduce((sum,c)=>sum+advance(c),0)
-  const size=Math.min(76,Math.floor(554/em))
-  if (size<28 || !em) return false
-  let x=60
-  const y=291-Math.floor(size/2)
+  const size=Math.min(limit,Math.floor(width/em))
+  if (size<Math.min(28,limit) || !em) return false
+  let x=left
+  const y=middle-Math.floor(size/2)
   for (const c of glyphs) {
     if (Object.hasOwn(letters,c)) {
       const unit=Math.max(2,Math.floor(size/8))

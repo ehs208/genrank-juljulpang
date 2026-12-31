@@ -1,18 +1,18 @@
 import {surprises} from './replyview.mjs'
-import {replyController,replyRoute} from './replyplay.mjs'
-import {replyBoard} from './replytime.mjs'
+import {replyController,replyRoute,sentReply} from './replyplay.mjs'
+import {replyBoard,replyTarget,exitAtDelay} from './replytime.mjs'
 import {esc} from './article.mjs'
 import {stationIndex,stationName,linesAt} from './rail.mjs'
 import {sample} from './coffeesample.mjs'
 import {coffeeWeek} from './meet.mjs'
 import {matches,meetData} from './meetview.mjs'
 import {tripShell} from './tripview.mjs'
-import {checkUpdate} from './tripplay.mjs'
+import {checkUpdate,readCoffeeUpdate} from './tripplay.mjs'
 import {action,reached} from './usage.mjs'
 import {sign} from './metroart.mjs'
 import {street} from './street.mjs'
 import {coffeePage,coffeeQuestion,cfResult,clockAction,cfDetails,cfTimes,compareWays,pairEditor,placeButtons,source,brandLink,branchLink,storeMap,directions} from './coffeeview.mjs'
-import {chainName,placeName,availableExits,branchName,outAndBack,breakFor,validBreak,breakHash,readCoffeeLink,coffeeLink,fallbackTrip,selectedCafe,revisitTime,
+import {chainName,placeName,availableExits,branchName,outAndBack,breakFor,validBreak,breakHash,readCoffeeLink,coffeeLink,readCoffeeChoice,saveCoffeeChoice,fallbackTrip,selectedCafe,revisitTime,
   beginWalk,readWalk,remaining,survey,furtherChoice,exitMessage,sharedStops,pairAt,pairMessage,pairedTrip} from './roundtrip.mjs'
 
 const savedKey='hsj.exits.1',timerKey='hsj.return.1'
@@ -27,7 +27,7 @@ const put=(key,val)=>{
 function listSaved() {
   try {
     const entries=JSON.parse(get(savedKey))
-    return Array.isArray(entries)?entries.slice(0,5).map(readCoffeeLink).filter(Boolean):[]
+    return Array.isArray(entries)?entries.slice(0,5).map(readCoffeeChoice).filter(Boolean):[]
   } catch {return []}
 }
 const sameDoor=(a,b)=>a.station===b.station && a.exit===b.exit
@@ -108,18 +108,22 @@ export function mountCoffee() {
   const pickedReply=replyItem && {plan:{...reply.plan,exit:replyItem.exit},store:replyItem.store}
   const atHome=!incoming && meta.landing.kind==='home'
   const ongoing=atHome && readWalk(get(timerKey),[data,meta.previous||meta.archive],Date.now())
-  const last=atHome && !ongoing?listSaved()[0]:null
-  const initial=pickedReply || fromLink || ongoing?.timer || last
+  const carried=readCoffeeUpdate(meta,!!(incoming || ongoing))
+  const sent=reply===undefined && !ongoing && !carried && sentReply(data,Date.now())
+  const last=atHome && !ongoing && !sent?listSaved()[0]:null
+  const initial=pickedReply || sent || fromLink || ongoing?.timer || carried || last
   let plan=initial?.plan || breakFor(data,focus), result=outAndBack(data,plan,focus)
   let manual=selectedCafe(data,plan,initial?.store,focus)
   let invite=pairedTrip(data,plan,manual,fromLink?.other)
   const exitKey=()=>plan.station+'/'+plan.exit
-  let fixed=!invite && !reply && !focus && meta.landing.kind==='home' && history.state?.oneExit===exitKey()
+  let fixed=!invite && !reply && !focus && meta.landing.kind==='home' &&
+    (sent?sent.fixed:initial===last && last?last.fixed:history.state?.oneExit===exitKey())
   function setFixed(value) {
     fixed=value
     // The current tab may reload. Only an invitation carries the choice to another device.
     try { history.replaceState({...history.state,oneExit:value?exitKey():null},'') } catch {}
   }
+  if (initial===last && last) setFixed(fixed)
   let changed=false,origin,modal,active,tickId,displayed,sessionOnly
   // An invitation carries a duration. The recipient has to confirm it locally.
   let sharedBudget=!!invite
@@ -133,12 +137,13 @@ export function mountCoffee() {
   function build() {
     views.innerHTML=coffeePage(meta,plan,result,manual,invite,fixed)
     modal=$('#cf-dialog')
-    views.querySelector('.cf-header').after(updateBlock)
+    $('#cf-details').before(updateBlock)
     modal.addEventListener('close',()=>{
       if (modal.open) return
       requests.stop()
       modal.replaceChildren()
-      if (origin?.isConnected) origin.focus({preventScroll:true})
+      if ($('.rt-sent') && !origin?.closest('.rt-sent')) $('#rt-heading').focus({preventScroll:true})
+      else if (origin?.isConnected) origin.focus({preventScroll:true})
     })
     modal.addEventListener('click',event=>{
       if (event.target!==modal) return
@@ -148,6 +153,7 @@ export function mountCoffee() {
     updateField()
     updateLinks()
     savedLabel()
+    if (carried) notify(carried.message)
     if (reply) {
       const anchor=document.createElement('button')
       anchor.dataset.cf='read-reply'
@@ -177,6 +183,7 @@ export function mountCoffee() {
   function updateField() {
     const input=$('#cf-minutes')
     input.value=plan.minutes
+    input.style.setProperty('--minutes',String((plan.minutes-3)/42))
     labelBudget()
     input.setAttribute('aria-valuetext',plan.minutes+'분')
     $('#cf-due').textContent=plan.minutes+'분'
@@ -188,7 +195,7 @@ export function mountCoffee() {
     for(const l of views.querySelectorAll('[data-cf-link=branch],[data-cf-link=all],[data-cf-keep]')) {
       l.hash=l.hasAttribute('data-cf-keep')?hash:breakHash(plan)
     }
-    if ((changed || (initial && !reply)) && hash!==location.hash) {
+    if ((changed || (initial && !reply && !carried)) && hash!==location.hash) {
       try {
         history.replaceState(history.state,'',hash)
         entered=location.href
@@ -214,15 +221,54 @@ export function mountCoffee() {
     updateLinks()
   }
   function announceChoice() {
+    if ($('.rt-board.is-later')) {announceDelay();return}
     const row=chosen()
     announce(placeName(plan)+', '+plan.minutes+'분. '+(row?branchName(row)+' 약 '+row.need+'분. '+(row.fits?'가능해요.':(-row.spare)+'분 부족해요.'):'경로를 찾지 못했어요.'))
   }
-  function apply(next,kind='',chosenStore=null,quick=false) {
+  function showDelay(later) {
+    const board=$('.rt-board')
+    const useRemaining=plan.minutes>=5?
+      `<button class="rt-compare-later" type="button" data-cf="apply-delay">남은 ${plan.minutes-2}분으로 AI 추천 비교 ${sign('next')}</button>`:''
+    if (!board) {
+      if (!later) return
+      const row=chosen(), left=plan.minutes-2
+      const status=row?esc(branchName(row))+' 왕복 '+row.need+'분, '+(row.need-left)+'분 부족':'이 출구에서 확인한 길이 없어요.'
+      $('#cf-result').insertAdjacentHTML('afterbegin',`<section class="rt-board rt-short is-later">
+        <div class="rt-switch"><span>2분 뒤 <strong>${left}분 남음</strong></span>
+          <button type="button" data-cf="later" aria-pressed="true"><span>지금으로 돌아가기</span></button>
+        </div><p>${status}</p>${useRemaining}<div class="cf-note">${source(data)}</div></section>`)
+      return
+    }
+    if (board.classList.contains('rt-short')) {
+      if (!later) {
+        board.remove()
+        $('#cf-minutes').focus({preventScroll:true})
+      }
+      return
+    }
+    board.querySelector('.rt-compare-later')?.remove()
+    if (later && useRemaining) board.insertAdjacentHTML('beforeend',useRemaining)
+    const b=board.querySelector('[data-cf=later]')
+    b.setAttribute('aria-pressed',String(later))
+    b.querySelector('span').textContent=later?'지금으로 돌아가기':'답장이 2분 뒤에 오면?'
+    board.classList.toggle('is-later',later)
+    for (const part of board.querySelectorAll('[data-later]')) part.hidden=!later
+    for (const part of board.querySelectorAll('[data-now]')) part.hidden=later
+  }
+  function announceDelay() {
+    const short=$('.rt-short')
+    if (short) {announce(short.innerText);return}
+    const summary=[...views.querySelectorAll('.rt-option')].map(el=>
+      el.querySelector('button').textContent+' '+el.querySelector('.rt-wait:not([hidden])').innerText)
+    announce(($('.rt-board.is-later')?'답장이 2분 뒤라면, ':'지금, ')+summary.join(', '))
+  }
+  function apply(next,kind='',chosenStore=null,quick=false,savedFixed=false) {
     if (!validBreak(next)) return
+    requests.reset()
     if (modal.open) modal.close()
     const previousExit=plan.exit
     const changedPlace=!sameDoor(plan,next)
-    if (fixed && (changedPlace || kind==='save_use')) setFixed(false)
+    if (fixed && changedPlace && !['exit','station','flip','save_use'].includes(kind)) setFixed(false)
     const before=chosen()
     const lockedStore=!changedPlace && (quick || kind==='time' || kind==='tune')?manual?.store:chosenStore
     if (plan.minutes!==next.minutes || kind==='save_use') {
@@ -231,6 +277,8 @@ export function mountCoffee() {
     }
     const paired=invite && next.station===plan.station && [invite.a.exit,invite.b.exit].includes(next.exit)
     plan=next
+    if (kind==='save_use') setFixed(savedFixed && !focus && meta.landing.kind==='home')
+    else if (kind==='flip' || (fixed && changedPlace)) setFixed(true)
     changed=true
     result=outAndBack(data,plan,focus)
     manual=kind==='expand'?furtherChoice(data,plan,result):
@@ -247,9 +295,12 @@ export function mountCoffee() {
     }
     if (invite && localPair) invite={...invite,local:true}
     notify(lockedStore!=null && !manual?'선택한 지점을 이번 자료에서 찾지 못해 같은 출구로 다시 계산했어요.':'')
-    if (changedPlace) $('#cf-location').innerHTML=placeButtons(plan)
     updateField()
+    const delay=!!$('.rt-board.is-later') && (quick || ['time','tune','exit','station'].includes(kind))
+    const expanded=!!$('.cf-journey[open]') && !changedPlace
     $('#cf-result').innerHTML=cfResult(meta,plan,result,manual,invite,fixed)
+    if (delay) showDelay(true)
+    if (expanded && $('.cf-journey')) $('.cf-journey').open=true
     if (last && sameDoor(last.plan,plan) && plan.minutes!==last.plan.minutes && !invite &&
         !active && chosen() && (quick || kind==='time') && $('#cf-notice').hidden) {
       const regular=savedPreview(last).now
@@ -259,7 +310,11 @@ export function mountCoffee() {
         notify('평소 '+last.plan.minutes+'분, '+chainName(regular.brand.name)+'는 오늘 '+today)
       }
     }
-    if (meta.landing.kind==='home') $('.cf-setup h1').textContent=coffeeQuestion(!!$('#cf-result .rt-board'))
+    const board=!!$('#cf-result .rt-board:not(.rt-short)')
+    if (kind==='flip' && board) $('[data-cf=later] span').textContent='2분 더 기다린다면?'
+    if (kind==='save_use' || kind==='flip' || changedPlace || !!$('[data-cf=fixed-exit]')!==(board||fixed))
+      $('#cf-location').innerHTML=placeButtons(plan,fixed,board || fixed)
+    if (meta.landing.kind==='home') $('.cf-setup h1').textContent=coffeeQuestion(board)
     if (active || sharedBudget) labelTimer()
     if (active) updateClock()
     if (quick) {
@@ -278,13 +333,67 @@ export function mountCoffee() {
       target?.scrollIntoView({block:'nearest'})
     }
     if (kind==='swap_exit') $('[data-cf=swap-exit][aria-pressed=true]')?.focus({preventScroll:true})
-    const target={station:'exit',exit:'exit',save_use:'station',jump:'exit',other:'exit',pair_use:'go',choose:'go',expand:'go',tune:'tune',time:'more'}[kind]
+    const target={station:'exit',exit:'exit',save_use:'station',jump:'exit',other:'exit',pair_use:'go',flip:'go',choose:'go',expand:'go',tune:'tune',time:'more'}[kind]
     if (target && !document.activeElement?.matches('#cf-minutes,[data-cf=less],[data-cf=more]')) {
       const button=$('[data-cf='+target+']:not(:disabled)') || $('#cf-minutes')
       button.focus({preventScroll:true})
     }
-    if (['jump','choose','exit','other','station','save_use','reset','expand'].includes(kind)) window.scrollTo(0,0)
+    if (['jump','choose','flip','exit','other','station','save_use','reset','expand'].includes(kind)) window.scrollTo(0,0)
     announceChoice()
+  }
+  // A map is a preview. Only the explicit start button applies its branch
+  // and time budget. A live request always keeps the time on the actual link.
+  let previewWalk=null
+  function openRoute(row,delay=0,request=null) {
+    const from=request?.plan || plan
+    const remaining=from.minutes-delay
+    const next={...from,exit:row.exit,minutes:remaining}
+    const name=esc(chainName(row.brand.name))
+    const start=remaining<row.need?(row.need-remaining)+'분 부족해요.':remaining===row.need?'바로 출발해야 해요.':(remaining-row.need)+'분 여유가 있어요.'
+    const same=!request && row.exit!==from.exit && selectedCafe(data,from,row.store)
+    const contrast=same?' 같은 매장까지 '+from.exit+'번은 '+same.need+'분.':''
+    const alt=(request?.fixed??fixed)?'':contrast+' 출구 간 이동은 별도예요.'
+    const info=request?`<span data-sent-left></span>${alt}`:`남은 ${remaining}분 중 왕복 ${row.need}분. ${start}${alt}`
+    const routes=!request && !delay && groupsAt(from.station).find(rows=>rows[0].store===row.store)
+    const other=routes && replyBoard(data,plan,manual?.store??null,fixed).options.find(item=>item.exit!==plan.exit)
+    const second=routes && routes.some(x=>x.exit===other?.exit)?other.exit:null
+    const title=request?'채팅으로 답이 왔다면':delay?'2분 뒤 출발한다면':row.exit+'번에서 다녀오기'
+    const label=request?'처음 약속 시각 유지':(delay?'지금 '+remaining+'분 남았다면':'지금부터 '+remaining+'분')
+    const action=request?row.exit+'번 '+name+' 출발':(remaining-row.walk-next.spare)+'분 뒤 가게에서 출발'
+    const button=remaining>=row.need?
+      `<button data-cf="route-start" type="button" class="cf-main cf-route-start">
+        <span>${action}</span><small>${label}, 알림 없이 시간 재기</small>
+      </button>`:''
+    previewWalk={row,next,request}
+    const hint=button?'<span class="cf-down">아래에서 시간 재기 ↓</span>':''
+    open(title,`<p>${info}${hint}</p>`+directions(next,row,data,!!routes,second,button))
+    if (request) {requests.tick();emit('sent_route')}
+    emit('walk')
+  }
+  function startRoute() {
+    if (!previewWalk || !modal.open) return
+    const {row,next,request}=previewWalk
+    if (request) {
+      if (requests.canLeave(request,row)) walkAfterReply(next,row,request.start,Date.now())
+      else requests.tick()
+      return
+    }
+    readExisting()
+    if (active) {showClock(true);return}
+    const pick=selectedCafe(data,next,row.store)
+    if (!pick?.fits || !validBreak(next)) return
+    // Waiting in the preview and time already spent with the map open
+    // can overlap. Never reset the original deadline on a stale route.
+    const now=Date.now()
+    const elapsed=(plan.minutes-next.minutes)*60000
+    const planned=estimatedAt+elapsed
+    const anchor=now<estimatedAt?estimatedAt:Math.min(planned,now)
+    const fromLink=sharedBudget
+    apply(next,'choose',row.store)
+    estimatedAt=anchor
+    sharedBudget=fromLink
+    emit('route_go')
+    startClock(elapsed && now>planned && now-planned<30000?'original':'')
   }
   function pickStation() {
     open('어느 역에서 기다리세요?',`<input id="cf-search" type="search" autocomplete="off" aria-label="역 이름" placeholder="역 이름 검색" enterkeyhint="search">
@@ -325,21 +434,26 @@ export function mountCoffee() {
     if (field) announce($('.cf-verdict').textContent)
   }
   function pickExit(station) {
+    const preview=!!$('.rt-board.is-later')
+    const budget=plan.minutes-(preview?2:0)
     const doors=availableExits(station)
     const items=doors.map(exit=>{
-      const info=outAndBack(data,{...plan,station,exit},focus)
+      const next={...plan,station,exit}
+      const info=outAndBack(data,next,focus)
       const current=station===plan.station && exit===plan.exit
       const peer=station===plan.station && exit===invite?.there.exit
-      return {exit,row:current?chosen():peer?invite.there:info.pick || info.closest}
+      const row=preview && !(current && manual)?exitAtDelay(data,next,2,focus):
+        current?chosen():peer?invite.there:info.pick || info.closest
+      return {exit,row}
     })
-    const tip=`<p>출구별 추천과 예상 시간 (${plan.minutes}분 기준)</p>`
+    const tip=`<p>출구별 추천과 예상 시간 (${preview?'2분 뒤, ':''}${budget}분 기준)</p>`
     const brands=new Map(items.flatMap(({row})=>row?[[row.brand.id,row.brand]]:[]))
     const body=items.map(({exit,row})=>{
       const current=station===plan.station && exit===plan.exit
-      return `<button type="button" data-cf="door" data-station="${station}" data-exit="${exit}" aria-pressed="${current}">
-        ${exit}번${row?`<small>${esc(row.brand.name)}</small>`:''}<small data-fits="${!!row?.fits}">${row?row.need+'분'+(row.fits?' 가능':' 필요'):'경로 없음'}</small></button>`
+      return `<button type="button" data-cf="door" data-station="${station}" data-exit="${exit}" ${preview && row && row.need<=budget?`data-store="${row.store}"`:''} aria-pressed="${current}">
+        ${exit}번${row?`<small>${esc(row.brand.name)}</small>`:''}<small data-fits="${!!row && row.need<=budget}">${row?row.need+'분'+(row.need<=budget?' 가능':' 필요'):'경로 없음'}</small></button>`
     }).join('')
-    const compare=groupsAt(station).length?
+    const compare=!preview && groupsAt(station).length?
       `<button type="button" data-cf="pair" data-station="${station}" class="cf-pair-change">같은 카페로 두 출구 비교 ${sign('next')}</button>`:''
     open(stationName(station)+' 몇 번 출구인가요?',`${compare}${tip}
      <div class="cf-doors">${body}</div>
@@ -390,7 +504,7 @@ export function mountCoffee() {
 
   function tune() {
     const row=chosen()
-    const detail=row?`<p>${plan.exit}번 왕복 ${2*row.walk}분 + 주문 ${plan.order}분 + 여유 ${plan.spare}분 = ${row.need}분</p>`:''
+    const detail=row?`<p>${plan.exit}번 걷기 ${2*row.walk}분 + 주문 ${plan.order}분 + 여유 ${plan.spare}분 = ${row.need}분</p>`:''
     open('시간을 어떻게 잡을까요?',`${detail}${select(plan,'order','주문하고 받기',minutes(1,20))}
       ${select(plan,'spare','여유 시간',minutes(0,10))}
       ${select(plan,'speed','걷는 속도',[[60,'분당 60m'],[75,'분당 75m'],[90,'분당 90m']])}
@@ -398,7 +512,7 @@ export function mountCoffee() {
       ${buttons('apply','다시 계산','cf-main')}`)
     emit('settings')
   }
-  const snapshotKey=entry=>coffeeLink(entry.plan,entry.store)
+  const snapshotKey=saveCoffeeChoice
   function savedPreview({plan:p,store}) {
     const weekly=w=>{
       if (!w) return null
@@ -411,7 +525,7 @@ export function mountCoffee() {
   function savedLabel() {
     const entries=listSaved()
     const n=entries.filter(p=>savedPreview(p).change).length
-    $('[data-cf=saved] span').innerHTML=n?'내 출구 '+n+'곳 변화':entries.length?'내 출구 '+entries.length:'출구와 단골 저장<small>다음엔 시간만 바꿔요</small>'
+    $('[data-cf=saved] span').innerHTML=n?'내 출구 '+n+'곳 변화':entries.length?'내 출구 '+entries.length:'출구와 단골 저장'
   }
   const storeToSave=()=>manual?.store ?? (focus?chosen()?.store:null) ?? null
   function savedPlaces() {
@@ -422,7 +536,7 @@ export function mountCoffee() {
       const {old,now,change}=savedPreview(entry)
       const encoded=snapshotKey(entry)
       return `<div class="cf-saved">
-        <button type="button" data-cf="recall" data-plan="${encoded}">${placeName(p)}<br>${p.minutes}분${i===0?' (첫 화면)':''} ${sign('next')}</button>
+        <button type="button" data-cf="recall" data-plan="${encoded}">${placeName(p)}${entry.fixed?'만':''}<br>${p.minutes}분${i===0?' (첫 화면)':''} ${sign('next')}</button>
         <button type="button" data-cf="forget" data-plan="${encoded}" aria-label="${placeName(p)} 지우기">지우기</button>
         <div class="cf-recent">${change?shown(old,meta.previous):''}${shown(now,data)}</div>
       </div>`
@@ -437,7 +551,7 @@ export function mountCoffee() {
     const preview=other?`<p class="cf-late-example">${rushed.minutes}분만 남는 날엔 ${other.exit || plan.exit}번에서 ${brandLink(other.brand)} ${other.need}분${other.exit?'<small>출구 간 이동 시간 제외</small>':''}</p>`:''
     open('내 출구',`<p>다시 열면 맨 위 출구부터 보여요.</p>
      ${rows}${focus?'<p>지금은 이 브랜드만 찾아요. 첫 화면은 모든 브랜드를 비교해요.</p>':''}
-     <p>${placeName(plan)}, ${plan.minutes}분<br>${name}</p>
+     <p>${placeName(plan)}${fixed?'만':''}, ${plan.minutes}분<br>${name}</p>
      ${entries.length>=5 && !present?'<p>다섯 개까지 저장할 수 있어요. 먼저 한 곳을 지워 주세요.</p>':buttons('save',present?'지금 조건으로 바꿔 저장':'첫 화면으로 저장','cf-main')}
      ${regular}${preview}
      <p id="cf-save-status" role="status"></p>${source(data)}`)
@@ -447,7 +561,7 @@ export function mountCoffee() {
   function labelTimer() {
     const button=$('#cf-result [data-cf=go]')
     if (button) button.innerHTML=sharedBudget && !active?
-      '<span>남은 시간 확인</span><small>확인 후 시간 재기</small>':clockAction(chosen(),!!active)
+      '<span>남은 시간 확인</span><small>확인 후 시간 재기</small>':clockAction(chosen(),!!active,$('.rt-board')?plan.exit:'')
     labelBudget()
   }
   function labelBudget() {
@@ -534,6 +648,7 @@ export function mountCoffee() {
   }
   function resumeClock(openNow=false) {
     if (tickId || !active) return
+    requests.reset()
     if (!$('#cf-resume')) {
       const banner=document.createElement('button')
       banner.type='button'
@@ -643,9 +758,10 @@ export function mountCoffee() {
   readExisting()
   if (sharedBudget) labelTimer()
   if (reply) requests.receive(data,reply)
+  else if (sent && !active) {requests.watch(data,sent);emit('sent_resume')}
   if (active) emit('resume')
   else if (last) emit('revisit')
-  const boardChanged=()=>{if (active) updateClock()}
+  const boardChanged=()=>{if (active) updateClock();requests.tick()}
   window.addEventListener('pageshow',readExisting)
   document.addEventListener('visibilitychange',boardChanged)
   window.addEventListener('storage',event=>{
@@ -708,15 +824,64 @@ export function mountCoffee() {
     const {cf,station,exit,minutes,store,plan:encoded}=b.dataset
     if (b.dataset.rt) {requests.press(b);return}
     switch(cf) {
-      case 'fixed-exit':
+      case 'later': {
+        if (active) {showClock(true);break}
+        const later=b.getAttribute('aria-pressed')!=='true'
+        showDelay(later)
+        if ($('.rt-board')) announceDelay()
+        else announceChoice()
+        if (later) emit('ask_preview')
+        break
+      }
+      case 'apply-delay': {
+        // Replace the preview first so a new time cannot be counted twice.
+        if (!$('.rt-board.is-later') || plan.minutes<5) break
+        const at=estimatedAt,fromLink=sharedBudget
+        showDelay(false)
+        apply({...plan,minutes:plan.minutes-2},'time')
+        estimatedAt=Math.min(at+120000,Date.now())
+        sharedBudget=fromLink
+        const panel=$('#cf-details [data-cf-panel=why]')
+        panel.open=true
+        const header=panel.querySelector('summary')
+        header.focus({preventScroll:true})
+        header.scrollIntoView({block:'nearest'})
+        announce(plan.minutes+'분 기준으로 추천을 다시 계산했어요.')
+        break
+      }
+      case 'later-walk': {
+        const rows=replyBoard(data,plan,manual?.store??null,fixed).options
+        const row=replyTarget(rows)
+        if (!row) break
+        openRoute(row,2)
+        break
+      }
+      case 'fixed-exit': {
+        const delay=!!$('.rt-board.is-later')
         setFixed(!fixed)
         $('#cf-result').innerHTML=cfResult(meta,plan,result,manual,invite,fixed)
-        $('[data-cf=fixed-exit]')?.focus({preventScroll:true})
+        if (delay) showDelay(true)
+        if (!fixed && !$('.rt-board:not(.rt-short)')) {
+          b.remove()
+          $('[data-cf=exit]').focus({preventScroll:true})
+        } else b.setAttribute('aria-pressed',String(!fixed))
+        $('.cf-setup h1').textContent=coffeeQuestion(!!$('#cf-result .rt-board'))
+        if (delay && $('.rt-board')) announceDelay()
+        else announce(fixed?plan.exit+'번 출구에서만 출발해요.':'다른 출구도 함께 비교해요.')
         emit(fixed?'fixed':'flexible')
         break
+      }
+      case 'sent-route':requests.route(Number(b.dataset.item),openRoute);break
+      case 'new-plan':
+        requests.reset()
+        emit('sent_new')
+        estimatedAt=Date.now()
+        notify('새 약속까지 남은 시간을 정하세요. 이미 보낸 링크의 시각은 바뀌지 않아요.')
+        $('#cf-minutes').focus()
+        break
       case 'ask':
+        if (active) {showClock(true);break}
         if (reply && !changed) requests.receive(data,reply)
-        else if (active) showClock(true)
         else requests.ask(data,plan,manual?.store??null,fixed)
         break
       case 'read-reply':requests.receive(data,reply);break
@@ -725,15 +890,15 @@ export function mountCoffee() {
         emit('reversals')
         break
       case 'flip':
-        apply({...plan,station:Number(station),exit,minutes:plan.minutes-2},'choose',Number(store))
+        apply({...plan,station:Number(station),exit,minutes:plan.minutes-2},'flip',Number(store))
         notify('답장에 쓴 2분을 뺐어요. '+placeName(plan)+'에서 '+plan.minutes+'분 남았어요.')
-        emit('flip')
         break
       case 'reply-route': {
         const row=replyBoard(data,plan,manual?.store??null,fixed).options.find(o=>o.store===Number(store))
-        if (row) open(row.exit+'번에서 다녀오기',directions({...plan,exit:row.exit},row,data,false))
+        if (row) openRoute(row,$('.rt-board.is-later')?2:0)
         break
       }
+      case 'route-start':startRoute();break
       case 'station': pickStation();break
       case 'exit':pickExit(plan.station);break
       case 'doors':pickExit(Number(station));break
@@ -755,7 +920,9 @@ export function mountCoffee() {
       case 'door':case 'jump': {
         const s=Number(station)
         const keep=cf==='door' && s===plan.station && (plan.exit===exit || invite?.there.exit===exit)
-        apply({...plan,station:s,exit},cf==='jump'?'jump':s===plan.station?'exit':'station',keep?manual?.store:null)
+        const suggested=store!==undefined?Number(store):null
+        const selected=suggested??(keep && manual?manual.store:null)
+        apply({...plan,station:s,exit},cf==='jump'?'jump':s===plan.station?'exit':'station',selected)
         break
       }
       case 'other':apply({...plan,exit},'other');break
@@ -824,7 +991,7 @@ export function mountCoffee() {
         const favorite=cf==='pin'?chosen()?.store:storeToSave()
         if (cf==='pin' && favorite==null) break
         const next=listSaved().filter(x=>!sameDoor(x.plan,plan))
-        if (next.length>=5 || !put(savedKey,JSON.stringify([coffeeLink(plan,favorite),...next.map(snapshotKey)]))) {
+        if (next.length>=5 || !put(savedKey,JSON.stringify([snapshotKey({plan,store:favorite,fixed}),...next.map(snapshotKey)]))) {
           $('#cf-save-status').textContent='저장 공간과 이미 저장한 출구를 확인해 주세요.'
           emit('blocked')
           break
@@ -840,7 +1007,7 @@ export function mountCoffee() {
         if (put(savedKey,JSON.stringify(listSaved().map(snapshotKey).filter(x=>x!==encoded)))) {
           savedLabel()
           savedPlaces()
-          const removed=readCoffeeLink(encoded)
+          const removed=readCoffeeChoice(encoded)
           const message=removed?placeName(removed.plan)+'를 목록에서 지웠어요.':'저장한 출구를 지웠어요.'
           $('#cf-save-status').textContent=message
           notify(message)
@@ -849,8 +1016,8 @@ export function mountCoffee() {
         break
       }
       case 'recall': {
-        const entry=readCoffeeLink(encoded)
-        if (entry) apply(entry.plan,'save_use',entry.store)
+        const entry=readCoffeeChoice(encoded)
+        if (entry) apply(entry.plan,'save_use',entry.store,false,entry.fixed)
         break
       }
       case 'adjust-time':
@@ -867,7 +1034,7 @@ export function mountCoffee() {
     }
   })
   checkUpdate(host,meta,local && (board=>{
-    if (changed || fromLink || reply || active || modal.open) return
+    if (changed || fromLink || reply || active || modal.open || requests.pending()) return
     const fresh=meetData(board,null,root,{kind:'home',local:true})
     if (!fresh.current) return
     meta=fresh
@@ -875,7 +1042,10 @@ export function mountCoffee() {
     result=outAndBack(data,plan,focus)
     manual=selectedCafe(data,plan,initial?.store,focus)
     build()
-  }),coffeeWeek)
+  }),coffeeWeek,()=>({
+    plan,fixed,store:manual?.store,
+    protected:active?'timer':reply!==undefined || invite || fromLink?.other!=null || requests.pending()?'invite':''
+  }))
   delete document.documentElement.dataset.invitation
   document.documentElement.dataset.tripReady=''
   document.dispatchEvent(new Event('game-ready'))

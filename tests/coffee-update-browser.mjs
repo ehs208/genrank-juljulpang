@@ -1,0 +1,180 @@
+// Run with node tests/coffee-update-browser.mjs. Every request is served in memory.
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {publicFiles} from '../server/web.mjs'
+import {catalog} from '../public/lib/catalog.mjs'
+import {tripShell} from '../public/lib/tripview.mjs'
+import {coffeeWeek} from '../public/lib/meet.mjs'
+import {sample} from '../public/lib/coffeesample.mjs'
+import {initialBreak,breakHash,coffeeLink} from '../public/lib/roundtrip.mjs'
+import {replyHash} from '../public/lib/replytime.mjs'
+import {stationIndex} from '../public/lib/rail.mjs'
+import {validBoard} from '../public/lib/http.mjs'
+
+const {chromium,webkit}=createRequire(import.meta.url)('playwright')
+const assets=await publicFiles()
+const root='https://coffee.example/'
+const clock=Date.parse('2027-01-04T09:01:00+09:00')
+const picked={...initialBreak(),station:stationIndex('공릉'),minutes:11,order:2,spare:3,speed:90}
+// Keep the café response intact. The two additional topics exercise feed validation.
+function edition(week,stamp) {
+  const [q]=sample.questions
+  const answers=q.lines.map(row=>({...row,domains:[]}))
+  const lines=answers.filter(row=>row.stops.every((s,i)=>s.rank===i+1))
+  const more=['movie','music'].map(topic=>({topic,slug:catalog[topic],question:topic+' 추천',lines}))
+  const board={...sample,week,reference:stamp.repeat(20),state:'cached',reason:'',questions:[{...q,lines,answers},...more]}
+  assert.ok(validBoard(board,'',clock))
+  return board
+}
+const old=edition('2026-12-27','a'),next=edition('2027-01-03','b'),corrected=edition(old.week,'c')
+const lost=structuredClone(next)
+for (const row of lost.questions[0].answers) for (const item of row.stops)
+  if (['메가커피','더벤티','빽다방'].includes(item.name)) item.name='예시'+item.name
+assert.ok(validBoard(lost,'',clock))
+const focus=coffeeWeek(old).brands.find(b=>b.name==='메가커피').id
+const brandPath='brand/cafe/'+focus+'/'
+const missingBrand=structuredClone(next)
+for (const row of missingBrand.questions[0].answers) for (const item of row.stops)
+  if (item.id===focus) {item.id='d'.repeat(12);item.name='예시 커피'}
+assert.ok(validBoard(missingBrand,'',clock))
+const media={mjs:'text/javascript',svg:'image/svg+xml',css:'text/css',woff2:'font/woff2'}
+const checked='#tr-check'
+const control=key=>'[data-cf="'+key+'"]'
+
+async function exercise(engine) {
+  const browser=await engine.launch(engine===chromium?{executablePath:process.env.CHROMIUM_PATH}:{})
+  try {
+    const p=await browser.newPage({viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block'})
+    p.setDefaultTimeout(10000)
+    await p.clock.setFixedTime(clock)
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    let printed=old,response,loads=0
+    await p.route('**/*',async r=>{
+      const u=new URL(r.request().url())
+      if (u.origin!==new URL(root).origin || u.search || r.request().method()!=='GET') {
+        errors.push('Unexpected request '+u.pathname);return r.abort()
+      }
+      if (u.pathname==='/data/current.json') return response(r)
+      if (u.pathname==='/' || u.pathname==='/'+brandPath) {
+        loads++
+        const landing=u.pathname==='/'?{kind:'home',path:'',focus:''}:{kind:'brand',path:brandPath,focus}
+        const shell=tripShell(printed,null,'/',null,landing)
+        const body=assets.get('index.html').toString().replace('<html lang="ko">','<html lang="ko" data-site="/" data-trip data-page-kind="'+landing.kind+'">')
+          .replace('<head>','<head><base href="/">')
+          .replace('<body>',()=>'<body>'+shell)
+        return r.fulfill({contentType:'text/html; charset=utf-8',body})
+      }
+      const body=assets.get(u.pathname.slice(1))
+      return body?r.fulfill({body,contentType:media[u.pathname.split('.').at(-1)]}):r.fulfill({status:404})
+    })
+    const answer=json=>{response=r=>r.fulfill({json})}
+    const open=async(hash='')=>{
+      await p.goto('about:blank')
+      await p.goto(root+hash)
+      await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+    }
+    const status=async state=>{
+      await p.locator(checked+'[data-state="'+state+'"]:visible').waitFor()
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+      return p.locator(checked).innerText()
+    }
+    const again=()=>p.locator(checked+' button').click()
+    const press=key=>p.locator(control(key)).first().click()
+    const verify=async minutes=>{
+      assert.equal(await p.locator('#cf-minutes').inputValue(),String(minutes))
+      assert.match(await p.locator('#cf-location').innerText(),/공릉역[\s\S]+4번/)
+    }
+    response=r=>r.fulfill({status:503,body:'unavailable'})
+    await open(breakHash(picked))
+    assert.match(await status('failed'),/계산은 그대로/)
+    await press('more')
+    response=r=>r.fulfill({status:204,body:''})
+    await again();await status('incomplete');await verify(12)
+    answer({...next,questions:[]})
+    await again();await status('incomplete')
+    answer({...lost,week:old.week,reference:old.reference})
+    await again();await status('invalid');await verify(12)
+    let release
+    response=async r=>{await new Promise(done=>{release=done});await r.fulfill({status:503})}
+    await open(breakHash({...picked,minutes:12}))
+    const positions=()=>p.evaluate(async()=>{
+      await document.fonts.ready
+      return ['#cf-minutes','[data-cf=ask]'].map(key=>Math.round(document.querySelector(key).getBoundingClientRect().top+scrollY))
+    })
+    const before=await positions()
+    await status('delayed')
+    const delayed=await positions()
+    await p.locator('.cf-header [data-tr-check]').click()
+    assert.ok(await p.locator('#tr-check button').evaluate(button=>button===document.activeElement))
+    answer(old);await again()
+    await p.locator('#cf-recovered').filter({hasText:'다시 확인했어요'}).waitFor()
+    const late=p.waitForResponse(r=>r.status()===503)
+    release();await late
+    await p.locator(checked).waitFor({state:'hidden'})
+    await verify(12)
+    const recovered=await positions()
+    console.log(engine.name(),{before,delayed,recovered})
+    assert.deepEqual(delayed,before)
+    assert.deepEqual(recovered,before)
+
+    for (const [future,state] of [[corrected,'corrected'],[next,'ready']]) {
+      printed=old;answer(future)
+      await open(breakHash(picked));await status(state)
+      await press('more')
+      printed=future
+      await Promise.all([p.waitForNavigation(),again()])
+      await p.locator('#cf-notice').filter({hasText:'공릉역 4번 출구, 12분'}).waitFor()
+      await verify(12)
+      assert.equal(p.url(),root)
+      assert.equal(await p.evaluate(()=>history.state.coffeeUpdate),undefined)
+      assert.equal(await p.evaluate(()=>localStorage.length+sessionStorage.length),0)
+      assert.match(await p.locator('[data-cf-panel=route]').textContent(),/90m[^]*2분[^]*3분/)
+    }
+
+    printed=old;answer(next)
+    await open();await status('ready');await press('fixed-exit')
+    printed=next
+    await Promise.all([p.waitForNavigation(),again()])
+    await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+    assert.equal(await p.locator(control('fixed-exit')).getAttribute('aria-pressed'),'false')
+    assert.equal(p.url(),root)
+    printed=old;answer(missingBrand)
+    await open(brandPath+breakHash(picked))
+    assert.match(await status('ready'),/다른 카페 보기/)
+    printed=missingBrand
+    await Promise.all([p.waitForNavigation(),again()])
+    await p.locator('#cf-notice').filter({hasText:'공릉역'}).waitFor()
+    await verify(11)
+    assert.equal(p.url(),root)
+
+    printed=old;answer(lost)
+    await open(breakHash(picked))
+    assert.match(await status('ready'),/경로가 없어요/)
+    answer(next);await again()
+    await p.locator(checked+' button').filter({hasText:'새 주 열기'}).waitFor()
+    await verify(11)
+    const request=replyHash(coffeeWeek(old),initialBreak(),clock-1000)
+    assert.ok(request)
+    for (const hash of [request,coffeeLink(initialBreak(),176,'8')]) {
+      await open(hash)
+      assert.match(await status('ready'),/처음 추천과 시간을 유지/)
+      assert.equal(new URL(p.url()).hash,hash)
+      assert.equal(await p.locator(checked+' button').textContent(),'다시 확인')
+    }
+    await open();await status('ready')
+    await press('ask');await p.locator('[data-rt=copy]').click();await press('close')
+    await again()
+    assert.match(await status('ready'),/처음 추천과 시간을 유지/)
+    await open();await status('ready')
+    await press('go');await press('close')
+    const count=loads
+    await again()
+    assert.match(await status('ready'),/타이머/)
+    assert.equal(loads,count)
+    assert.ok(await p.evaluate(()=>localStorage.getItem('hsj.return.1')))
+    assert.deepEqual(errors,[])
+    console.log(engine.name(),'503, 빈 응답, 지연과 재시도, 정정, 새 주, 경로 없음, 초대와 타이머 확인')
+  } finally {await browser.close()}
+}
+for (const engine of [chromium,webkit]) if (!process.env.ENGINE || process.env.ENGINE===engine.name()) await exercise(engine)

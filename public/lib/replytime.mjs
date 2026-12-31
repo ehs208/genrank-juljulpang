@@ -35,25 +35,68 @@ export function replyBoard(data,plan,store=null,fixed=false) {
   return board
 }
 
+// A reply must arrive before the cutoff. Exactly at the cutoff a person
+// already standing at the exit may still leave without waiting for a reply.
+export function replyTarget(options,delay=2) {
+  return options.find(item=>item.wait>delay) || options.find(item=>item.wait===delay)
+}
+
+// Choose within the remaining budget, including a lower-ranked alternative.
+// The original list of candidates in a copied link never changes.
+export function exitAtDelay(data,plan,delay=2,focus='') {
+  const {rows,closest}=outAndBack(data,plan,focus)
+  return rows.find(row=>row.spare>=delay) || closest
+}
+
 // Hold the exit fixed. A rank reversal requires *every* first choice to
 // disappear while at least one lower-ranked brand still fits at that exit.
 // Retain only the latest calculation for each immutable weekly data object.
 const recent=new WeakMap()
-export function rankReversals(data,plan,delay=2) {
-  if (!validBreak(plan) || !Array.isArray(data?.brands) ||
-      !Number.isInteger(delay) || delay<1 || delay>=plan.minutes) return []
+function compareExits(data,plan,delay) {
+  if (!validBreak(plan) || !Array.isArray(data?.brands) || !data.brands.length ||
+      !Number.isInteger(delay) || delay<1 || delay>=plan.minutes) return null
   const key=[plan.minutes,plan.order,plan.speed,plan.spare,delay].join('/')
   const saved=recent.get(data)
-  if (saved?.key===key) return saved.list.slice()
+  if (saved?.key===key) return saved
+  if (!data.brands.every(b=>Number.isInteger(b?.index) && Number.isInteger(b.first) && b.first>=0 &&
+      Number.isInteger(b.top) && b.top>=b.first && Array.isArray(b.ranks) && b.top<=b.ranks.length &&
+      b.ranks.length && b.ranks.every(r=>Number.isInteger(r?.rank) && r.rank>=1 && r.rank<=6))) return null
+  const reach={total:exitWalks.length,firstNow:0,firstLater:0,topLater:0,switched:0,neverFirst:0}
+  // Count each brand once per exit, even if two branches share the exit.
+  // Brand counts can overlap. The reach above counts the union only once.
+  const firsts=new Map()
   const list=[]
   for (const [station,exit,paths] of exitWalks) {
-    if (paths.length<2) continue
+    // Keep every mapped exit in the denominator. Even one route can qualify.
+    if (!paths.length) continue
     const rows=routesAt(data,{...plan,station,exit})
+    let counted
+    for (const row of rows) {
+      if (!row.brand.first) continue
+      const key=row.brand.index
+      if (!firsts.has(key)) firsts.set(key,{brand:row.brand,now:0,later:0})
+      if (!row.fits) continue
+      counted??=new Map()
+      counted.set(key,Math.max(counted.get(key)??0,row.spare))
+    }
+    if (counted) for (const [key,wait] of counted) {
+      firsts.get(key).now++
+      if (wait>=delay) firsts.get(key).later++
+    }
     const before=rows.find(row=>row.fits && row.brand.first)
-    if (!before || before.spare>=delay) continue
+    if (before) reach.firstNow++
     const after=rows.find(row=>row.spare>=delay)
-    // routesAt orders all brands with a first-place vote before other brands.
-    if (!after || after.brand.first) continue
+    if (!after) continue
+    // routesAt includes only top-three brands and puts all first choices first.
+    reach.topLater++
+    if (after.brand.first) {
+      reach.firstLater++
+      continue
+    }
+    if (!before) {
+      reach.neverFirst++
+      continue
+    }
     const leaders=[]
     for (const row of rows) {
       if (row.fits && row.brand.first && !leaders.some(r=>r.brand.index===row.brand.index))
@@ -65,8 +108,24 @@ export function rankReversals(data,plan,delay=2) {
   // Stable sorting preserves the original exit order for remaining ties.
   list.sort((a,b)=>b.before.brand.first-a.before.brand.first ||
     b.after.brand.ranks[0].rank-a.after.brand.ranks[0].rank)
-  recent.set(data,{key,list})
-  return list.slice()
+  reach.switched=list.length
+  const ranking=[...firsts.values()].sort((a,b)=>b.brand.first-a.brand.first || b.now-a.now)
+  const result={key,list,reach,ranking}
+  recent.set(data,result)
+  return result
+}
+
+export function firstChoiceExits(data,plan,delay=2) {
+  return compareExits(data,plan,delay)?.ranking.map(row=>({...row})) || []
+}
+
+export function rankReversals(data,plan,delay=2) {
+  return compareExits(data,plan,delay)?.list.slice() || []
+}
+
+export function replyReach(data,plan,delay=2) {
+  const result=compareExits(data,plan,delay)
+  return result?{...result.reach}:null
 }
 
 // Preserve the citywide example order but open the visitor's exit first.

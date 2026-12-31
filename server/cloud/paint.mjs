@@ -4,20 +4,25 @@ import { jelly, jellyDefs, wordmark } from '../../public/lib/art.mjs'
 import { ferry, pennant } from '../../public/lib/ferry.mjs'
 import { topicsKO } from '../../public/lib/levels.mjs'
 import {tripName} from '../../public/lib/trip.mjs'
-import {street,coffeeMark} from '../../public/lib/street.mjs'
+import {street,twoShops,coffeeMark} from '../../public/lib/street.mjs'
+import {meetingPage} from '../../public/lib/meet.mjs'
+import {coffeeLines} from './card.mjs'
 import { directory } from './routes.mjs'
 
 export async function prepareCards(page,boards) {
-  const coast=new Set(['먹거리와 커피',topicsKO.cafe,'커피 사려면 몇 번 출구?','AI가 고른 저가 커피'])
-  const names=new Set(['AI 추천 젤리 퍼즐',...Object.values(topicsKO),...coast])
+  const captions=Object.create(null),lines=new Map()
+  const coast=new Set()
+  const names=new Set(['AI 추천 젤리 퍼즐',...Object.values(topicsKO)])
   for (const b of boards.filter(Boolean)) for (const row of directory(b)) {
     names.add(row.label)
-    if (['island','cafe'].includes(row.question?.topic) && (row.kind==='brand' || row.kind==='question')) coast.add(row.label)
+    if (row.question?.topic==='island' && (row.kind==='brand' || row.kind==='question')) coast.add(row.label)
+    const meeting=meetingPage(b,row)?.meeting
+    if (meeting) for (const line of coffeeLines(meeting,b.week)) lines.set(line.key,line)
   }
   const defs=jellyDefs().match(/<defs>.*<\/defs>/s)[0]
   const svg=(html,w,h)=>html.replace(' xmlns="http://www.w3.org/2000/svg"','').replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" ')
   const toys=[0,2,1,3].map(i=>svg(jelly(i).replace('<use',defs+'<use'),302,254))
-  const prepare=async ({logo,toys,boat,flag,islands,brand,station,mark})=>{
+  const prepare=async ({logo,toys,boat,flag,islands,brand,station,shops,mark})=>{
     const canvas=document.createElement('canvas')
     canvas.width=1200
     canvas.height=630
@@ -115,19 +120,32 @@ export async function prepareCards(page,boards) {
     const island=compact(0,0,1200,630,1)
     color('#faf9f5')
     ctx.fillRect(0,0,1200,630)
-    await art(station,900,316,0)
-    await art(mark,95,139,0)
-    type(brand,147,156,45,'#126253')
-    type('출구에서 카페까지',325,156,32,'#126253')
-    type('AI',76,425,36)
-    type('곳의 추천과 왕복 시간',162,424,33)
-    type('측정 주',60,528,26)
-    type('출처: GenRank.com',60,575,25)
-    return {background,island,metro:compact(0,0,1200,630,1)}
+    await art(mark,95,92,0)
+    type(brand,144,109,45,'#126253')
+    type('측정 주',60,568,25,'#435563')
+    type('출처: GenRank.com',365,568,25,'#435563')
+    const scene=async (artwork,y)=>{
+      color('#faf9f5')
+      ctx.fillRect(620,0,580,630)
+      await art(artwork,898,y,0)
+      return compact(0,0,1200,630,1)
+    }
+    const metro=await scene(station,309)
+    const cafes=await scene(shops,309)
+    const pair=await scene(shops,184)
+    globalThis.coffeeCaptions=lines=>lines.map(({text,width,height,size,color:ink})=>{
+      color('#faf9f5')
+      ctx.fillRect(0,0,width,height)
+      ctx.font=font(size)
+      const fit=Math.min(size,Math.floor((width-6)/ctx.measureText(text).width*size))
+      type(text,2,height/2+fit*.34,Math.max(1,fit),ink)
+      return compact(0,0,width,height)
+    })
+    return {background,island,metro,pair,cafes}
   }
   const zip=x=>deflateSync(Buffer.from(x,'base64'),{level:9}).toString('base64')
   const frames=await page.evaluate(prepare,{logo:svg(wordmark(),416,165),toys,brand:tripName,
-    station:svg(street('↗',0,'cover'),526,166),mark:svg(coffeeMark,70,56),
+    station:svg(street('↗',0,'cover'),526,166),shops:svg(twoShops(),526,166),mark:svg(coffeeMark,70,56),
     boat:svg(ferry,542,314),flag:svg(pennant.replace('currentColor','#124697'),66,55),islands:[...coast]})
   const background=zip(frames.background),island=zip(frames.island)
   const labels=Object.create(null)
@@ -136,6 +154,11 @@ export async function prepareCards(page,boards) {
     const images=await page.evaluate(ids=>globalThis.coverLabels(ids),batch)
     batch.forEach((name,k)=>{labels[name]=zip(images[k])})
   }
+  for(let i=0;i<lines.size;i+=20) {
+    const batch=Array.from(lines.values()).slice(i,i+20)
+    const images=await page.evaluate(ids=>globalThis.coffeeCaptions(ids),batch)
+    batch.forEach(({key},k)=>{captions[key]=zip(images[k])})
+  }
   const palette=await page.evaluate(()=>globalThis.coverPalette())
-  return {palette,background,island,labels,metro:zip(frames.metro)}
+  return {palette,background,island,labels,captions,metro:zip(frames.metro),cafes:zip(frames.cafes),shops:zip(frames.pair)}
 }
