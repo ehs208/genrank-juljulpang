@@ -415,9 +415,137 @@ async function openTabs(browser) {
     await p.locator('.rt-sent').waitFor()
     assert.match(await p.locator('#rt-heading').innerText(),/약속이 끝났어요/)
     assert.equal(await p.locator('[data-cf=sent-route]:enabled').count(),0)
+    assert.equal(await p.locator('.rt-sent [data-local]:visible').count(),0)
     await tap(p,'new-plan')
     assert.ok(await p.locator('#cf-minutes').isVisible())
   } finally {await p.context().close()}
+}
+
+async function preservedMeeting(browser) {
+  const p=await device(browser,320,568),peer=await device(browser,390,844)
+  const reload=async()=>{
+    await p.reload()
+    await p.waitForSelector('html[data-trip-ready] #cf-minutes',{state:'attached'})
+  }
+  const reset=async()=>{
+    await setTime(p,0)
+    await visit(p,url+coffeeLink(homeBreak()))
+    await tap(p,'fixed-exit')
+  }
+  const wait=async t=>{
+    await tap(p,'later')
+    await setTime(p,t)
+    await tap(p,'apply-delay')
+  }
+  try {
+    await visit(p)
+    const data=await p.locator('#meet-data').evaluate(el=>JSON.parse(el.dataset.meet).current)
+    if (data.week!=='2026-12-27') return
+    for (const [t,send,again] of [[119,119,false],[119,178,true],[120,178,false],[179,179,true],[179,182,true]]) {
+      await reset()
+      if (t===179) await wait(t)
+      else {
+        await setTime(p,t)
+        await tap(p,'go')
+        await tap(p,'recalculate')
+      }
+      assert.equal(await p.locator('#cf-minutes').inputValue(),'10')
+      if (again) await reload()
+      await setTime(p,send)
+      await tap(p,'ask')
+      const button=p.locator('[data-rt=copy]')
+      if (send>180) {
+        assert.ok(await button.isDisabled())
+        assert.match(await p.locator(dialog).innerText(),/마감/)
+        continue
+      }
+      const sent=await copy(p,button)
+      assert.match(sent.msg,/메가커피[^]*00:01:30 전까지 답장[^]*약속 00:10:30/)
+      const decoded=readReply(data,new URL(sent.link).hash,start+send*1000)
+      assert.ok(decoded.fixed)
+      assert.equal(decoded.start+decoded.plan.minutes*60000,start+720000)
+      await setTime(peer,send)
+      await visit(peer,sent.link)
+      const picked=await copy(peer,peer.locator(answer).first())
+      await visit(peer,picked.link)
+      await peer.locator(go).tap()
+      assert.equal((await timer(peer)).end,start+720000)
+      await tap(peer,'stop')
+    }
+    for (const t of [119,179,180,180.001]) {
+      await reset()
+      if (t===119) {
+        await setTime(p,t)
+        await tap(p,'go')
+        await tap(p,'recalculate')
+      } else await wait(179)
+      await setTime(p,t)
+      await reload()
+      await tap(p,'go')
+      if (t>180) {
+        assert.equal(await timer(p),null)
+        assert.equal(await p.locator('[data-cf=original]').count(),0)
+        await tap(p,'fresh')
+        assert.equal((await timer(p)).end,start+780001)
+      } else {
+        if (await p.locator('[data-cf=original]').count()) await tap(p,'original')
+        assert.equal((await timer(p)).end,start+720000)
+      }
+      await tap(p,'stop')
+    }
+    await reset()
+    await wait(179)
+    await setTime(peer,182)
+    await visit(peer,p.url())
+    await tap(peer,'go')
+    assert.equal((await timer(peer)).end,start+782000,'An ordinary address carries no deadline')
+    await tap(peer,'stop')
+    await setTime(p,182)
+    await tap(p,'more')
+    await reload()
+    await tap(p,'go')
+    assert.equal((await timer(p)).end,start+842000)
+    await tap(p,'stop')
+    await reset()
+    await tap(p,'less')
+    await setTime(p,9)
+    await tap(p,'go')
+    assert.equal(await timer(p),null,'Too little time even before the first 30 seconds')
+    assert.match(await p.locator(dialog).innerText(),/10:51/)
+    await tap(p,'close')
+    await tap(p,'here-route')
+    await tap(p,'route-start')
+    assert.equal(await timer(p),null)
+    assert.match(await p.locator(dialog).innerText(),/10:51/)
+    await setTime(p,0)
+    await visit(p)
+    await tap(p,'usual')
+    await tap(p,'fixed-exit')
+    await reload()
+    assert.equal(await p.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'false')
+    await tap(p,'fixed-exit')
+    await reload()
+    assert.equal(await p.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'true')
+    await tap(p,'fixed-exit')
+    await tap(p,'less')
+    await tap(p,'less')
+    assert.match(await p.locator('.cf-shift').innerText(),/컴포즈/)
+    await tap(p,'go')
+    await tap(p,'close')
+    await p.locator('#cf-resume').waitFor()
+    for (const t of [0,600,901]) {
+      await setTime(p,t)
+      await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+      assert.equal(await p.locator('.cf-shift').innerText(),'')
+      await reload()
+      assert.equal(await p.locator('.cf-shift').innerText(),'')
+    }
+    await tap(p,'finish-plan')
+    assert.match(await p.locator('.cf-shift').innerText(),/컴포즈/)
+  } finally {
+    await p.context().close()
+    await peer.context().close()
+  }
 }
 
 async function scopeAndAnswer(browser) {
@@ -467,6 +595,11 @@ async function scopeAndAnswer(browser) {
       assert.equal(await pick.count(),2)
       assert.match(await guest.locator(dialog+' .cf-question').innerText(),/AI 답 5개[^]*2026-12-27/)
       assert.match(await title.innerText(),/2곳/)
+      for (const i of [0,1,0]) {
+        const change=await copy(guest,pick.nth(i))
+        assert.equal(change.link,sent.link+'/pick/'+i)
+        assert.deepEqual((await pick.allInnerTexts()).map(t=>t.includes('복사됨')),[i===0,i===1])
+      }
       const reply=await copy(guest,pick.nth(1))
       assert.equal(reply.link,sent.link+'/pick/1')
       assert.ok(reply.msg.includes(shop))
@@ -490,6 +623,39 @@ async function scopeAndAnswer(browser) {
       await advance(last)
       assert.equal(await guest.locator(answer+':enabled').count(),0)
       assert.match(await title.innerText(),/마감/)
+      assert.match(await guest.locator(dialog).innerText(),/새 약속 계산하기/)
+      assert.doesNotMatch(await guest.locator(dialog).innerText(),/복사한 답장을/)
+      await advance(n*60)
+      assert.equal(await guest.locator(dialog+' [data-local]:visible').count(),0)
+    }
+    // Leave the tab visible. The next automatic tick must retire the last
+    // departure even when a different shop was originally selected.
+    for (const fixed of [true,false]) {
+      const plan=homeBreak()
+      const end=replyBoard(data,plan,null,fixed).options[1].wait*60
+      await setTime(guest,end)
+      await visit(guest,url+replyHash(data,plan,start,null,fixed)+'/pick/0')
+      const detail=guest.locator('[data-rt=departures]')
+      assert.match(await detail.innerText(),/1곳 출발 가능/)
+      await setTime(guest,end+.001)
+      await detail.filter({hasText:'0곳 출발 가능'}).waitFor({timeout:2500})
+      assert.ok(await guest.locator(go).isDisabled())
+    }
+    await guest.setViewportSize({width:568,height:320})
+    await setTime(guest,120)
+    const question=url+replyHash(data,homeBreak(),start)
+    for (const id of [0,1]) {
+      await visit(guest,question+'/pick/'+id)
+      const buttons=guest.locator(dialog+' .rt-agree button')
+      await buttons.first().waitFor()
+      assert.ok(await buttons.evaluateAll(async ns=>{
+        await document.fonts.ready
+        return ns.length===2 && ns.every(b=>{
+          const r=b.getBoundingClientRect()
+          return r.bottom<=b.closest('dialog').getBoundingClientRect().bottom &&
+            b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+        })
+      }),'Keep the alternative at the meeting exit within reach in landscape')
     }
     const here={...initialBreak(),station:stationIndex('구산'),exit:'3',minutes:10}
     await visit(host,url+coffeeLink(here))
@@ -699,7 +865,9 @@ async function atExit(browser) {
     assert.equal(await friend.locator(answer+':enabled').count(),1)
     assert.equal(await active(friend).count(),2)
     assert.equal(await friend.locator('[data-rt=local-walk]').count(),0)
+    await copy(friend,friend.locator(answer+':enabled').first())
     const counter=await copy(friend,active(friend).last().locator('[data-rt=local-copy]'))
+    assert.doesNotMatch(await friend.locator(dialog).innerText(),/답장 복사됨/)
     assert.match(counter.msg,/1번[^]*메가커피 경복궁역점/)
     assert.equal(await timer(friend),null)
     await visit(sender,counter.link)
@@ -712,6 +880,14 @@ async function atExit(browser) {
     const counterPlan=readReply(data,new URL(counter.link).hash.split('/pick/')[0],start+120000)
     assert.equal(counterPlan.start,initial.start)
     assert.equal(counterPlan.fixed,true)
+    assert.ok(counterPlan.offer)
+    assert.equal(counterPlan.options.length,1)
+    assert.match(await sender.locator('#cf-dialog-name').innerText(),/제안/)
+    assert.doesNotMatch(await sender.locator(dialog).innerText(),/처음 2곳|친구가 골랐어요|빽다방/)
+    const legacy=replyHash(data,initial.plan,initial.start,counterPlan.store,true)
+    await visit(friend,url+legacy+'/pick/0')
+    assert.doesNotMatch(await friend.locator(dialog).innerText(),/처음 2곳|친구가 골랐어요/)
+    assert.equal(await friend.locator(go).count(),1)
     assert.equal(await sender.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'false')
     await setTime(sender,125)
     await sender.locator(go).tap()
@@ -1070,6 +1246,10 @@ async function exercise(browser,engine,width,height) {
     await layout(sender,dialog)
     const copyButton=sender.locator(dialog+' [data-rt=copy]')
     await hitTarget(copyButton)
+    if (width===568) assert.ok(await sender.locator('[data-rt=keep]').evaluate(b=>{
+      const r=b.getBoundingClientRect()
+      return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+    }))
     // The sender thought for 30 seconds before copying. Start at the copy.
     await setTime(sender,0)
     const {link}=await copy(sender,copyButton)
@@ -1301,6 +1481,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await preservedMeeting(browser)
       await scopeAndAnswer(browser)
       await changingPlans(browser)
       await previousWeek(browser)

@@ -8,7 +8,7 @@ import {coffeeWeek} from '../public/lib/meet.mjs'
 import {exitWalks,routeEdition} from '../public/lib/exitwalks.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
 import {initialBreak,outAndBack,branchName,placeName,coffeeLink,readCoffeeLink,routesAt,withoutService} from '../public/lib/roundtrip.mjs'
-import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,readReply} from '../public/lib/replytime.mjs'
+import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,offerHash,readReply} from '../public/lib/replytime.mjs'
 
 const data=coffeeWeek(sample)
 const start=Date.parse('2026-12-31T23:59:10+09:00')
@@ -58,6 +58,22 @@ test('a link keeps both original deadlines across midnight and after both choice
   const p=at('강남구청','3-1',9)
   const tied=readReply(data,replyHash(data,p,start),start)
   assert.deepEqual(tied.options.map(o=>[o.exit,o.wait]),[['3-1',0],['3-1',0]])
+})
+
+test('a counterproposal carries only the offered branch and cannot become a two-shop question',()=>{
+  const p=at('경복궁','1',12)
+  const [first,other]=replyBoard(data,p,35,true).options
+  assert.ok(other)
+  const previous=replyHash(data,p,start,first.store,true)
+  const offer=offerHash(data,p,start,first.store)
+  assert.notEqual(offer,previous)
+  assert.deepEqual(readReply(data,offer,start+120000),{plan:p,store:first.store,start,fixed:true,offer:true,options:[first]})
+  assert.deepEqual(readReply(data,previous,start).options,[first,other])
+  assert.equal(readReply(data,offer.replace('/offer/','/'),start),null)
+  assert.equal(readReply(data,previous.replace('/fixed/','/fixed/offer/'),start),null)
+  assert.equal(offerHash(data,p,start,null),'')
+  assert.equal(offerHash(data,p,start,-1),'')
+  assert.equal(offerHash(data,{...p,minutes:first.need},start,first.store),'')
 })
 
 test('a fixed meeting exit survives sharing even when both modes offer the same two shops',()=>{

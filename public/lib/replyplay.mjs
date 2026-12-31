@@ -2,10 +2,11 @@ import {esc} from './article.mjs'
 import {stationName} from './rail.mjs'
 import {branchName,chainName,breakPrefix} from './roundtrip.mjs'
 import {brandLink,source,storeMap} from './coffeeview.mjs'
-import {replyBoard,replyHash,readReply,localReply} from './replytime.mjs'
+import {replyBoard,replyHash,offerHash,readReply,localReply} from './replytime.mjs'
 import {questionSource} from './replyview.mjs'
 
 const minute=60000
+const copyLabel='이걸로 답장 복사'
 const left=(seconds)=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')
 const clock=t=>new Date(t+9*3600000).toISOString().slice(11,19)
 const until=(session,item)=>session.start+item.wait*minute
@@ -21,6 +22,10 @@ export function replyRoute(data,hash,now) {
   const decoded=readReply(data,parts[0],now)
   if (!decoded || parts.length>2 || (parts.length===2 && !/^[01]$/.test(parts[1]))) return null
   const id=parts.length===1?null:Number(parts[1])
+  if (decoded.offer && id!==0) return null
+  // Older one-shop counterproposals have the same address as pick 0 of a
+  // fixed question with a manually chosen branch. Only that shop is certain.
+  if (decoded.fixed && decoded.store!=null && id===0) decoded.options=decoded.options.slice(0,1)
   const item=id===null?decoded.options.find(o=>o.wait>0):decoded.options[id]
   if (!item?.wait) return null
   return {...decoded,hash:parts[0],id}
@@ -70,7 +75,7 @@ function updateLocal(area,s,now,busy) {
   const original=s.options[s.id??0]
   const changed=original.exit!==s.plan.exit
   const stillOpen=s.options.some(o=>o.exit===s.plan.exit && canDepart(s,o,now))
-  const visible=now>=s.start && (choices.length || (s.mode!=='choose' && (changed || !stillOpen)))
+  const visible=now>=s.start && now<s.start+s.plan.minutes*minute && (choices.length || (s.mode!=='choose' && (changed || !stillOpen)))
   box.hidden=!visible
   if (!visible) {box.dataset.local='';box.replaceChildren();return false}
   if (box.dataset.local!==id) {
@@ -206,6 +211,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const {options,start}=session
     const answering=session.mode==='answer'
     const canReply=o=>now>=start && now<until(session,o)
+    const departures=answering?options.filter(o=>canDepart(session,o,now)).length:0
     const any=answering?canDepart(session,options[session.id],now):options.some(canReply)
     for (const node of area.querySelectorAll('[data-count]')) {
       const item=options[Number(node.dataset.count)]
@@ -215,6 +221,8 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       const counter=node.querySelector('output')
       if (counter.textContent!==value) counter.textContent=value
       node.classList.toggle('rt-done',!available)
+      const copied=node.querySelector('[data-rt=choose]')
+      if (!available && copied && copied.textContent!==copyLabel) copied.textContent=copyLabel
       for (const select of node.querySelectorAll('button')) select.disabled=!available || busy
     }
     const local=updateLocal(area,session,now,busy)
@@ -232,13 +240,12 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     }
     if (heading) {
       const count=options.filter(canReply).length
-      const result=answering?'고른 '+chainName(options[session.id].brand.name)+(any?' 출발 가능':' 마감'):
+      const result=answering?(session.single?'':'고른 ')+chainName(options[session.id].brand.name)+(any?' 출발 가능':' 마감'):
         count?'지금 답장 가능 '+count+'곳':'처음 제안 마감'
       if (heading.textContent!==result) heading.textContent=result
-      if (answering) {
-        const allowed=options.filter(o=>canDepart(session,o,now)).length
-        const detail=area.querySelector('[data-rt=departures]')
-        const summary='처음 '+options.length+'곳 중 '+allowed+'곳 출발 가능'
+      const detail=area.querySelector('[data-rt=departures]')
+      if (detail) {
+        const summary='처음 '+options.length+'곳 중 '+departures+'곳 출발 가능'
         if (detail.textContent!==summary) detail.textContent=summary
       }
     }
@@ -251,7 +258,13 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const note=area.querySelector('[data-rt=limit]')
     note.textContent=now<start?'기기 시각을 확인해 주세요.':other?'약속 시각은 그대로예요. 남은 곳만 다시 물어보세요.':any?
       (session.id===null?'시간이 지나면 그 카페는 고를 수 없어요.':'시간 안에 출발해야 해요.'):'처음 마감은 바뀌지 않아요.'
+    const copyHint=area.querySelector('[data-copy-hint]')
+    if (copyHint) copyHint.hidden=!any
     if (!any && !other && !local && now>=start) {
+      note.textContent=session.mode==='make' && !session.hash?'마감됐어요. 창을 닫고 남은 시간을 다시 정하세요.':
+        '마감됐어요. 창을 닫고 새 약속 계산하기를 누르세요.'
+      // The last departure includes the cutoff. A new reply excludes it.
+      if (departures) return
       clearInterval(interval)
       const remaining=start+session.plan.minutes*minute-now
       if (remaining>0) interval=setTimeout(update,remaining)
@@ -263,6 +276,8 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     session={...request,mode,data}
     const {plan,options,start,id}=session
     const sender=mode==='make',answer=mode==='answer'
+    const single=answer && session.fixed && session.store!=null && id===0
+    session.single=single
     const name=stationName(plan.station)
     const deadline=start?clock(start+plan.minutes*minute):''
     const preview=sender && !start && plan.minutes>2
@@ -285,21 +300,21 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const other=answer && options.find((o,i)=>i!==id && o.wait>0)
     const rows=options.map((item,i)=>{
       if (answer && id!==i) return ''
-      const label=sender?'':answer?item.exit+'번에서 출발':'이걸로 답장 복사'
+      const label=sender?'':answer?item.exit+'번에서 출발':copyLabel
       return `<div data-count="${i}" class="rt-choice${!item.wait?' rt-done':''}">
         <div><b>${esc(item.exit)}번 출구</b> ${brandLink(item.brand)}<small>${esc(item.shop[1]||item.shop[2])} / 왕복 ${item.need}분, 편도 ${item.metres}m</small></div>
         <output aria-live="off">${start?left(digits(session,item,Date.now())):item.wait?item.wait+'분':'마감'}</output>
         ${label?post(label,answer?'go':'choose',i):''}
         ${answer?storeMap(item,'지도에서 확인'):''}</div>`
     }).join('')
-    open(answer?'친구가 골랐어요':sender?'얼마나 기다릴 수 있을까?':'커피 뭐 마실래?',`
+    open(session.offer?'친구가 새로 제안했어요':single?'친구가 보낸 지점':answer?'친구가 골랐어요':sender?'얼마나 기다릴 수 있을까?':'커피 뭐 마실래?',`
       <div class="rt-live" data-mode="${mode}">
         <div class="rt-settings">
         <p class="rt-deadline">${name} <b>${start?'약속 '+deadline+' (한국 시간)':'약속까지 '+plan.minutes+'분'}</b></p>
         ${scope}
         </div>
         ${sender?'':'<b data-rt="available" role="status"></b>'}
-        ${answer?'<span data-rt="departures"></span>':''}
+        ${answer && !single?'<span data-rt="departures"></span>':''}
         ${different?'<div class="rt-depart">각 출구에서 왕복, 출구 간 이동 제외</div>':
           !adjustable && session.fixed?`<div class="rt-depart">${esc(plan.exit)}번 출구 고정</div>`:''}
         ${rows}
@@ -317,10 +332,16 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
         <div data-rt="status" role="status"></div>
         ${adjustable?'<small class="rt-link-note">'+linkNote+'</small>':''}
         ${sender?`<button type="button" data-rt="keep">다음에도 ${name} ${esc(plan.exit)}번? 출구 저장</button>`:''}
-        <small>${answer?'선택한 출구에서 출발해 같은 곳으로 돌아와요.':sender?'복사한 링크는 직접 보내 주세요.':'복사한 답장을 대화방에 직접 보내 주세요.'}
+        <small>${answer?'선택한 출구에서 출발해 같은 곳으로 돌아와요.':sender?'<span data-copy-hint>복사한 링크는 직접 보내 주세요.</span>':'<span data-copy-hint>복사한 답장을 대화방에 직접 보내 주세요.</span>'}
           주문 ${plan.order}분과 여유 ${plan.spare}분 포함. 실제 대기와 영업은 따로 확인하세요.</small>
         ${questionSource(data,'AI 답 '+data.rows.length+'개 비교')}
       </div>`)
+    if (sender && matchMedia('(max-height:480px) and (min-width:540px)').matches) {
+      const keep=$('[data-rt=keep]')
+      keep.setAttribute('aria-label',keep.textContent)
+      keep.textContent='출구 저장'
+      $('#cf-dialog-name').after(keep)
+    }
     if (start) {interval=setInterval(update,250);update()}
     else if (!options.some(o=>o.wait>0)) {
       for (const b of $('.rt-actions').querySelectorAll('button')) b.disabled=true
@@ -332,6 +353,10 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       delete status.dataset.until
       status.textContent=''
     }
+  }
+  function markCopy(button=null,label='') {
+    for (const b of $('#cf-dialog').querySelectorAll('[data-rt=choose]'))
+      b.textContent=b===button?label:copyLabel
   }
   function manualCopy(status,message) {
     const field=document.createElement('textarea')
@@ -365,9 +390,9 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const {data,plan,start}=s
     // Use the existing fixed-exit format. A new question can also have a
     // second shop, so list every unexpired option in its outgoing text.
-    const hash=replyHash(data,plan,start,store,true)
-    if (!hash) return
     const counter=s.mode==='choose'
+    const hash=counter?offerHash(data,plan,start,store):replyHash(data,plan,start,store,true)
+    if (!hash) return
     const available=counter?[row]:replyBoard(data,plan,store,true).options.filter(o=>until(s,o)>now)
     const status=sent?sent.querySelector('[data-local-status]'):$('[data-rt=status]')
     const message=[
@@ -384,6 +409,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     busy=true
     try {
       await navigator.clipboard.writeText(message)
+      if (status.isConnected) markCopy()
       if (Date.now()<cutoff) status.textContent='새 링크를 복사했어요. 처음 약속 시각은 그대로예요.'
     } catch {
       if (Date.now()<cutoff && status.isConnected) manualCopy(status,message)
@@ -526,7 +552,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       await navigator.clipboard.writeText(message)
       emit(retry?'ask_retry':rt==='copy'?'ask_copy':'ask_reply')
       if (active!==session || expired()) return
-      if (rt==='choose') button.textContent=item.exit+'번 답장 복사됨'
+      if (rt==='choose') markCopy(button,item.exit+'번 답장 복사됨')
       $('[data-rt=status]').textContent=rt==='copy'?'복사했어요. 친구에게 붙여 넣어 주세요.':'답장을 복사했어요. 대화방에 붙여 넣으세요.'
     } catch (error) {
       if (active!==session || expired()) return

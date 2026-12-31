@@ -63,7 +63,7 @@ export function cfHead(meta,plan,asking=false,fixed=false) {
         <button type="button" data-cf="more" aria-label="남은 시간 1분 늘리기">${sign('plus')}</button>
       </div>
       <div class="cf-presets" role="group" aria-label="남은 시간 바로 선택">
-        ${[10,15,20,30].map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}</button>`).join('')}
+        ${[10,15,20,30].map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}분</button>`).join('')}
       </div>
       <noscript>약속까지 ${plan.minutes}분</noscript>
     </div>`

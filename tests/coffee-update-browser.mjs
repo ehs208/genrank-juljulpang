@@ -111,6 +111,7 @@ async function exercise(engine) {
     const before=await positions()
     await status('delayed')
     const delayed=await positions()
+    assert.ok(await p.locator(control('usual')).isVisible())
     await p.locator('.cf-header [data-tr-check]').click()
     assert.ok(await p.locator('#tr-check button').evaluate(button=>button===document.activeElement))
     answer(old);await p.locator(checked+' button').press('Enter')
@@ -146,6 +147,33 @@ async function exercise(engine) {
     await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
     assert.equal(await p.locator(control('fixed-exit')).getAttribute('aria-pressed'),'false')
     assert.equal(p.url(),root)
+    const savedPlan={...initialBreak(),station:stationIndex('구산'),exit:'3'}
+    for (const [future,state] of [[corrected,'corrected'],[next,'ready']]) {
+      for (const fixed of [true,false]) {
+        printed=old;answer(future)
+        await p.evaluate(entry=>localStorage.setItem('hsj.exits.1',JSON.stringify([entry])),
+          (fixed?'':'only:')+coffeeLink(savedPlan))
+        await p.clock.setFixedTime(clock)
+        await open(coffeeLink({...initialBreak(),station:stationIndex('경복궁'),exit:'1',minutes:12}))
+        await status(state)
+        if (fixed) await press('fixed-exit')
+        await press('later')
+        await p.clock.setFixedTime(clock+179000)
+        await press('apply-delay')
+        printed=future
+        await Promise.all([p.waitForNavigation(),again()])
+        await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+        assert.match(await p.locator('#cf-location').innerText(),/경복궁역[^]*1번/)
+        assert.equal(await p.locator(control('fixed-exit')).getAttribute('aria-pressed'),String(!fixed))
+        await press('ask')
+        await p.locator('[data-rt=copy]').click()
+        const message=await p.evaluate(()=>window.lastCopy)
+        assert.equal(message.includes('/fixed/'),fixed)
+        assert.match(message,/약속 09:13:00/)
+        await p.evaluate(()=>localStorage.removeItem('hsj.exits.1'))
+      }
+    }
+    await p.clock.setFixedTime(clock)
     printed=old;answer(missingBrand)
     await open(brandPath+breakHash(picked))
     assert.match(await status('ready'),/다른 카페 보기/)

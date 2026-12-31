@@ -178,13 +178,13 @@ function checkDigits(text) {
   return n.toString(36)
 }
 
-function encode(data,plan,start,store,options,fixed) {
+function encode(data,plan,start,store,options,fixed,offer=false) {
   if (!options.length || !timeOK(start) || !timeOK(start+plan.minutes*60000) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(data.week) || !/^[a-f0-9]{20}$/.test(data.ref)) return ''
   const route=coffeeLink(plan,store)
   if (!route) return ''
   const choices=options.map(o=>[o.exit,o.store,o.need].join('.')).join('_')
-  const text=prefix+[data.week,data.ref,start,route.slice(breakPrefix.length),choices].join('/')+(fixed?'/fixed':'')
+  const text=prefix+[data.week,data.ref,start,route.slice(breakPrefix.length),choices].join('/')+(fixed?'/fixed':'')+(offer?'/offer':'')
   return text+'/'+checkDigits(text)
 }
 
@@ -192,9 +192,17 @@ export function replyHash(data,plan,startMs,store=null,fixed=false) {
   return encode(data,plan,startMs,store,replyBoard(data,plan,store,fixed).options,fixed)
 }
 
+// An unsolicited alternative proposes one branch. Do not include a
+// second shop from a newly calculated board in the message or address.
+export function offerHash(data,plan,start,store) {
+  if (store==null) return ''
+  const [row]=replyBoard(data,plan,store,true).options
+  return row?.wait?encode(data,plan,start,store,[row],true,true):''
+}
+
 export function readReply(data,hash,nowMs) {
   if (!timeOK(nowMs) || typeof hash!=='string' || hash.length>160 || !hash.startsWith(prefix)) return null
-  const [week,ref,stamp,edition,fields,,mode]=hash.slice(prefix.length).split('/')
+  const [week,ref,stamp,edition,fields,,mode,kind]=hash.slice(prefix.length).split('/')
   const fixed=mode==='fixed'
   const start=Number(stamp)
   if (data?.week!==week || data.ref!==ref || !timeOK(start) || start>nowMs) return null
@@ -202,6 +210,10 @@ export function readReply(data,hash,nowMs) {
   if (!route || route.other!==undefined) return null
   const {plan,store}=route
   const {options}=replyBoard(data,plan,store,fixed)
+  if (fixed && kind==='offer') {
+    if (hash!==offerHash(data,plan,start,store)) return null
+    return {plan,store,start,options:options.slice(0,1),fixed,offer:true}
+  }
   if (hash!==encode(data,plan,start,store,options,fixed)) return null
   // Preserve expired choices too. The UI must never restart the original clock.
   return {plan,store,start,options,fixed}

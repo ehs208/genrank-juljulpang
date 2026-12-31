@@ -139,7 +139,7 @@ export function mountCoffee() {
   }
   const replyItem=reply?.options[reply.id??0]
   const pickedReply=replyItem && {plan:{...reply.plan,exit:replyItem.exit},store:replyItem.store}
-  const last=atHome && !ongoing && !sent && !ended?listSaved()[0]:null
+  const last=atHome && !ongoing && !sent && !ended && !carried?listSaved()[0]:null
   const initial=pickedReply || sent || ended || fromLink || ongoing?.timer || carried || last
   let plan=initial?.plan || (meta.landing.kind==='home'?homeBreak():breakFor(data,focus)), result=outAndBack(data,plan,focus)
   let manual=selectedCafe(data,plan,initial?.store,focus)
@@ -147,9 +147,9 @@ export function mountCoffee() {
   const exitKey=()=>plan.station+'/'+plan.exit
   let ownScope=!!(last || reply || sent || fromLink || Object.hasOwn(history.state||{},'oneExit'))
   let fixed=!invite && !focus && meta.landing.kind==='home' && (
-    reply?.fixed ?? sent?.fixed ?? last?.fixed ??
-    (ongoing && !Object.hasOwn(history.state||{},'oneExit')?get(scopeKey)===scopeOf(ongoing.timer):
-      history.state?.oneExit===exitKey()))
+    reply?.fixed ?? sent?.fixed ??
+    (Object.hasOwn(history.state||{},'oneExit')?history.state.oneExit===exitKey():
+      ongoing?get(scopeKey)===scopeOf(ongoing.timer):last?.fixed??false))
   function setFixed(value) {
     fixed=value
     // The current tab may reload. Only an invitation carries the choice to another device.
@@ -159,7 +159,35 @@ export function mountCoffee() {
   let changed=false,origin,modal,active,tickId,displayed,sessionOnly
   // An invitation carries a duration. The recipient has to confirm it locally.
   let sharedBudget=!!invite
-  let estimatedAt=reply?.start??Date.now(),keepDeadline=false
+  // Only this history entry owns a confirmed deadline. An ordinary link
+  // opened elsewhere still carries just the route and the displayed minutes.
+  const held=history.state?.coffeeWait
+  const restore=held && !reply && !sent && !ended && !ongoing &&
+    (carried || (fromLink && held.page===incoming)) && held.route===breakHash(plan) &&
+    Number.isSafeInteger(held.at) && Number.isSafeInteger(held.end) && held.at>0 &&
+    held.end>=held.at+plan.minutes*60000 && held.end<held.at+(plan.minutes+1)*60000
+  let estimatedAt=restore?held.at:reply?.start??openedAt
+  let lockedEnd=restore?held.end:null
+  const meetingEnd=()=>lockedEnd??estimatedAt+plan.minutes*60000
+  function saveEstimate() {
+    if (!lockedEnd && !history.state?.coffeeWait) return
+    const state={...history.state}
+    if (lockedEnd) state.coffeeWait={page:location.hash,route:breakHash(plan),at:estimatedAt,end:lockedEnd}
+    else delete state.coffeeWait
+    try {history.replaceState(state,'')} catch {}
+  }
+  function estimate(at=Date.now(),end=null) {
+    estimatedAt=at
+    lockedEnd=end
+    saveEstimate()
+  }
+  // A rounded-down display can leave a fraction of a minute unshown.
+  // Keep the exact end without putting a future start in a link or timer.
+  function meeting(now) {
+    if (!lockedEnd) return {route:plan,at:estimatedAt}
+    const minutes=plan.minutes+Number(now>=estimatedAt && lockedEnd>now+plan.minutes*60000)
+    return {route:minutes===plan.minutes?plan:{...plan,minutes},at:lockedEnd-minutes*60000}
+  }
   // Compare a first edit with this visit's starting budget. A stored choice
   // always takes precedence as the baseline, never as today's input.
   let baseline={plan,store:manual?.store??null}
@@ -256,12 +284,13 @@ export function mountCoffee() {
     for(const l of views.querySelectorAll('[data-cf-link=branch],[data-cf-link=all],[data-cf-keep]')) {
       l.hash=l.hasAttribute('data-cf-keep')?hash:breakHash(plan)
     }
-    if ((changed || (initial && !reply && !carried && !ended)) && hash!==location.hash) {
+    if ((changed || (initial && !reply && (!carried || lockedEnd) && !ended)) && hash!==location.hash) {
       try {
         history.replaceState(history.state,'',hash)
         entered=location.href
       } catch {}
     }
+    if (lockedEnd) saveEstimate()
   }
   function showAnswer(key) {
     const list=$('#cf-service')
@@ -307,6 +336,14 @@ export function mountCoffee() {
     }
     if (delay && useRemaining) board.insertAdjacentHTML('beforeend',useRemaining)
   }
+  function applyWait(next,kind,store=null) {
+    const deadline=meetingEnd(),fromLink=sharedBudget
+    showDelay(0)
+    apply(next,kind,store)
+    const at=Math.min(deadline-plan.minutes*60000,Date.now())
+    estimate(at,at+plan.minutes*60000)
+    sharedBudget=fromLink
+  }
   function previewReply(minutes) {
     showDelay(minutes)
     if (active || sharedBudget) labelTimer()
@@ -348,8 +385,7 @@ export function mountCoffee() {
     if ($('.cf-ended')) {
       markWalk(null)
       currentWeek()
-      estimatedAt=Date.now()
-      keepDeadline=false
+      estimate()
     }
     picker=null
     requests.reset()
@@ -360,8 +396,7 @@ export function mountCoffee() {
     const before=chosen()
     const lockedStore=!changedPlace && (kind==='time' || kind==='tune')?manual?.store:chosenStore
     if (plan.minutes!==next.minutes || kind==='save_use') {
-      estimatedAt=Date.now()
-      keepDeadline=false
+      estimate()
       sharedBudget=false
     }
     const paired=invite && next.station===plan.station && [invite.a.exit,invite.b.exit].includes(next.exit)
@@ -433,10 +468,10 @@ export function mountCoffee() {
     const later=changeAt>delay?changeAt-delay:0
     const windowHint=later?' '+(delay?'추가 ':'')+later+'분 뒤에는 '+(minutes===later+row.need?'바로 출발해야 해요.':(minutes-later-row.need)+'분 여유예요.'):''
     const now=Date.now()
-    const deadline=estimatedAt+from.minutes*60000
+    const deadline=meetingEnd()
     const late=now>deadline-row.need*60000
     const elapsed=now-(estimatedAt+delay*60000)
-    const check=!request && (elapsed>=30000 || (elapsed>0 && (late || keepDeadline)) || now<estimatedAt)
+    const check=!request && (elapsed>=30000 || (elapsed>0 && (late || lockedEnd)) || now<estimatedAt)
     const left=remaining({turn:deadline,end:deadline},now).label
     const info=request?`<span data-sent-left></span> / 왕복 ${row.need}분${alt}`:
       check?`약도 열 때 ${left} 남음, 왕복 ${row.need}분. ${late?'시간이 부족해요. ':''}처음 약속 ${clock(deadline)}.${alt}`:
@@ -474,12 +509,13 @@ export function mountCoffee() {
     // can overlap. Never reset the original deadline on a stale route.
     const now=Date.now()
     const elapsed=(plan.minutes-next.minutes)*60000
-    const planned=estimatedAt+elapsed
-    const anchor=now<estimatedAt?estimatedAt:Math.min(planned,now)
+    const planned=meetingEnd()-next.minutes*60000
+    const anchor=elapsed?Math.max(estimatedAt,Math.min(planned,now)):estimatedAt
+    const end=elapsed?anchor+next.minutes*60000:meetingEnd()
+    const preserve=lockedEnd || elapsed || now>end-row.need*60000
     const fromLink=sharedBudget
     apply(next,'choose',row.store)
-    estimatedAt=anchor
-    if (elapsed || now>anchor+(next.minutes-row.need)*60000) keepDeadline=true
+    if (preserve) estimate(anchor,end)
     sharedBudget=fromLink
     emit('route_go')
     startClock(elapsed && now>planned && now-planned<30000?'original':'',now)
@@ -654,6 +690,11 @@ export function mountCoffee() {
     const old=weekly(meta.previous),now=weekly(data)
     return {old,now,change:meta.previous && old?.store!==now?.store}
   }
+  function clearComparison() {
+    const comparison=$('.cf-shift')
+    comparison.textContent=''
+    comparison.removeAttribute('data-late')
+  }
   function savedLabel() {
     const entries=listSaved()
     const n=entries.filter(p=>savedPreview(p).change).length
@@ -667,12 +708,11 @@ export function mountCoffee() {
     quick.hidden=!!invite || !!saved && snapshotKey(saved)===snapshotKey({plan,store:storeToSave(),fixed})
     quick.querySelector('span').textContent=saved?'평소 '+saved.plan.minutes+'분 복원':'평소 '+plan.minutes+'분 저장'
     quick.setAttribute('aria-label',placeName(plan)+' '+quick.querySelector('span').textContent)
+    clearComparison()
     if (active || $('.cf-running')) return
     const comparison=$('.cf-shift')
     const heading=$('.cf-setup h1')
     heading.textContent=coffeeQuestion(!!$('.rt-board:not(.rt-short)'))
-    comparison.textContent=''
-    comparison.removeAttribute('data-late')
     const weekly=$('.rt-new')
     if (weekly) weekly.hidden=false
     const short=$('.cf-ticket[data-fit=false] .cf-outcome')
@@ -762,6 +802,7 @@ export function mountCoffee() {
   }
   // While a timer runs, only the live clock should say how much time is left.
   function labelTimer() {
+    if (active) clearComparison()
     if (timedRoute()) {
       $('.cf-setup h1').textContent='출발할 때 정한 약속'
       labelBudget()
@@ -783,6 +824,7 @@ export function mountCoffee() {
     }
   }
   function showEnded(end,pick,week) {
+    clearComparison()
     $('.cf-setup h1').textContent='출발할 때 정한 약속'
     $('#cf-budget').textContent='설정 시간'
     $('#cf-result').innerHTML=`<section class="cf-ticket cf-running cf-ended">
@@ -844,8 +886,7 @@ export function mountCoffee() {
       if (resume && resume.textContent!=='복귀 시계 보기') resume.textContent='복귀 시계 보기'
     }
     if (now>=timer.end+300000) {
-      estimatedAt=now
-      keepDeadline=false
+      estimate(now)
       forgetClock()
       if (modal.open && $('#cf-ticking')) modal.close()
       clearClock(true)
@@ -927,7 +968,7 @@ export function mountCoffee() {
     const initial=clock(deadline)
     const time=remaining({turn:deadline,end:deadline},now).label
     const text=deadline<=now?'처음 잡은 약속 시각이 지났어요.':
-      '확인 창을 열 때 남은 시간 '+time+'. '+branchLink(picked)+'까지 다녀오려면 '+picked.need+'분이 필요해요.'
+      '확인 창을 열 때 남은 시간 '+time+'. '+branchLink(picked)+'까지 다녀오려면 '+picked.need+'분이 필요해요.'+(fits?'':' 지금 출발하면 늦어요.')
     const keep=fits?buttons('original',initial+'까지 시간 재기','cf-main'):
       minutes>=3?buttons('recalculate',minutes+'분으로 다시 계산','cf-main'):''
     open('약속 시각이 맞나요?',`<p>처음 계산한 약속은 <b>${initial}</b>예요.</p>
@@ -945,6 +986,7 @@ export function mountCoffee() {
     emit('time_check')
   }
   function rememberClock(timer,pick) {
+    estimate(timer.start)
     rawClock=JSON.stringify(timer)
     sessionOnly=!put(timerKey,rawClock)
     if (!sessionOnly) put(scopeKey,fixed?scopeOf(timer):null)
@@ -991,20 +1033,25 @@ export function mountCoffee() {
       emit('time_check')
       return
     }
-    const budget=revisitTime(plan,estimatedAt,now)
+    const {route,at}=meeting(now)
+    const budget=revisitTime(route,at,now)
     if (mode==='recalculate') {
       if (budget.minutes<3) {confirmMinutes(picked,budget,now);return}
+      if (now<estimatedAt) {confirmMinutes(picked,budget,now);return}
       apply({...plan,minutes:Math.min(45,budget.minutes)},'time')
+      estimate(now,budget.deadline)
       return
     }
-    const original=mode==='original' || (keepDeadline && mode!=='fresh')
+    const original=mode==='original' || (lockedEnd && mode!=='fresh')
     const tooLate=budget.minutes<picked.need || now<estimatedAt
-    if ((original && tooLate) || (!mode && budget.check)) {
+    if (mode!=='fresh' && (tooLate || (!mode && now-estimatedAt>=30000))) {
       confirmMinutes(picked,budget,now)
       return
     }
-    const timer=beginWalk(data,plan,picked,now,picked.brand.top?focus:picked.brand.id,original?budget.deadline:undefined)
+    const timed=original?route:plan
+    const timer=beginWalk(data,timed,picked,now,picked.brand.top?focus:picked.brand.id,original?budget.deadline:undefined)
     if (!timer) return
+    if (timed!==plan) apply(timed,'choose',picked.store)
     sharedBudget=false
     rememberClock(timer,picked)
     emit('go')
@@ -1012,8 +1059,7 @@ export function mountCoffee() {
   }
   function stop() {
     if (sessionOnly || rawClock===get(timerKey)) {
-      estimatedAt=Date.now()
-      keepDeadline=false
+      estimate()
       forgetClock()
       clearClock()
       rawClock=null
@@ -1080,7 +1126,7 @@ export function mountCoffee() {
       for (const node of [$('#cf-result'),$('#cf-details')]) node.inert=invalid
     }
     function editMinutes() {
-      if (!editing) editing={plan,estimatedAt,keepDeadline,sharedBudget,changed,delay:previewDelay(),
+      if (!editing) editing={plan,estimatedAt,lockedEnd,sharedBudget,changed,delay:previewDelay(),
         href:location.href,state:history.state,notice:$('#cf-notice').textContent}
       const n=readMinutes()
       invalidMinutes(n===null)
@@ -1098,7 +1144,7 @@ export function mountCoffee() {
           apply(old.plan,'time')
         }
         if (old.delay!==previewDelay()) previewReply(old.delay)
-        ;({estimatedAt,keepDeadline,sharedBudget,changed}=old)
+        ;({estimatedAt,lockedEnd,sharedBudget,changed}=old)
         notify(old.notice)
         try {
           history.replaceState(old.state,'',old.href)
@@ -1204,12 +1250,7 @@ export function mountCoffee() {
         // Replace the preview first so a new time cannot be counted twice.
         const delay=previewDelay()
         if (!delay || plan.minutes-delay<3) break
-        const at=estimatedAt,fromLink=sharedBudget
-        showDelay(0)
-        apply({...plan,minutes:plan.minutes-delay},'time')
-        estimatedAt=Math.min(at+delay*60000,Date.now())
-        keepDeadline=true
-        sharedBudget=fromLink
+        applyWait({...plan,minutes:plan.minutes-delay},'time')
         const panel=$('#cf-details [data-cf-panel=why]')
         panel.open=true
         const header=panel.querySelector('summary')
@@ -1234,15 +1275,18 @@ export function mountCoffee() {
           currentWeek()
           apply(plan)
         } else placeStatus()
-        estimatedAt=Date.now()
-        keepDeadline=false
+        estimate()
         notify('새 약속까지 남은 시간을 정하세요. 이미 보낸 링크의 시각은 바뀌지 않아요.')
         $('#cf-minutes').focus()
         break
       case 'ask':
         if (active) {showClock(true);break}
         if (reply && !changed) requests.receive(data,reply)
-        else requests.ask(data,plan,manual?.store??null,fixed,estimatedAt,keepDeadline)
+        else {
+          const {route,at}=meeting(Date.now())
+          const store=route===plan?manual?.store:chosen()?.store
+          requests.ask(data,route,store??null,fixed,at,!!lockedEnd)
+        }
         break
       case 'read-reply':requests.receive(data,reply);break
       case 'reversals':
@@ -1250,7 +1294,7 @@ export function mountCoffee() {
         emit('reversals')
         break
       case 'flip':
-        apply({...plan,station:Number(station),exit,minutes:plan.minutes-Number(b.dataset.delay)},'flip',Number(store))
+        applyWait({...plan,station:Number(station),exit,minutes:plan.minutes-Number(b.dataset.delay)},'flip',Number(store))
         notify('답장에 쓴 '+b.dataset.delay+'분을 뺐어요. '+placeName(plan)+'에서 '+plan.minutes+'분 남았어요.')
         break
       case 'here-route': {
@@ -1417,8 +1461,7 @@ export function mountCoffee() {
       case 'finish-plan':
         if (active && !$('.cf-ended')) stop()
         if (!active || $('.cf-ended')) {
-          estimatedAt=Date.now()
-          keepDeadline=false
+          estimate()
           currentWeek()
           apply(plan,'reset')
           $('#cf-minutes').focus()
