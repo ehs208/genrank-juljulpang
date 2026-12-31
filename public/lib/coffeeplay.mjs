@@ -122,11 +122,12 @@ export function mountCoffee() {
   const currentSent=reply===undefined && sentReply(data,openedAt)
   const oldSent=reply===undefined && !currentSent && earlier && sentReply(earlier,openedAt)
   const sent=currentSent || oldSent
-  const ongoing=!sent && running && (atHome || incoming===coffeeLink(running.timer.plan,running.timer.store))?running:null
-  const carried=readCoffeeUpdate(meta,!!(incoming || ongoing || sent))
+  // An ended visit owns its result even while another tab times the same route.
   const mark=history.state?.coffeeEnd
-  const ended=!running && !sent && !carried && reply===undefined && mark?.page===incoming &&
+  const ended=!sent && reply===undefined && mark?.page===incoming &&
     Number.isSafeInteger(mark.end) && mark.end>0 && openedAt>=mark.end+300000 && readCoffeeLink(mark.route)
+  const ongoing=!sent && !ended && running && (atHome || incoming===coffeeLink(running.timer.plan,running.timer.store))?running:null
+  const carried=readCoffeeUpdate(meta,!!(incoming || ongoing || sent || ended))
   // Check a dated link against its own edition, including after a weekly
   // change. A plan without a dated link still opens the current answers.
   if (earlier && !reply) {
@@ -680,7 +681,7 @@ export function mountCoffee() {
     const coffeeEnd=timer?{page:location.hash,route:coffeeLink(timer.plan,timer.store),ref:timer.ref,end:timer.end}:null
     try {history.replaceState({...history.state,coffeeEnd},'')} catch {}
   }
-  const sameWalk=()=>active && !reply && !$('.rt-sent') && sameDoor(active.timer.plan,plan) &&
+  const sameWalk=()=>active && !reply && !$('.rt-sent,.cf-ended') && sameDoor(active.timer.plan,plan) &&
     ['minutes','order','speed','spare'].every(key=>plan[key]===active.timer.plan[key]) && active.timer.store===chosen()?.store
   function timedRoute() {
     if (!sameWalk()) return false
@@ -739,6 +740,7 @@ export function mountCoffee() {
     sessionOnly=false
     if ($('#cf-resume')) {
       $('#cf-resume').remove()
+      if ($('.cf-ended')) return
       if (ended) {
         showEnded(ended.timer.end,ended.pick,ended.data)
         return
@@ -851,7 +853,7 @@ export function mountCoffee() {
     if (rawClock===raw && tickId) {updateClock();return}
     const reopened=modal.open && !!$('#cf-ticking')
     if (reopened) modal.close()
-    clearClock(!raw && active && Date.now()>=active.timer.end+300000)
+    clearClock(active && Date.now()>=active.timer.end+300000)
     rawClock=raw
     active=resume(raw)
     if (active) {syncScope();resumeClock(reopened)}
@@ -953,6 +955,7 @@ export function mountCoffee() {
   }
   build()
   if (sent) {requests.watch(data,sent);emit('sent_resume')}
+  if (ended) showEnded(mark.end,manual,data)
   readExisting()
   if (ended && !active) {
     const stale=readWalk(rawClock,[data],mark.end)
@@ -961,7 +964,6 @@ export function mountCoffee() {
       if (get(scopeKey)===scopeOf(stale.timer)) put(scopeKey,null)
       rawClock=null
     }
-    showEnded(mark.end,manual,data)
   }
   if (sharedBudget) labelTimer()
   if (reply) requests.receive(data,reply)
@@ -1343,8 +1345,8 @@ export function mountCoffee() {
         if (active) open('출구부터 카페까지',directions(active.timer.plan,active.pick,active.data,false))
         break
       case 'finish-plan':
-        if (active) stop()
-        if (!active) {
+        if (active && !$('.cf-ended')) stop()
+        if (!active || $('.cf-ended')) {
           estimatedAt=Date.now()
           keepDeadline=false
           currentWeek()

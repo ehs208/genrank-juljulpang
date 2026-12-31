@@ -236,7 +236,12 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const note=area.querySelector('[data-rt=limit]')
     note.textContent=now<start?'기기 시각을 확인해 주세요.':other?'약속 시각은 그대로예요. 남은 곳만 다시 물어보세요.':any?
       (session.id===null?'시간이 지나면 그 카페는 고를 수 없어요.':'시간 안에 출발해야 해요.'):'처음 마감은 바뀌지 않아요.'
-    if (!any && !other && !local && now>=start) clearInterval(interval)
+    if (!any && !other && !local && now>=start) {
+      clearInterval(interval)
+      const remaining=start+session.plan.minutes*minute-now
+      if (remaining>0) interval=setTimeout(update,remaining)
+      else $('#cf-dialog-name').textContent='약속이 끝났어요'
+    }
   }
   function show(data,request,mode) {
     stop()
