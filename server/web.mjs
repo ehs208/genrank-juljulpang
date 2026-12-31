@@ -16,7 +16,7 @@ const publicNames = new Set([
   'index.html', 'style.css', 'tape.css', 'trip.css', 'coffee.css', 'app.mjs', 'icon.svg', 'sail.svg', 'cup.svg', 'jua.woff2', 'jua.txt',
   ...['start', 'article', 'catalog', 'game', 'draw', 'sound', 'music', 'view', 'http', 'art', 'share', 'insights',
     'effects', 'levels', 'storage', 'choice', 'duet', 'duetview', 'chorus','trio','trioart','trioview','needle','needleview','players','pairs','pairview','bluff','bluffview','ranks','pressing','tape','tapeart','tapeview','tapegame','itinerary','tapeletter','recount','second','tapeplayer','tapesound','beat','beatview','usage',
-    'platforms','coffeestops','exitwalks','roundtrip','coffeeview','coffeeplay','street','coffeesample','rail','meet','meetplay','meetview','meetproof','meetstudy','metroart',
+    'platforms','coffeestops','exitwalks','roundtrip','coffeeview','coffeeplay','replytime','replyview','replyplay','street','coffeesample','rail','meet','meetplay','meetview','meetproof','meetstudy','metroart',
     'play','trip','tripcheck','tripreply','tripcount','tripplay','tripview','tripevidence','tripweeks','inviteqr','postcard','crossing','ferry','ballot','contrast',
     'outing','outingart','outingdata','outingview'].map(name => 'lib/' + name + '.mjs')
 ])

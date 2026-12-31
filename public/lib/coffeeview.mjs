@@ -1,3 +1,5 @@
+import {localReversals} from './replytime.mjs'
+import {ticket} from './replyview.mjs'
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
 import {stationName} from './rail.mjs'
@@ -6,9 +8,10 @@ import {coffeeMark,street,twoShops,pathSketch,twoWays} from './street.mjs'
 import {sign} from './metroart.mjs'
 
 const outside=(url,text,extra='')=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${extra}>${text}</a>`
-export function brandLink(b) {
+export function brandLink(b,label='') {
+  if (typeof label!=='string') label=''
   const name=esc(chainName(b.name))
-  return outside(b.page || questionPages.cafe,name+sign('go'),`data-cf-link="source" aria-label="${name} ${b.page?'브랜드':'질문'} 원문"`)
+  return outside(b.page || questionPages.cafe,(label?esc(label):name)+sign('go'),`data-cf-link="source" aria-label="${name}${label?' '+esc(label):''} ${b.page?'브랜드':'질문'} 원문"`)
 }
 export function branchLink(row) {
   const b=row.brand
@@ -32,9 +35,10 @@ function placeButtons(plan) {
     <button type="button" data-cf="exit" aria-haspopup="dialog" aria-label="출구 바꾸기, ${plan.exit}번 출구">${plan.exit}번 출구 ${sign('drop')}</button>
   </div>`
 }
-export function cfHead(meta,plan) {
+export const coffeeQuestion=asking=>asking?'커피 사기 전, 답장 언제까지?':'커피 사 올 시간 될까?'
+export function cfHead(meta,plan,asking=false) {
   const focus=meta.current.brands.find(b=>b.id===meta.landing.focus)
-  const label=focus?esc(focus.name)+' 사 올 시간 될까?':'커피 사려면 몇 번 출구?'
+  const label=focus?esc(focus.name)+' 사 올 시간 될까?':meta.landing.kind==='home'?coffeeQuestion(asking):'커피 사려면 몇 번 출구?'
   const unavailable=focus && !outAndBack(meta.current,breakFor(meta.current,focus.id),focus.id).rows.length
   const lead=meta.landing.kind==='category'?'먹거리와 커피':meta.landing.kind==='question'?meta.current.question:''
   return `${lead?`<p class="cf-kicker">${esc(lead)}</p>`:''}
@@ -187,12 +191,12 @@ function twoChoices(invite,plan) {
     <div id="cf-answer-note" role="status"></div>`
 }
 
-export function cfResult(meta,plan,result,manual=null,invite=null) {
+export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false) {
   const d=meta.current
   const {pick,closest,focus}=result
   const chosen=manual || pick || closest
   const extra=manual?null:furtherChoice(d,plan,result)
-  const switchExit=manual?null:otherExit(d,plan,result)
+  const switchExit=manual || fixed?null:otherExit(d,plan,result)
   const choices=availableExits(plan.station)
   const reset=`<a data-cf-link="home" href="${esc(meta.root)}">첫 화면으로</a>`
   if (!chosen) {
@@ -206,11 +210,16 @@ export function cfResult(meta,plan,result,manual=null,invite=null) {
   }
   const fits=chosen.fits
   const instead=manual && !fits && !invite && !focus && pick
-  const detour=!fits && !invite && !focus && !pick && fallbackTrip(d,plan,chosen)
+  const detour=!fixed && !fits && !invite && !focus && !pick && fallbackTrip(d,plan,chosen)
   const pair=switchExit?.same && pick && !focus && result.leader!==pick
   const cross=pair && crossing(d,plan,pick,result.leader,switchExit)
   const comparison=manual || pair?null:alternative(result)
+  const menu=!invite && !focus && fits && meta.landing.kind==='home'?
+    ticket(meta,plan,manual?.store,cross && switchExit,brandLink,source,fixed):''
+  const unlock=fixed && !menu?`<div class="rt-origin"><span>${esc(plan.exit)}번에서만 출발</span>
+    <button type="button" data-cf="fixed-exit">다른 출구도 보기</button></div>`:''
   return `<div class="cf-ticket" data-fit="${fits}">
+      ${unlock}
       <div class="cf-line">
         <div><div class="cf-outcome">${finding(d,plan,chosen,manual || focus,cross)}</div>
         <h2>${titleShop(chosen)}</h2></div>
@@ -226,20 +235,20 @@ export function cfResult(meta,plan,result,manual=null,invite=null) {
       ${detour?`<div class="cf-today">${branchLink(detour)}<strong>${detour.exit}번 ${detour.need}분</strong></div>
         <small class="cf-transfer">출구를 바꿀 수 있다면요. 출구 간 이동은 별도예요.</small>`:''}
       <div class="cf-links">
-        <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} 길 보기</button>
+        <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} ${menu?plan.exit+'번 ':''}길 보기</button>
         ${fits?`<button type="button" class="cf-main" data-cf="go">${clockAction(chosen)}</button>`:
           instead?`<button type="button" class="cf-main" data-cf="today" data-store="${instead.store}">오늘만 바꾸기 ${sign('next')}</button>`:
           detour?`<button type="button" class="cf-main" data-cf="detour" data-exit="${detour.exit}" data-store="${detour.store}">${manual?'오늘만 '+detour.exit+'번에서':detour.exit+'번에서 비교'} ${sign('next')}</button>`:
           chosen.need<=45?`<button type="button" class="cf-main" data-cf="set" data-minutes="${chosen.need}">${chosen.need}분이면? ${sign('next')}</button>`:
           `<button type="button" class="cf-main" data-cf="tune">시간 조건 바꾸기</button>`}
       </div>
-      <div class="cf-note">${source(d)}</div>
+      ${menu?'':'<div class="cf-note">'+source(d)+'</div>'}
       <noscript>${storeMap(chosen,'지도에서 지점 확인')}</noscript>
       ${focus?`<a href="${esc(meta.root)}" data-cf-link="all">다른 카페도 비교하기</a>`:''}
       ${manual?'<button type="button" data-cf="reset">처음 추천으로 돌아가기</button>':''}
       ${!manual && !pair && !detour && switchExit && choices.length>1?exitOffer(switchExit,plan,result.leader):''}
     </div>
-    <div class="cf-visual${invite?' cf-proposal':''}">${invite?twoChoices(invite,plan):cross?shopSigns(plan,pick,switchExit):street(plan.exit,chosen.metres,fits?'ready':'late')}</div>`
+    ${menu || `<div class="cf-visual${invite?' cf-proposal':''}">${invite?twoChoices(invite,plan):cross?shopSigns(plan,pick,switchExit):street(plan.exit,chosen.metres,fits?'ready':'late')}</div>`}`
 }
 
 function exitOffer(next,plan,leader) {
@@ -326,10 +335,17 @@ export function cfDetails(meta,plan,r,selected) {
     ${meta.archive?'<p>질문이나 측정 방식이 달라져 이번 주 결과만 보여 드려요.</p>':''}
     <div id="cf-survey" aria-live="polite"></div>${source(d)}
   </details>`
+  const flips=r.focus?[]:localReversals(d,plan)
+  const example=flips[0]
+  const discovery=example?`<details><summary>답장을 2분 기다리면 달라지는 출구 ${flips.length}곳 ${sign('drop')}</summary>
+    <p>${stationName(example.station)} ${example.exit}번 출구에서 ${plan.minutes}분이 남았다면, AI가 1위로 추천한 ${brandLink(example.before.brand)}도 다녀올 수 있어요.
+    2분 뒤에는 ${plan.minutes-2}분만 남아요. 왕복 ${example.before.need}분인 이곳 대신 왕복 ${example.after.need}분인 ${brandLink(example.after.brand)}에 갈 수 있어요.</p>
+    <p>같은 출구에서 주문과 여유를 포함해 계산했어요. 지금은 1위에 갈 수 있어도 2분 뒤엔 2위나 3위만 가능한 출구만 셌어요.</p></details>`:''
   const choices=`<details class="cf-info" data-cf-panel="why"><summary>${r.focus?'이 브랜드의 추천 순위':'AI가 추천한 카페 비교'} ${sign('drop')}</summary>
     <p>${outside(questionPages.cafe,'“'+esc(d.question)+'”&nbsp;'+sign('go'),'data-cf-link="source"')}</p>
     ${source(d)}
     <p>${r.focus?'해당 브랜드의 순위와 지점만 봐요.':'각 답의 3위까지 살펴봐요. 제시간에 올 수 있는 곳 중 1위 표, 3위 안에 든 횟수, 최고 순위, 거리 순으로 골라요. 다 늦으면 4~6위도 따로 찾아요.'}</p>
+    ${discovery}
     ${r.focus?'':serviceAnswers(d,plan)}
     <ol class="cf-list">${r.rows.map(row=>walkRow(row,plan,selected)).join('')}</ol>
     ${!r.focus && selected && !selected.brand.top?`<p>직접 범위를 넓혀 고른 매장, ${storeText(selected)} (${high(selected.brand,d)})</p>`:''}
@@ -357,16 +373,17 @@ export function cfDetails(meta,plan,r,selected) {
     <noscript><p>역과 시간 변경, 타이머는 자바스크립트가 필요해요. 추천 순위와 지점은 여기에서 확인할 수 있어요.</p><a href="${meta.landing.kind==='home'?'':root}#tape">첫 곡 문제 풀기</a></noscript>
   </nav>`
 }
-export function coffeePage(meta,plan=breakFor(meta.current,meta.landing.focus),r=outAndBack(meta.current,plan,meta.landing.focus),manual=null,invite=null) {
-  return `<div class="coffee">
+export function coffeePage(meta,plan=breakFor(meta.current,meta.landing.focus),r=outAndBack(meta.current,plan,meta.landing.focus),manual=null,invite=null,fixed=false) {
+  const markup=cfResult(meta,plan,r,manual,invite,fixed)
+  return `<div class="coffee"${meta.landing.kind==='home'?' data-coffee-home':''}>
     <header class="cf-header">
       <a class="cf-brand" data-cf-link="home" data-cf-keep href="${esc(meta.root)}">${coffeeMark}행선지</a>
       <button type="button" data-tr-check class="tr-delay" hidden></button>
-      <button type="button" data-cf="saved" aria-haspopup="dialog">${sign('save')} <span>출구와 단골 저장<small>늦는 날엔 다른 곳도 찾아요</small></span></button>
+      <button type="button" data-cf="saved" aria-haspopup="dialog">${sign('save')} <span>출구와 단골 저장<small>다음엔 시간만 바꿔요</small></span></button>
     </header>
+    <div class="cf-setup">${cfHead(meta,plan,markup.includes('class="rt-board"'))}</div>
     <div id="cf-notice" role="status" hidden></div>
-    <div class="cf-setup">${cfHead(meta,plan)}</div>
-    <div id="cf-result">${cfResult(meta,plan,r,manual,invite)}</div>
+    <div id="cf-result">${markup}</div>
     <div id="cf-details">${cfDetails(meta,plan,r,manual||r.pick)}</div>
     <dialog id="cf-dialog" aria-labelledby="cf-dialog-name"></dialog>
   </div>`

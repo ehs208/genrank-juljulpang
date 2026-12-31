@@ -392,3 +392,172 @@ html:not([data-trip-ready]) .coffee button[data-cf=other],
 html:not([data-trip-ready]) .coffee button[data-cf=choose],
 html:not([data-trip-ready]) .coffee [data-cf=saved],
 html:not([data-trip-ready]) .coffee .cf-range{display:none}
+
+/* A coffee order stays open only until the walk has to begin. */
+.rt-board{order:-1;min-width:0}
+.rt-slip{
+  display:flex;align-items:stretch;background:#f2ecda;isolation:isolate;
+  border-radius:16px 16px 0 0;overflow:hidden;color:#173530
+}
+.rt-option{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;background:#ffe1ae;position:relative}
+.rt-option+.rt-option{background:#d1eee0}
+.rt-option+.rt-option::before{
+  content:"";position:absolute;inset:0 auto 0 -1px;border-left:2px dashed #34594948
+}
+#trip .coffee .rt-option button{
+  width:100%;font-weight:800;font-size:clamp(16px,4.7vw,21px);letter-spacing:-.05em;
+  margin:5px auto 1px;padding:0 3px;color:#153b35;position:relative;z-index:1
+}
+.rt-exit{background:#193d39;color:#fffaf0;border-radius:5px;letter-spacing:-.02em;padding:4px 6px;font-weight:730;font-size:.86em}
+.rt-drawing{display:flex;align-items:center;flex-direction:column}
+.rt-drawing svg{width:100%;max-height:clamp(102px,14vh,139px);max-width:156px}
+.rt-wait{display:flex;align-items:baseline;justify-content:center;gap:3px;letter-spacing:-.04em;font-size:18px;font-weight:720;margin-top:3px;line-height:1.1}
+.rt-wait strong{font-size:36px;font-weight:850;letter-spacing:-.055em}
+.rt-source{display:flex;justify-content:center;align-items:center;gap:5px;font-size:13px;letter-spacing:-.035em;font-weight:580}
+#trip .coffee .rt-source a[data-cf-link=source]{color:#183b36;text-decoration-thickness:1px;text-underline-offset:3px}
+#trip .rt-board .rt-ask{background:#104d44;color:white;width:100%;border-radius:0 0 16px 16px;padding:16px 10px;font-size:19px;font-weight:750;letter-spacing:-.028em}
+#trip .rt-board .rt-find{color:var(--forest);width:100%;font-size:clamp(13px,3.84vw,16px);font-weight:695;letter-spacing:-.027em;margin-top:6px}
+#trip .rt-board .rt-find .me-icon{width:15px}
+.rt-board .cf-source{margin:0;border-top:1px solid var(--line)}
+#trip .coffee:has(.rt-board) .cf-ticket{border-top:1.5px solid var(--ink);padding-block:13px 0}
+#trip .coffee:has(.rt-board) .cf-links .cf-main{background:transparent;border:1px solid var(--forest);color:var(--forest)}
+#trip .coffee:has(.rt-board) .cf-links .cf-main small{color:var(--forest)}
+#trip .rt-deadline{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;justify-content:space-between}
+.rt-deadline b{font-size:16px}
+.rt-choice{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 6px;border-top:1px dashed #729188;padding:15px 0}
+.rt-choice output{font-size:clamp(25px,7.8vw,34px);font-weight:800;color:var(--forest);letter-spacing:-.04em}
+#trip .rt-choice .cf-main{grid-column:1/-1;width:100%;font-weight:710}
+#trip .rt-live .cf-main:disabled{background:#deded7;color:#494d49;border-color:transparent;cursor:default}
+.rt-choice.rt-done output{color:var(--rust);font-size:22px}
+#trip .rt-live [data-rt=copy]{width:100%;font-weight:750}
+#trip .rt-live [data-rt=status]:not(:empty){margin-top:12px;font-weight:675;color:var(--forest)}
+#trip .rt-live textarea{width:100%;display:block;background:white;color:var(--ink);font:inherit}
+#trip .rt-live small,#trip .rt-evidence small{margin-top:4px;word-break:keep-all}
+#trip .rt-live>small{margin-top:15px}
+#trip .rt-choice a[data-cf-link=source],#trip .rt-evidence a[data-cf-link=source]{font-weight:720}
+#trip .rt-reverse{border-top:1px solid var(--line);padding:4px 0}
+#trip .rt-reverse summary{font-size:19px;font-weight:730;display:flex;align-items:center;justify-content:space-between;min-height:46px;cursor:pointer}
+#trip .rt-evidence{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:8px}
+#trip .rt-evidence b{color:var(--forest);font-size:15px;flex:none}
+#trip .rt-evidence small{display:block}
+#trip .rt-evidence:first-of-type b{color:var(--rust)}
+#trip .rt-reverse button,#trip [data-cf=read-reply]{background:#e0eee7;font-size:16px;font-weight:675;color:var(--forest);width:100%;margin:6px 0 12px}
+@media(max-width:859px) {
+ .coffee:is([data-coffee-home],:has(.rt-board)) .cf-setup{padding:14px 0 9px}
+ .coffee:is([data-coffee-home],:has(.rt-board)) .cf-time,.coffee:is([data-coffee-home],:has(.rt-board)) .cf-location{margin-top:8px}
+}
+@media(max-height:755px),(max-width:359px){
+ .rt-drawing{flex-direction:row;justify-content:center;gap:4px;padding-inline:5px}
+ .rt-drawing svg{width:50%;max-height:83px}
+ .rt-wait{font-size:15px;display:block;text-align:center}
+ .rt-wait strong{display:block;font-size:27px}
+ .rt-source{font-size:12px;flex-wrap:wrap;row-gap:0}
+ #trip .rt-board .rt-ask{font-size:17px;padding:12px 6px}
+ .rt-option button{margin-block:0}
+ #trip .rt-board .rt-find{margin-top:0}
+}
+@media(max-height:480px) and (min-width:550px) and (max-width:859px){
+ #cf-result>.rt-board{grid-column:2;grid-row:2/6;min-width:0}
+ #cf-result:has(.rt-board)>.cf-ticket{grid-column:1;grid-row:auto}
+ .rt-drawing svg{width:45%;max-height:52px}
+ .rt-wait strong{font-size:25px}
+ .rt-wait,.rt-source{font-size:13px}
+ #trip .coffee .rt-option button{font-size:15px;margin:0}
+ .coffee:is([data-coffee-home],:has(.rt-board)) .cf-setup{padding:0}
+}
+@media(scripting:none){
+ .rt-slip{border-radius:16px}
+ .rt-option::before{display:none}
+ .rt-source{font-size:14px;flex-wrap:wrap;padding:4px}
+}
+
+.rt-wait span{font-size:15px;line-height:1.17;text-align:left}
+.rt-wait{align-items:center;gap:5px}
+.rt-source a{font-weight:680}
+#trip .coffee:has(.rt-board) .cf-ticket{display:flex;flex-direction:column}
+#trip .coffee:has(.rt-board) .cf-ticket>.cf-links{order:-1;margin-top:0;margin-bottom:15px;grid-template-columns:1.05fr 1.75fr}
+#trip .coffee:has(.rt-board) .cf-ticket>.cf-links button{padding-inline:3px}
+@media(max-width:859px){
+ #trip .coffee:has(.rt-board) .cf-ticket{padding-top:8px}
+}
+@media(max-height:755px),(max-width:359px){
+ .rt-source{font-size:12px;gap:0 3px}
+ .rt-wait span{font-size:13px}
+
+ .rt-wait{flex:none;display:flex;flex-direction:column;align-items:start}
+ .rt-wait strong{align-self:center}
+ .rt-drawing{gap:1px;padding:0 2px}
+ .rt-drawing svg{width:45%}
+ #trip .coffee:has(.rt-board) .cf-ticket>.cf-links button{font-size:15px;min-height:46px}
+}
+@media(max-height:600px) and (max-width:549px){
+ #trip .coffee:is([data-coffee-home],:has(.rt-board)) .cf-setup{padding:6px 0 4px}
+ #trip .coffee:is([data-coffee-home],:has(.rt-board)) .cf-header{min-height:44px}
+ .rt-drawing svg{max-height:65px}
+ .rt-wait{gap:0}
+ .rt-option .rt-source{min-height:40px}
+ #trip .coffee .rt-option button{margin:0}
+}
+@media(max-height:480px) and (min-width:550px) and (max-width:859px) {
+ .rt-source{display:flex;flex-wrap:wrap;font-size:12px}
+ .rt-source .me-icon{display:none!important}
+ .rt-wait span{font-size:12px}
+ .rt-drawing svg{width:42%}
+ #trip .rt-board .rt-find{line-height:1.2;font-size:13px}
+ #trip .coffee:has(.rt-board) .cf-ticket>.cf-links button{font-size:14px}
+ #trip .coffee:has(.rt-board) .cf-ticket>.cf-links{gap:5px}
+}
+#trip .rt-live [data-rt=available]{display:block;font-size:17px;margin:0 0 6px;color:var(--forest)}
+#trip .rt-live [data-rt=keep][hidden]{display:none}
+#trip .rt-live :is([data-rt=preview],[data-rt=keep]){color:var(--forest);font-size:17px;font-weight:660;text-decoration:underline;text-underline-offset:.23em}
+#trip .rt-home{display:block;text-align:center;padding:8px}
+.rt-home,.coffee>[data-cf=read-reply]{grid-column:1/-1}
+#trip .rt-inbox:not(:has(#cf-dialog[open])) .coffee>:is(.cf-setup,#cf-result,#cf-details),
+#trip .rt-inbox [data-cf=saved]{display:none}
+#trip .rt-live .rt-done [data-rt=choose]:disabled{font-size:14px;min-height:30px;padding-block:3px}
+#trip .rt-live .rt-done [data-rt=choose]:disabled{background:transparent;color:var(--dim)}
+@media(max-height:480px) and (min-width:540px){
+ #cf-dialog:has(.rt-live){width:min(630px,94vw);max-height:96dvh}
+ #cf-dialog:has(.rt-live) .cf-modal-top{padding-block:0}
+ #cf-dialog .rt-live .rt-deadline{margin:0 0 4px}
+ #trip .rt-live .rt-choice{grid-template-columns:1fr auto minmax(130px,30%);padding-block:5px;align-items:center}
+ #trip .rt-choice button.cf-main{grid-column:3;font-size:15px}
+ #trip .rt-live .rt-choice small{margin-top:0}
+ #trip .rt-live[data-mode=make] .rt-choice{grid-template-columns:1fr auto}
+}
+@media(max-width:360px){
+ #trip .rt-live .rt-choice{padding-block:9px;row-gap:4px}
+ #trip .rt-live [data-rt=available]{font-size:16px}
+ #trip .rt-live .rt-deadline{font-size:15px;column-gap:5px}
+ .rt-deadline b{font-size:14px}
+}
+
+#trip .coffee:is([data-coffee-home],:has(.rt-board)) .cf-setup h1{font-size:clamp(22px,7vw,35px)}
+.rt-origin{min-height:44px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 4px;font-size:15px;color:var(--dim);line-height:1.4;font-weight:575;word-break:keep-all}
+#trip .coffee .rt-origin button{font-weight:700;color:var(--forest);font-size:inherit;text-decoration:underline;text-underline-offset:4px}
+.rt-depart{color:var(--dim);font-size:14px;margin-bottom:5px}
+@media(max-width:360px){.rt-origin{font-size:14px}}
+@media(min-height:481px){.coffee:has(.rt-origin) .cf-setup{padding-bottom:0}}
+@media(max-height:480px) and (min-width:540px){
+ #trip .coffee:is([data-coffee-home],:has(.rt-board)) .cf-setup h1{font-size:clamp(19px,3.45vw,26px)}
+ .rt-origin{font-size:13px}
+ #trip .rt-live .rt-depart{margin:0;font-size:13px}
+ .rt-actions:has([data-rt=preview]){display:grid;grid-template-columns:1fr 1.1fr;column-gap:8px;align-items:center}
+ #trip .rt-actions [data-rt=copy]{margin-top:4px}
+ #trip .rt-actions [data-rt=limit]{grid-column:1/-1;grid-row:2;margin:3px 0}
+ #trip .rt-live[data-mode=make] .rt-choice{padding-block:4px}
+ #trip .rt-live[data-mode=make] .rt-choice div small{display:inline;margin-left:8px}
+ #trip .rt-live[data-mode=make] .rt-choice div{word-break:keep-all}
+}
+@media(min-width:360px) and (max-width:549px) and (max-height:610px){
+ #trip .coffee:is([data-coffee-home],:has(.rt-origin)) .cf-setup{padding-block:4px 0}
+ .coffee:has(.rt-origin) .rt-drawing svg{max-height:46px}
+ #trip .coffee:has(.rt-origin) .cf-ticket{padding-top:6px}
+}
+
+#trip .rt-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:0}
+#trip .rt-switch>span,#trip .coffee .rt-switch button{display:grid;align-content:center;text-align:center;min-height:44px;line-height:1.2;border-radius:10px;font-size:15px;text-decoration:none}
+#trip .rt-switch>span{background:#dce9df;color:#103e37;font-weight:740}
+#trip .rt-switch small{font-weight:545;color:#385551;font-size:12px;margin:1px 0 0}
+#trip .coffee .rt-switch button{border:1px solid #66827a}
+@media(max-width:359px),(max-height:480px){#trip .rt-switch>span,#trip .coffee .rt-switch button{font-size:14px}}

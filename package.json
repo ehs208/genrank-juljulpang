@@ -17,6 +17,8 @@
     "test:choice": "node tests/choice-browser.mjs",
     "test:outing": "node tests/outing-browser.mjs",
     "study": "node server/source/meeting-study.mjs",
+    "study:reply": "node server/source/reply-study.mjs",
+    "test:reply": "node tests/reply-browser.mjs",
     "study:coffee": "node server/source/coffee-study.mjs",
     "test:meet": "node tests/meet-browser.mjs",
     "test:coffee": "node tests/coffee-browser.mjs",

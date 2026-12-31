@@ -105,6 +105,11 @@ async function verify(p,d,plan,focus='') {
     if (await pickedExit.count()) {
       assert.equal(await pickedExit.getAttribute('data-exit'),plan.exit)
       assert.equal(await pickedExit.locator('small').textContent(),'편도 '+picked.metres+'m')
+    } else if (await p.locator('.rt-board').count()) {
+      const first=p.locator('.rt-option button').first()
+      assert.equal(await first.getAttribute('data-store'),String(picked.store))
+      assert.ok((await first.getAttribute('aria-label')).includes(plan.exit+'번 출구'))
+      assert.ok((await text(p,'.rt-source')).includes('왕복 '+picked.need+'분'))
     } else if (await p.locator('.cf-stores').count()) {
       const signs=p.locator(q('shop-sign'))
       assert.equal(await signs.count(),2)
@@ -341,7 +346,7 @@ async function returnTrip() {
   const routine=await phone()
   await routine.goto(url)
   await ready(routine)
-  assert.match(await text(routine,q('saved')),/출구와 단골 저장[^]*늦는 날엔/)
+  assert.match(await text(routine,q('saved')),/출구와 단골 저장[^]*다음엔 시간만/)
   await at(routine,'구산','3')
   await hit(routine,'saved')
   assert.match(await text(routine,q('pin')),/컴포즈커피 단골로 저장/)
@@ -351,6 +356,14 @@ async function returnTrip() {
   await ready(next)
   assert.equal(await text(next,'#cf-budget'),'오늘 남은 시간')
   assert.equal(await text(next,'.cf-ticket h2'),'컴포즈커피 구산역점')
+  await next.setViewportSize({width:320,height:568})
+  await next.evaluate(()=>document.fonts.ready)
+  const less=await next.locator(q('less')).boundingBox()
+  for (const minutes of ['9','8','7']) {
+    await next.mouse.click(less.x+less.width/2,less.y+less.height/2)
+    assert.equal(await next.locator('#cf-minutes').inputValue(),minutes)
+    assert.equal(await next.locator('dialog[open]').count(),0)
+  }
   await next.locator('#cf-minutes').fill('8')
   assert.match(await text(next,'.cf-ticket'),/1분 부족[^]*메가커피 구산역점[^]*7분/)
   assert.match(await text(next,q('today')),/오늘만 바꾸기/)
