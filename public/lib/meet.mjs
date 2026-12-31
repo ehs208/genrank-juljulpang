@@ -1,6 +1,7 @@
 // Keep candidates tied to one actual answer set. The branch catalogue
 // cannot create a recommendation, even when it contains a nearer shop.
 import {chainName,coffeeMeta} from './roundtrip.mjs'
+import {sample} from './coffeesample.mjs'
 import {replyBoard,exitSchedule} from './replytime.mjs'
 export {chainName} from './roundtrip.mjs'
 import {chains,cafes,walks,stopEdition} from './coffeestops.mjs'
@@ -16,12 +17,18 @@ const validStation=n=>Number.isInteger(n) && n>=0 && n<stations.length
 export function coffeeWeek(board) {
   const q=board?.questions?.find(x=>x.topic==='cafe' && x.slug===catalog.cafe)
   if (!q) return null
+  const excluded=[]
   const rows=(q.answers || q.lines || []).map(({lane,stops})=>{
     const ranks=stops.filter(s=>Number.isInteger(s.rank) && s.rank>0 && s.rank<=6 &&
       typeof s.name==='string' && s.name.trim() && /^[0-9a-f]{12}$/.test(s.id))
     const picks=ranks.filter(s=>ranks.filter(x=>x.rank===s.rank).length===1)
     return {name:board.services[lane],picks:picks.map(({name,id,rank})=>({name,id,rank}))}
-  }).filter(r=>r.name && r.picks.length)
+  }).filter(row=>{
+    if (!row.name) return false
+    if (new Set(row.picks.map(p=>p.id)).size>=2) return true
+    excluded.push({name:row.name,brand:row.picks[0]?.name,first:row.picks.find(p=>p.rank===1)?.name})
+    return false
+  })
   if (!rows.length || new Set(rows.map(r=>r.name)).size!==rows.length) return null
   const items=new Map()
   for (const row of rows) for (const p of row.picks) {
@@ -46,7 +53,25 @@ export function coffeeWeek(board) {
   }
   brands.sort((a,b)=>b.first-a.first || b.top-a.top || a.ranks[0].rank-b.ranks[0].rank || a.index-b.index)
   const omitted=board.services.filter(name=>name && !rows.some(row=>row.name===name))
-  return {week:board.week,ref:board.reference,version:board.version,question:q.question,rows,brands,omitted}
+  return {week:board.week,ref:board.reference,version:board.version,question:q.question,rows,brands,omitted,...(excluded.length?{excluded}:{})}
+}
+
+// The public question showed one ranked brand in this excluded answer.
+// Match all the comparison ranks, not just the date or the service count.
+// Never feed this observation back into the weekly route calculation.
+export function originalCoffeeVote(data) {
+  if (data.week!=='2026-12-27' || data.version!=='7.3' || data.excluded?.length ||
+      data.omitted?.length!==1 || data.omitted[0]!=='Naver AI Tab') return null
+  const checked=coffeeWeek(sample)
+  if (data.week!==checked.week || data.version!==checked.version || data.question!==checked.question ||
+      data.rows.length!==checked.rows.length || data.brands.length!==checked.brands.length) return null
+  const matches=data.rows.every(({name,picks},i)=>{
+    const row=checked.rows[i]
+    return name===row.name && picks.length===row.picks.length && picks.every(({id,name,rank},j)=>
+      id===row.picks[j].id && name===row.picks[j].name && rank===row.picks[j].rank)
+  })
+  if (!matches || data.brands.some((b,i)=>b.id!==checked.brands[i].id || b.first!==checked.brands[i].first || b.top!==checked.brands[i].top)) return null
+  return {name:'Naver AI Tab',brand:'메가커피',first:'메가커피'}
 }
 
 const eligible=item=>item.index>=0 && !item.ambiguous

@@ -1,7 +1,7 @@
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
 import {stationName,linesAt,stations,directions} from './rail.mjs'
-import {searchHash,chainName,shopTitle,spotName,exitNote,mapUrl,decide,samePlace,shortWalks,waitText,delayLabel,clockText} from './meet.mjs'
+import {searchHash,originalCoffeeVote,chainName,shopTitle,spotName,exitNote,mapUrl,decide,samePlace,shortWalks,waitText,delayLabel,clockText} from './meet.mjs'
 import {sign} from './metroart.mjs'
 import {cafes,walks} from './coffeestops.mjs'
 
@@ -52,7 +52,7 @@ function evidenceRow(item,which) {
 function evidenceCount(data) {
   const omitted=data.omitted || []
   const subject=omitted.length?`자료에 나온 AI ${data.rows.length+omitted.length}곳 중 ${data.rows.length}곳`:`AI ${data.rows.length}곳`
-  const known=data.week==='2026-12-27' && omitted.length===1 && omitted[0]==='Naver AI Tab'
+  const known=originalCoffeeVote(data)
   const reason=known?'네이버 AI탭은 1~6위에 남은 브랜드가 메가커피 하나라 빠졌어요.':
     omitted.length?`${omitted.map(esc).join(', ')} 답은 비교할 순위나 출처 정보가 부족해 빠졌어요.`:''
   return `<p class="me-small">${subject}의 답을 썼어요. 1~6위에서 서로 다른 브랜드를 두 개 이상 확인해야 비교해요. ${reason}</p>`

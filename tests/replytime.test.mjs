@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {surprises} from '../public/lib/replyview.mjs'
+import {questionPages} from '../public/lib/catalog.mjs'
 import {coffeePage,cfResult} from '../public/lib/coffeeview.mjs'
 import {sample} from '../public/lib/coffeesample.mjs'
 import {coffeeWeek} from '../public/lib/meet.mjs'
@@ -270,7 +271,9 @@ test('a ranked answer without a clear first place stays out of the vote denomina
   const week=coffeeWeek(source)
   const html=coffeePage({current:week,landing:{kind:'home'},root:'/'},at('경복궁','1',12))
   assert.match(html,/AI 4곳 중 3곳 1위/)
-  assert.match(html,/AI 답 6개 중 1위를 확인한 답 4개만/)
+  assert.match(html,/답 5개만 비교해요. 1위 표는 4개예요/)
+  assert.doesNotMatch(html,/답 5개의 1위 표는/)
+  assert.doesNotMatch(html,/원문 6개/)
   assert.match(html,/네이버 AI탭[^]*1위가 불분명해 표에서 뺐어요/)
 })
 
@@ -294,7 +297,71 @@ test('one waiting interval uses one time origin and unchanged walking distance s
   const now={...p,minutes:9}
   const urgent=cfResult({current:data,landing:{kind:'home'},root:'/'},now,outAndBack(data,now),null,null,true)
   assert.match(urgent,/1번 왕복 시간 부족[^]*disabled>지금 출발만 가능/)
-  const reach=surprises(data,{...p,minutes:12},()=>'',()=>'',1)
+  const reach=surprises(data,{...p,minutes:12},()=>'',1)
   assert.match(reach,/225m[^<]*같아요/)
   assert.doesNotMatch(reach,/225m에서 225m/)
+})
+
+test('the dated question supplements the original vote count only for the verified comparison',()=>{
+  const render=d=>surprises(d,plan,b=>b.name)
+  const html=render(data)
+  assert.match(html,/원문 6개[^]*컴포즈커피 4표[^]*메가커피 2표/)
+  assert.match(html,/비교한 답 5개[^]*4 대 1/)
+  assert.match(html,/네이버 AI탭[^]*메가커피 1위[^]*브랜드/)
+  assert.match(html,/1~6위[^]*서로 다른 브랜드/)
+  assert.doesNotMatch(html,/1위를 확인한 답/)
+  for (const variant of [{week:'2027-01-03'},{version:'7.4'},{omitted:['Other']},{question:'다른 질문'}]) {
+    assert.doesNotMatch(render({...data,...variant}),/원문 6개|메가커피 2표/)
+  }
+  assert.doesNotMatch(render(withoutService(data,'Gemini 3.5 Flash-Lite')),/원문 6개/)
+  const correction=structuredClone(sample)
+  correction.questions[0].lines[0].stops.pop()
+  assert.doesNotMatch(render(coffeeWeek(correction)),/원문 6개/)
+  const changed=structuredClone(sample)
+  const q=changed.questions[0]
+  q.answers=structuredClone(q.lines)
+  q.lines=q.lines.slice(0,3)
+  assert.match(render(coffeeWeek(changed)),/원문 6개/)
+  const direct=structuredClone(changed)
+  const extra=direct.questions[0].answers
+  extra.push({lane:direct.services.indexOf('Naver AI Tab'),stops:[extra[0].stops[0]]})
+  const measured=render(coffeeWeek(direct))
+  assert.match(measured,/원문 6개[^]*컴포즈커피 5표[^]*메가커피 1표/)
+  assert.doesNotMatch(measured,/메가커피 2표/)
+  q.answers[0].stops[0].name='새 카페'
+  q.answers[0].stops[0].id='112233445566'
+  const revised=render(coffeeWeek(changed))
+  assert.doesNotMatch(revised,/원문 6개|출구 수는 반대/)
+  assert.match(revised,/새 카페 1표[^]*경로 없음/)
+})
+
+test('the initial page and exit counts share a question link beside the first figures',()=>{
+  const home=coffeePage({current:data,landing:{kind:'home'},root:'/'},at('경복궁','1',12))
+  assert.match(home,/data-cf="usual"[^]*평소 12분 저장[^]*data-cf="saved"[^]*>내 출구</)
+  assert.match(home,/data-cf="later"[^]*2분 뒤엔 메가커피/)
+  const why=home.slice(home.indexOf('data-cf-panel="why"'))
+  for (const [html,first] of [[why,'class="rt-votes"'],[surprises(data,plan,b=>b.name),'class="rt-reach-row"']]) {
+    const top=html.slice(0,html.indexOf(first))
+    const source=top.match(/<a class="cf-question"[^]*?<\/a>/)?.[0]
+    assert.ok(source && source.includes('href="'+questionPages.cafe+'"'))
+    assert.ok(source.includes(data.question) && source.includes(data.week))
+    assert.match(source,/출처: GenRank.com/)
+    assert.doesNotMatch(top,/<table|class="rt-evidence"/)
+    assert.match(html,/원문 6개[^]*메가커피 2표[^]*네이버 AI탭/)
+  }
+})
+
+test('a single brand, an empty answer and an absent service cannot supply comparison votes',()=>{
+  const board=structuredClone(sample),q=board.questions[0]
+  const single=q.lines[0].stops[0]
+  q.lines[0].stops=[single,{...single,rank:3}]
+  q.lines[1].stops=[]
+  const d=coffeeWeek(board)
+  assert.equal(d.rows.length,3)
+  assert.equal(d.brands.find(b=>b.name===single.name).first,2)
+  const html=surprises(d,plan,b=>b.name)
+  assert.match(html,/GPT[^]*브랜드 하나/)
+  assert.match(html,/네이버 브리핑[^]*순위 없음/)
+  assert.match(html,/네이버 AI탭[^]*자료 없음/)
+  assert.doesNotMatch(html,/원문 6개|메가커피 2표/)
 })

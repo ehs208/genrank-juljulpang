@@ -1,5 +1,5 @@
 import {localReversals} from './replytime.mjs'
-import {ticket,rankTable,firstVotes} from './replyview.mjs'
+import {ticket,rankTable,firstVotes,questionSource,voteBasis} from './replyview.mjs'
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
 import {stationName} from './rail.mjs'
@@ -150,14 +150,12 @@ export function cfTimes(data,plan) {
         <strong>${row.fits?'가능':(-row.spare)+'분 부족'}</strong></div>
     </li>`
   }).join('')
-  const q=outside(questionPages.cafe,'“'+esc(data.question)+'”&nbsp;'+sign('go'),'data-cf-link="source"')
   return `<div class="cf-times">
-    <p>${q}</p>
+    ${questionSource(data)}
     <p>${placeName(plan)}에서 답마다 3위 안의 가장 가까운 곳을 봐요. 세로선은 ${plan.minutes}분이에요.</p>
-    <ol>${rows}</ol>${source(data)}
+    <ol>${rows}</ol>
     <p>AI가 고른 건 브랜드예요. 지점과 시간은 행선지가 계산해요.</p>
-    ${data.omitted?.length?`<details><summary>답 ${data.rows.length+data.omitted.length}개 중 왜 ${data.rows.length}개만 볼까요?</summary>
-      <p>1~6위에 서로 다른 브랜드가 두 곳 이상인 답을 썼어요. ${data.omitted.map(esc).join(', ')} 답은 이 조건에 맞지 않았어요.</p></details>`:''}
+    <details><summary>비교한 답 ${data.rows.length}개의 기준</summary>${voteBasis(data)}</details>
    </div>`
 }
 function formula(plan,row) {
@@ -247,7 +245,7 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
       ${furtherOffer(extra)}
       ${pair?pairedExits(plan,result.leader,switchExit):''}
       ${comparison?`<div class="cf-contrast" data-late="${result.leader!==pick}">${comparison}</div>`:''}
-      ${instead?`<div class="cf-today">${branchLink(instead)}<strong>${instead.need}분</strong></div>`:''}
+      ${instead?`<div class="cf-today">${branchLink(instead)}<button type="button" data-cf="today-route" data-store="${instead.store}" aria-haspopup="dialog" aria-label="${esc(branchName(instead))} ${instead.need}분 길 보기">${instead.need}분 길 ${sign('next')}</button></div>`:''}
       ${detour?`<div class="cf-today">${branchLink(detour)}<strong>${detour.exit}번 ${detour.need}분</strong></div>
         <small class="cf-transfer">출구를 바꿀 수 있다면요. 출구 간 이동은 별도예요.</small>`:''}
       ${fold?'</details>':''}
@@ -362,10 +360,9 @@ export function cfDetails(meta,plan,r,selected) {
     2분 뒤에는 ${plan.minutes-2}분만 남아요. 왕복 ${example.before.need}분인 이곳 대신 왕복 ${example.after.need}분인 ${brandLink(example.after.brand)}에 갈 수 있어요.</p>
     <p>같은 출구에서 주문과 여유를 포함해 계산했어요. 지금은 1위에 갈 수 있어도 2분 뒤엔 2위나 3위만 가능한 출구만 셌어요.</p></details>`:''
   const choices=`<details class="cf-info" data-cf-panel="why"><summary>${r.focus?'이 브랜드의 추천 순위':'AI가 추천한 카페 비교'} ${sign('drop')}</summary>
-    <p>${outside(questionPages.cafe,'“'+esc(d.question)+'”&nbsp;'+sign('go'),'data-cf-link="source"')}</p>
-    ${source(d)}
-    <p>${r.focus?'해당 브랜드의 순위와 지점만 봐요.':'각 답의 3위까지 살펴봐요. 제시간에 올 수 있는 곳 중 1위 표, 3위 안에 든 횟수, 최고 순위, 거리 순으로 골라요. 다 늦으면 4~6위도 따로 찾아요.'}</p>
+    ${questionSource(d)}
     ${r.focus?'':rankTable(d,plan,brandLink)}
+    <p>${r.focus?'해당 브랜드의 순위와 지점만 봐요.':'각 답의 3위까지 살펴봐요. 제시간에 올 수 있는 곳 중 1위 표, 3위 안에 든 횟수, 최고 순위, 거리 순으로 골라요. 다 늦으면 4~6위도 따로 찾아요.'}</p>
     ${discovery}
     ${r.focus?'':serviceAnswers(d,plan)}
     <ol class="cf-list">${r.rows.map(row=>walkRow(row,plan,selected)).join('')}</ol>
@@ -374,7 +371,7 @@ export function cfDetails(meta,plan,r,selected) {
     <details><summary>${d.rows.length}개 답의 실제 순위 ${sign('drop')}</summary>
       <p>AI는 브랜드를 추천했어요. 지점과 왕복 시간은 행선지가 계산해요.</p>
       <ul class="cf-list">${d.brands.filter(b=>!r.focus || b.id===r.focus.id).map(b=>rankRow(b,meta)).join('')}</ul>
-      ${d.omitted?.length?`<p>중복을 걸러낸 1~6위에서 서로 다른 브랜드를 두 개 이상 확인한 답을 썼어요. 비교에서 빠진 답은 ${d.omitted.map(esc).join(', ')}예요.</p>`:''}
+      ${r.focus?voteBasis(d):''}
     </details>
   </details>`
   return `${changed?week+choices:choices+week}
@@ -400,9 +397,10 @@ export function coffeePage(meta,plan=meta.landing.kind==='home'?homeBreak():brea
     <header class="cf-header">
       <a class="cf-brand" data-cf-link="home" data-cf-keep href="${esc(meta.root)}">${coffeeMark}행선지</a>
       <button type="button" data-tr-check class="tr-delay" hidden></button>
-      <button type="button" data-cf="saved" aria-haspopup="dialog">${sign('save')} <span>출구와 단골 저장</span></button>
+      ${meta.landing.kind==='home'?`<button type="button" data-cf="usual">${sign('save')} <span>평소 ${plan.minutes}분 저장</span></button>`:''}
+      <button type="button" data-cf="saved" aria-haspopup="dialog" aria-label="내 출구와 단골 저장"><span>내 출구</span> ${sign('drop')}</button>
     </header>
-    <div class="cf-setup">${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}</div>
+    <div class="cf-setup">${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}<div class="cf-shift" role="status"></div></div>
     <div id="cf-notice" role="status" hidden></div>
     <div id="cf-result">${markup}</div>
     <div id="cf-details">${cfDetails(meta,plan,r,manual||r.pick)}</div>
@@ -462,15 +460,17 @@ export function pairEditor(data,p,groups,pair,focus='') {
   </div>`
 }
 
+export const walkBasis=p=>`분당 ${p.speed}m, 주문 ${p.order}분, 여유 ${p.spare}분 기준이에요. 신호나 대기 줄로 늦을 수 있어요.`
+
 export function directions(p,item,d,canCompare=false,second=null,action='') {
   return `<h3>${placeName(p)}에서 약 ${item.metres}m</h3>
+    <p class="cf-assumption">${walkBasis(p)} ${storeMap(item,'길과 영업 확인')}</p>
     ${pathSketch(item)}
     <p class="cf-key"><i></i>출구 <i></i>매장 건물</p>
     <p>${storeText(item)}<br>${esc(item.shop[2])}</p>
     ${action}
     ${canCompare?`<button type="button" data-cf="pair" data-store="${item.store}" data-exit="${esc(second || '')}" class="cf-pair-change">이 지점으로 두 출구 비교 ${sign('next')}</button>`:''}
-    <p>건물까지의 약도예요. 실제 길과 영업, 대기 줄을 확인하세요.</p>
-    ${storeMap(item,'네이버 지도 열기')}
+    <p>매장 건물까지의 약도예요.</p>
     ${source(d)}
     <small>© ${outside('https://www.openstreetmap.org/copyright','OpenStreetMap 기여자')}</small>`
 }

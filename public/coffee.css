@@ -571,7 +571,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 
 #trip .rt-deadline{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;justify-content:space-between}
 .rt-deadline b{font-size:16px}
-.rt-choice{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 6px;border-top:1px dashed #729188;padding:15px 0}
+.rt-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 6px;border-top:1px dashed #729188;padding:15px 0}
 .rt-choice output{font-size:clamp(25px,7.8vw,34px);font-weight:800;color:var(--forest);letter-spacing:-.04em}
 #trip .rt-choice .cf-main{grid-column:1/-1;width:100%;font-weight:710}
 #trip .rt-live .cf-main:disabled{background:#deded7;color:#494d49;border-color:transparent;cursor:default}
@@ -615,9 +615,6 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 @media(max-height:480px) and (min-width:540px){
 
  #trip .rt-live .rt-depart{margin:0;font-size:13px}
- .rt-actions:has([data-rt=preview]){display:grid;grid-template-columns:1fr 1.1fr;column-gap:8px;align-items:center}
- #trip .rt-actions [data-rt=copy]{margin-top:4px}
- #trip .rt-actions [data-rt=limit]{grid-column:1/-1;grid-row:2;margin:3px 0}
  #trip .rt-live[data-mode=make] .rt-choice{padding-block:4px}
  #trip .rt-live[data-mode=make] .rt-choice div small{display:inline;margin-left:8px}
  #trip .rt-live[data-mode=make] .rt-choice div{word-break:keep-all}
@@ -730,14 +727,14 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .rt-board.is-later .rt-switch strong{color:var(--forest);font-size:clamp(20px,5.8vw,26px);letter-spacing:-.045em}
 #trip .rt-board.is-later .rt-switch>span{white-space:nowrap}
 #trip .rt-board .rt-basis{padding:6px 0 3px}
-#trip .coffee .rt-votes .rt-denominator{font-weight:660;font-size:14px;margin:6px 0}
+#trip .coffee .rt-votes .rt-denominator{margin:6px 0}
 @media(max-height:480px) and (min-width:550px) and (max-width:859px){
  #trip .rt-board.is-later .rt-switch strong{font-size:1.25rem;white-space:nowrap}
  #trip .coffee .rt-switch button{font-size:.875rem}
  #trip .rt-from{font-size:.8125rem}
 }
 
-#trip .coffee [data-local][hidden]{display:none}
+#trip .coffee [data-local][hidden],#trip [data-extra][hidden]{display:none}
 #trip .coffee [data-local]{padding:12px 0;border-top:2px solid var(--forest);line-height:1.4}
 #trip .coffee [data-local]>strong{display:block;font-size:1.125rem;letter-spacing:-.03em}
 #trip .coffee .rt-local-choice{margin:10px 0 0;font-size:1rem}
@@ -826,3 +823,61 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .cf-running button[data-cf=go]{flex-direction:column}
 #trip .cf-running button[data-cf=finish-plan]{width:100%;color:var(--forest);font-size:1rem}
 #trip .cf-running p{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:10px 0}
+
+/* The current visit can be compared with one saved exit. */
+#trip .cf-header [data-cf=usual]{font-size:.9375rem;letter-spacing:-.02em;font-weight:680;color:var(--forest)}
+#trip .cf-header [data-cf=usual][hidden],
+#trip .cf-header:has(.tr-delay:not([hidden])) [data-cf=usual],
+#trip .rt-inbox [data-cf=usual],
+#trip .coffee:has(.rt-sent,.cf-running,.is-later,#cf-resume) [data-cf=usual],
+#trip .coffee:has(#cf-minutes[aria-invalid]) .cf-shift{display:none}
+#trip .cf-header [data-cf=saved] .me-icon{width:.9em}
+.cf-shift:not(:empty){padding:7px 0 4px;font-size:.9375rem;line-height:1.4;font-weight:650;color:var(--forest)}
+.cf-shift[data-late]{color:var(--signal)}
+#trip .cf-header [data-cf=usual]::after{content:"";height:1em;width:1px;margin-left:.5em;background:#a2afa7}
+#trip .cf-header [data-cf=saved]{padding-left:3px}
+#trip .cf-today button{color:var(--forest);flex:none;font-weight:680}
+#trip .cf-box .cf-assumption{font-size:.9375rem;color:var(--dim);margin:5px 0;line-height:1.4;word-break:keep-all}
+#trip .cf-box .cf-assumption a{font-weight:680}
+#trip .coffee .cf-question{flex-direction:column;align-items:flex-start;gap:3px;margin-block:0 8px;text-decoration:none;font-size:.9375rem}
+#trip .cf-question>span:first-child{text-decoration:underline;text-underline-offset:3px}
+#trip .cf-question .cf-source{font-size:.875rem;gap:0 6px}
+#trip .coffee .rt-denominator{font-size:.9375rem;line-height:1.48;font-weight:500;word-break:keep-all}
+#trip .coffee .rt-denominator small{margin:4px 0;color:var(--dim);font-size:.875rem}
+.rt-scope{display:flex;align-items:stretch;gap:0 8px;margin-bottom:8px;flex-wrap:wrap}
+#trip .rt-scope button{flex:1 0 auto;padding-inline:4px;font-size:1rem;font-weight:630;color:var(--dim);border-bottom:2px solid var(--line)}
+#trip .rt-scope button[aria-pressed=true]{border-color:var(--rail);color:var(--rail);font-weight:800;background:#e1eee7}
+#trip .rt-live [data-rt=departures]{display:block;font-size:.9375rem;color:var(--dim);margin:0 0 4px}
+@media(max-height:680px){
+ #cf-dialog:has(.rt-live){max-height:96dvh}
+ #cf-dialog:has(.rt-live) .cf-modal-top{padding-block:2px}
+ #cf-dialog .rt-live .rt-deadline{margin-block:2px 4px}
+ #trip .rt-live .rt-choice{padding-block:6px}
+ #trip .rt-live .rt-choice small{margin-top:0}
+ #trip .rt-live [data-local]{padding-block:6px}
+ #trip .rt-live .rt-local-choice{margin-top:4px}
+ #trip .rt-live .rt-depart{margin-bottom:2px}
+ #trip .rt-live [data-rt=available]{margin-bottom:0}
+ #trip .rt-live .rt-actions .rt-post{margin-top:0}
+}
+#trip .rt-live .rt-link-note{font-size:.875rem;margin-block:4px 6px;color:var(--dim)}
+#trip .rt-live .cf-question{margin-top:12px}
+#trip .rt-live [data-extra]{margin-block:4px}
+#trip .rt-live .rt-actions [data-rt=limit]{margin:3px 0;font-size:.9375rem}
+
+@media(max-width:359px){
+ #trip .coffee[data-coffee-home] .cf-header{column-gap:8px}
+ #trip .coffee[data-coffee-home] .cf-header [data-cf=usual] .me-icon{display:none}
+}
+@media(max-height:480px) and (min-width:540px){
+ #trip .coffee #cf-details{grid-column:1/-1;width:100%}
+ #trip .rt-actions:has([data-rt=preview]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 10px}
+ #trip .rt-actions .rt-post{flex:1.4 1 12rem}
+ #trip .rt-live[data-mode=make] .rt-choice output{font-size:1.75rem}
+ #trip .rt-live .rt-deadline{line-height:1.3}
+ #trip .rt-settings:has(.rt-scope){display:flex;align-items:center;gap:0 14px;flex-wrap:wrap}
+ #trip .rt-live[data-mode=make] .rt-scope{flex:1 1 14rem;margin-bottom:3px}
+ #trip .rt-live .rt-actions [data-rt=preview]{font-size:.9375rem}
+ #trip .rt-actions .rt-post{min-width:10rem}
+ #trip .coffee .rt-actions [data-rt=limit]{font-size:.875rem;flex:1 1 7.5rem;word-break:keep-all;line-height:1.35}
+}

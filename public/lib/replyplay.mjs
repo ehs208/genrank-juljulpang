@@ -3,6 +3,7 @@ import {stationName} from './rail.mjs'
 import {branchName,chainName,breakPrefix} from './roundtrip.mjs'
 import {brandLink,source,storeMap} from './coffeeview.mjs'
 import {replyBoard,replyHash,readReply,localReply} from './replytime.mjs'
+import {questionSource} from './replyview.mjs'
 
 const minute=60000
 const left=(seconds)=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')
@@ -80,13 +81,15 @@ function updateLocal(area,s,now,busy) {
     const title=`<strong>${exit} 출구에 있다면</strong>`
     box.innerHTML=title+(reason?' <small>'+reason+'</small>':'')+(choices.length?choices.map(({row,reason})=>{
       const label=esc(branchName(row))
+      const second=s.mode!=='choose' && replyBoard(s.data,s.plan,row.store,true).options[1]
+      const extra=second?`<small data-extra="${until(s,second)}">${esc(branchName(second))}도 함께 질문</small>`:''
       return `<div class="rt-local-choice" data-shop="${row.store}">
         <div>${reason} <b data-cutoff></b></div>
         <div>${brandLink(row.brand)} ${esc(row.shop[1]||row.shop[2])} / 왕복 ${row.need}분, 편도 ${row.metres}m</div>
         <div class="rt-agree">
         ${s.mode==='choose'?'':`<button type="button" data-rt="local-walk" aria-label="${exit} ${label}로 합의했다면 길 보기">합의했다면 길 보기</button>`}
         <button type="button" data-rt="local-copy" aria-label="${exit} ${label} ${s.mode==='choose'?'새 제안':'새 질문'} 복사">${s.mode==='choose'?'새 제안 복사':'새 질문 복사'}</button>
-        </div></div>`
+        </div>${extra}</div>`
     }).join('')+'<small>만날 출구와 매장을 먼저 확인하세요.</small>':
       `<small>${exit}에서 다녀올 시간이 부족해요.</small>`)
   }
@@ -96,6 +99,8 @@ function updateLocal(area,s,now,busy) {
     const label=seconds?'출발까지 '+left(seconds):'바로 출발'
     const cutoff=node.querySelector('[data-cutoff]')
     if (cutoff.textContent!==label) cutoff.textContent=label
+    const extra=node.querySelector('[data-extra]')
+    if (extra) extra.hidden=!seconds || now>=Number(extra.dataset.extra)
     node.querySelector('[data-rt=local-copy]').disabled=busy || !seconds
   }
   return choices.length>0
@@ -123,7 +128,7 @@ function watchMarkup(data,s) {
 }
 
 // A deadline belongs to the first copy, never to the tab which opens the link.
-export function replyController({open,$,root,emit,startWalk,savedPlaces,openRoute}) {
+export function replyController({open,$,root,emit,startWalk,savedPlaces,openRoute,setScope}) {
   let interval,session,outgoing,busy=false
   let watching,selected,localWalk
   function reset() {
@@ -199,12 +204,13 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     if (!area || !$('#cf-dialog[open]')) {stop();return}
     const now=Date.now()
     const {options,start}=session
-    let count=0
+    const answering=session.mode==='answer'
+    const canReply=o=>now>=start && now<until(session,o)
+    const any=answering?canDepart(session,options[session.id],now):options.some(canReply)
     for (const node of area.querySelectorAll('[data-count]')) {
       const item=options[Number(node.dataset.count)]
       const seconds=now<start?0:digits(session,item,now)
-      const available=session.mode==='answer'?canDepart(session,item,now):seconds>0
-      if (available) count++
+      const available=answering?any:canReply(item)
       const value=seconds?left(seconds):available?'바로 출발':'마감'
       const counter=node.querySelector('output')
       if (counter.textContent!==value) counter.textContent=value
@@ -212,10 +218,9 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       for (const select of node.querySelectorAll('button')) select.disabled=!available || busy
     }
     const local=updateLocal(area,session,now,busy)
-    const any=count>0
     const heading=area.querySelector('[data-rt=available]')
     const rescue=area.querySelector('[data-rt=rescue]')
-    const other=!count && rescue && now>=start && options.find(o=>digits(session,o,now)>0)
+    const other=!any && rescue && options.find(canReply)
     if (rescue) {
       rescue.hidden=!other
       if (other) {
@@ -225,8 +230,18 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
         rescue.querySelector('button').disabled=busy
       }
     }
-    const result=other?'고른 카페는 마감됐어요':count?'처음 제안 중 지금 '+count+'곳 가능':'처음 제안 마감'
-    if (heading && heading.textContent!==result) heading.textContent=result
+    if (heading) {
+      const count=options.filter(canReply).length
+      const result=answering?'고른 '+chainName(options[session.id].brand.name)+(any?' 출발 가능':' 마감'):
+        count?'지금 답장 가능 '+count+'곳':'처음 제안 마감'
+      if (heading.textContent!==result) heading.textContent=result
+      if (answering) {
+        const allowed=options.filter(o=>canDepart(session,o,now)).length
+        const detail=area.querySelector('[data-rt=departures]')
+        const summary='처음 '+options.length+'곳 중 '+allowed+'곳 출발 가능'
+        if (detail.textContent!==summary) detail.textContent=summary
+      }
+    }
     for (const copy of area.querySelectorAll('.rt-actions button')) copy.disabled=!any || busy
     const status=area.querySelector('[data-rt=status]')
     if (status?.dataset.until && Number(status.dataset.until)<=now) {
@@ -253,6 +268,12 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const preview=sender && !start && plan.minutes>2
     const different=options.some(o=>o.exit!==plan.exit)
     const canShare=typeof navigator.share==='function'
+    const adjustable=sender && !session.hash
+    const scope=adjustable?`<div class="rt-scope" role="group" aria-label="질문에 담을 출구">
+      <button type="button" data-rt="scope" data-fixed="true" aria-pressed="${session.fixed}">${esc(plan.exit)}번에서만</button>
+      <button type="button" data-rt="scope" data-fixed="false" aria-pressed="${!session.fixed}">다른 출구도</button>
+    </div>`:''
+    const linkNote='주소창 링크에는 출구 고정과 마감이 빠져요. 공유 기본 그림은 예시예요.'
     const post=(label,key,index='')=>{
       const direct=canShare && key!=='go'
       const attr=index===''?'':` data-item="${index}"`
@@ -273,9 +294,14 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     }).join('')
     open(answer?'친구가 골랐어요':sender?'얼마나 기다릴 수 있을까?':'커피 뭐 마실래?',`
       <div class="rt-live" data-mode="${mode}">
+        <div class="rt-settings">
         <p class="rt-deadline">${name} <b>${start?'약속 '+deadline+' (한국 시간)':'약속까지 '+plan.minutes+'분'}</b></p>
+        ${scope}
+        </div>
         ${sender?'':'<b data-rt="available" role="status"></b>'}
-        ${different?'<div class="rt-depart">각 출구에서 왕복, 출구 간 이동 제외</div>':''}
+        ${answer?'<span data-rt="departures"></span>':''}
+        ${different?'<div class="rt-depart">각 출구에서 왕복, 출구 간 이동 제외</div>':
+          !adjustable && session.fixed?`<div class="rt-depart">${esc(plan.exit)}번 출구 고정</div>`:''}
         ${rows}
         <div data-local hidden></div>
         ${other?`<div data-rt="rescue" hidden>
@@ -285,16 +311,21 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
         </div>`:''}
         <div class="rt-actions">
         ${preview?'<button type="button" data-rt="preview" aria-pressed="false">답장이 2분 뒤에 오면?</button>':''}
-        <p data-rt="limit">${start?'':options.some(x=>x.wait===0)?'바로 출발할 곳은 답장으로 고를 수 없어요.':(canShare?'복사나 공유를 누르면 시간이 줄어요.':'복사하면 시간이 줄기 시작해요.')}</p>
+        <p data-rt="limit">${start?'':options.some(x=>x.wait===0)?'바로 출발할 곳은 답장으로 고를 수 없어요.':(canShare?'복사나 공유를 누르면 시간이 줄어요.':'복사할 때부터 답장 시간을 재요.')}</p>
         ${sender?post(start && session.hash?'같은 링크 다시 복사':canShare?'질문 링크 복사':'친구에게 보낼 링크 복사','copy'):''}
         </div>
         <div data-rt="status" role="status"></div>
+        ${adjustable?'<small class="rt-link-note">'+linkNote+'</small>':''}
         ${sender?`<button type="button" data-rt="keep">다음에도 ${name} ${esc(plan.exit)}번? 출구 저장</button>`:''}
         <small>${answer?'선택한 출구에서 출발해 같은 곳으로 돌아와요.':sender?'복사한 링크는 직접 보내 주세요.':'복사한 답장을 대화방에 직접 보내 주세요.'}
           주문 ${plan.order}분과 여유 ${plan.spare}분 포함. 실제 대기와 영업은 따로 확인하세요.</small>
-        ${source(data)}
+        ${questionSource(data,'AI 답 '+data.rows.length+'개 비교')}
       </div>`)
     if (start) {interval=setInterval(update,250);update()}
+    else if (!options.some(o=>o.wait>0)) {
+      for (const b of $('.rt-actions').querySelectorAll('button')) b.disabled=true
+      $('[data-rt=limit]').textContent='이 출구에서는 답장을 기다릴 시간이 없어요.'
+    }
   }
   function expireCopy(status,now) {
     if (status?.dataset.until && now>=Number(status.dataset.until)) {
@@ -344,6 +375,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       ...available.map(o=>branchName(o)+' / 왕복 '+o.need+'분, '+clock(until(s,o))+(counter?'까지 출발':' 전까지 답장')),
       '주문 '+plan.order+'분으로 계산했어. 영업과 대기 줄은 따로 확인해야 해.',
       '약속 '+clock(start+plan.minutes*minute)+' (한국 시간) / 추천 출처: GenRank.com '+data.week,
+      '공유 그림은 예시야. 위 지점을 봐 줘.',
       page(hash+(counter?'/pick/0':''))
     ].join('\n')
     status.replaceChildren()
@@ -404,6 +436,16 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
         return
       }
     }
+    if (rt==='scope' && session.mode==='make' && !session.hash) {
+      const fixed=button.dataset.fixed==='true'
+      if (fixed===session.fixed) return
+      const next=replyBoard(data,plan,store,fixed)
+      if (!next.options.length) return
+      setScope(fixed)
+      show(data,{...session,fixed,options:next.options},'make')
+      $('[data-rt=scope][aria-pressed=true]').focus({preventScroll:true})
+      return
+    }
     if (rt==='keep' && session.mode==='make') {
       stop()
       savedPlaces()
@@ -437,6 +479,13 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       const hash=replyHash(data,plan,stamped,store,session.fixed)
       if (!hash) { $('[data-rt=status]').textContent='자료를 다시 확인해 주세요.';return }
       $('[data-rt=preview]')?.remove()
+      const scope=$('.rt-scope')
+      if (scope && session.fixed) {
+        scope.className='rt-depart'
+        scope.removeAttribute('role')
+        scope.removeAttribute('aria-label')
+        scope.textContent=plan.exit+'번 출구 고정'
+      } else scope?.remove()
       session.start=stamped
       session.hash=hash
       watch(data,session)
@@ -450,11 +499,11 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const station=stationName(plan.station)
     const available=options.filter(o=>digits(session,o,now)>0)
     const lines=rt==='copy'?
-      [station+'에서 커피 사 올게. '+(available.length>1?'어디로 할까?':'여기 어때?'),...available.map(o=>
+      [station+(session.fixed?' '+plan.exit+'번에서만 만나자. 커피 사 올게. ':'에서 커피 사 올게. ')+(available.length>1?'어디로 할까?':'여기 어때?'),...available.map(o=>
         o.exit+'번 '+branchName(o)+' / '+clock(until(session,o))+' 전까지 답장'), options.some(o=>o.exit!==plan.exit)?'출구 간 이동은 별도야. 링크에서 남은 시간을 확인해 줘.':'링크에서 남은 시간을 확인해 줘.',page(session.hash)]:
       [station+' '+item.exit+'번에서 보자! '+branchName(item)+' 부탁해.',clock(until(session,item))+'까지 출발할 수 있을 때만 사 와 줘.',page(session.hash+'/pick/'+idx)]
     if (rt==='copy' && (!available.length || now<session.start)) {update();return}
-    lines.splice(-1,0,'주문 '+plan.order+'분으로 계산했어. 영업과 대기 줄은 따로 확인해야 해.','약속 '+limit+' (한국 시간) / 추천 출처: GenRank.com '+data.week)
+    lines.splice(-1,0,'주문 '+plan.order+'분으로 계산했어. 영업과 대기 줄은 따로 확인해야 해.','약속 '+limit+' (한국 시간) / 추천 출처: GenRank.com '+data.week,'공유 그림은 예시야. 위 지점을 봐 줘.')
     const message=lines.join('\n')
     const status=$('[data-rt=status]')
     status.replaceChildren()

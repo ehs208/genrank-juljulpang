@@ -1,4 +1,6 @@
 import {esc} from './article.mjs'
+import {originalCoffeeVote} from './meet.mjs'
+import {questionPages} from './catalog.mjs'
 import {shortService} from './trip.mjs'
 import {chainName,branchName,selectedCafe,outAndBack} from './roundtrip.mjs'
 import {stationName} from './rail.mjs'
@@ -110,6 +112,8 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const schedule=exitSchedule(data,plan,store)
   const local=schedule.find(step=>step.until>=delay)
   const elsewhere=delay && !local && route && different
+  const afterTwo=schedule.find(step=>step.until>=2)?.item
+  const outcome=afterTwo && afterTwo.store!==schedule[0].item.store?'2분 뒤엔 '+esc(chainName(afterTwo.brand.name)):'2분 뒤 비교'
   const delayMenu=`<span class="rt-select"><select id="rt-delay" aria-label="답장이 올 때까지 걸리는 시간">
     <option value="0">${delay?'지금':'다른 시간'}</option>
     ${Array.from({length:plan.minutes-1},(_,i)=>
@@ -122,11 +126,11 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
       ${take}<small>${route.wait>delay?(route.wait-delay)+'분 여유, ':''}왕복 ${route.need}분, 출구 간 이동 제외</small>
     </button>`:''}
     ${delay?'':`<div class="cf-links">
-      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?`<span>친구에게 물어보기 ${sign('send')}</span>${different?`<small>${esc(plan.exit)}번과 ${esc(other.exit)}번 후보</small>`:''}`:'지금 출발만 가능'}</button>
+      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?`<span>친구에게 물어보기 ${sign('send')}</span><small>${different?esc(plan.exit)+'번과 '+esc(other.exit)+'번 후보':esc(plan.exit)+(fixed?'번 고정':'번 후보')}</small>`:'지금 출발만 가능'}</button>
       ${links}
     </div>
     <div class="rt-tools">
-      <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>2분 뒤 비교</span></button>
+      <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>${outcome}</span></button>
       ${delayMenu}
     </div>`}
     <div class="cf-note">${origin(data)}</div>
@@ -141,26 +145,57 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
 }
 
 export const firstVotes=data=>data.rows.filter(row=>row.picks.some(p=>p.rank===1))
+export function questionSource(data,caption=data.question) {
+  return `<a class="cf-question" data-cf-link="source" href="${questionPages.cafe}" target="_blank" rel="noopener noreferrer">
+    <span>${esc(caption)} ${sign('go')}</span>
+    <span class="cf-source"><time datetime="${data.week}">측정 주 ${data.week}</time> 출처: GenRank.com</span>
+  </a>`
+}
+
+// A service missing from the export is not necessarily an empty response.
+export function voteBasis(data) {
+  const skipped=data.omitted || []
+  const note=originalCoffeeVote(data)
+  const known=note?[note]:data.excluded || []
+  const missing=data.rows.filter(row=>!row.picks.some(p=>p.rank===1))
+  const comparable=data.rows.length
+  const firsts=comparable-missing.length
+  const lines=skipped.map(name=>{
+    const entry=known.find(row=>row.name===name)
+    const service=esc(shortService(name))
+    if (!entry) return service+' 비교 자료 없음'
+    if (!entry.brand) return service+' 순위 없음'
+    return service+' '+esc(entry.brand)+(entry.first?' 1위':'')+', 브랜드 하나라 제외'
+  })
+  if (missing.length) lines.push(missing.map(row=>esc(shortService(row.name))).join(', ')+' 답은 1위가 불분명해 표에서 뺐어요')
+  const extra=skipped.map(name=>known.find(row=>row.name===name)?.first)
+  const votes=new Map()
+  if (extra.length && extra.every(Boolean) && !missing.length) {
+    for (const b of data.brands) if (b.first) votes.set(b.name,b.first)
+    for (const brand of extra) votes.set(brand,(votes.get(brand)||0)+1)
+  }
+  const total=[...votes].map(([name,n])=>esc(chainName(name))+' '+n+'표').join(', ')
+  return `<div class="rt-denominator">${total?`<b>원문 ${comparable+extra.length}개</b> 1위는 ${total}.<br>`:''}
+    1~6위에 서로 다른 브랜드가 둘 이상인 답 ${comparable}개만 비교해요.${missing.length?' 1위 표는 '+firsts+'개예요.':''}
+    ${lines.length?'<small>'+lines.join('. ')+'.</small>':''}</div>`
+}
+
 export function rankTable(data,plan,link,delay=2,expanded=false) {
   const rows=firstChoiceExits(data,plan,delay)
-  if (rows.length<2) return ''
   const [a,b]=rows
-  const skipped=data.omitted||[]
-  const votes=firstVotes(data)
-  const missing=data.rows.filter(row=>!votes.includes(row)).map(row=>row.name)
-  const total=votes.length
-  const denominator=data.rows.length+skipped.length
-  const opposite=rows.length===2 && a.brand.first>b.brand.first && a.now<b.now
-  const title=opposite?'답 '+total+'개의 1위 표는 '+a.brand.first+' 대 '+b.brand.first+', 출구 수는 반대':'1위 표와 다녀올 수 있는 출구 수'
+  const unmapped=data.brands.filter(brand=>brand.first && !rows.some(r=>r.brand.id===brand.id))
+  const opposite=rows.length===2 && !unmapped.length && a.brand.first>b.brand.first && a.now<b.now
+  const title=opposite && firstVotes(data).length===data.rows.length?
+    '비교한 답 '+data.rows.length+'개의 1위 표는 '+a.brand.first+' 대 '+b.brand.first:'1위 표와 다녀올 수 있는 출구 수'
   return `<details class="rt-votes" data-cf-panel="votes"${expanded?' open':''}>
     <summary>${title} ${sign('drop')}</summary>
-    <p class="rt-denominator">AI 답 ${denominator}개 중 1위를 확인한 답 ${total}개만 셌어요.</p>
+    ${voteBasis(data)}
+    ${unmapped.length?'<small>'+unmapped.map(b=>esc(chainName(b.name))+' '+b.first+'표').join(', ')+' (경로 없음)</small>':''}
     <table><thead><tr><th scope="col">카페</th><th scope="col">1위 표</th><th scope="col">지금</th><th scope="col">${delay}분 뒤</th></tr></thead>
       <tbody>${rows.map(({brand,now,later})=>`<tr><th scope="row">${link(brand)}</th><td>${brand.first}표</td><td>${now}곳</td><td>${later}곳</td></tr>`).join('')}</tbody>
     </table>
     ${opposite?`<p>${plan.minutes}분 안에 ${esc(chainName(b.brand.name))}에 다녀올 출구가 ${esc(chainName(a.brand.name))}보다 ${b.now-a.now}곳 더 많아요.</p>`:''}
-    <small>${skipped.length?`${skipped.map(name=>esc(shortService(name))).join(', ')} 답은 1~6위에서 서로 다른 브랜드 둘 이상을 확인하지 못해 뺐어요. `:''}
-      ${missing.length?`${missing.map(name=>esc(shortService(name))).join(', ')} 답은 1위가 불분명해 표에서 뺐어요. `:''}경로가 있는 브랜드만 표시해요. 두 곳 모두 갈 수 있으면 각 줄에 한 번씩 들어가요.</small>
+    <small>경로가 있는 브랜드만 표시해요. 두 곳 모두 갈 수 있으면 각 줄에 한 번씩 들어가요.</small>
   </details>`
 }
 
@@ -172,9 +207,10 @@ function stationReach(data,plan,link,delay) {
   const bar=(label,n)=>`<div class="rt-reach-row"><span>${label}</span><svg class="rt-rail" aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none"><rect width="${100*n/Math.max(firstNow,topLater,1)}" height="10" fill="currentColor"/></svg><b>${n.toLocaleString('ko-KR')}곳</b></div>`
   return `<div class="rt-reach">
     <h3>AI 1위 카페에 다녀올 수 있는 출구</h3>
+    ${questionSource(data)}
     ${bar('지금 출발',firstNow)}${bar(delay+'분 뒤 출발',firstLater)}
-    <p>갈 수 있는 거리는 편도 ${radius(0)}m${radius(0)===radius(delay)?'로 같아요.':'에서 '+radius(delay)+'m로 줄어요.'}${firstNow>firstLater?' 출구 '+(firstNow-firstLater)+'곳에서 1위 카페를 놓쳐요.':''}</p>
     ${rankTable(data,plan,link,delay,true)}
+    <p>갈 수 있는 거리는 편도 ${radius(0)}m${radius(0)===radius(delay)?'로 같아요.':'에서 '+radius(delay)+'m로 줄어요.'}${firstNow>firstLater?' 출구 '+(firstNow-firstLater)+'곳에서 1위 카페를 놓쳐요.':''}</p>
     <details><summary>어떻게 셌나요?</summary>
       <p>약속까지 ${plan.minutes}분에서 주문 ${plan.order}분과 여유 ${plan.spare}분을 빼요. 분당 ${plan.speed}m로 걷고 편도마다 분 단위로 올려요.</p>
       <p>출구 ${total.toLocaleString('ko-KR')}곳 중 ${emptyRoutes}곳은 등록 경로가 없어요. 같은 출구로 돌아오는 경로만 계산했어요. 답 ${firstVotes(data).length}개 중 하나라도 1위로 꼽은 브랜드면 1위로 셌어요.</p>
@@ -184,7 +220,7 @@ function stationReach(data,plan,link,delay) {
 }
 
 
-export function surprises(data,plan,link,origin,delay=2) {
+export function surprises(data,plan,link,delay=2) {
   const flips=localReversals(data,plan,delay)
   const local=flips[0]?.station===plan.station && flips[0].exit===plan.exit
   const line=item=>`<div class="rt-evidence" data-late="${item.wait<delay}"><span>${link(item.brand)}
@@ -198,5 +234,5 @@ export function surprises(data,plan,link,origin,delay=2) {
       ${leaders.map(line).join('')}${line(after)}
       <button type="button" data-cf="flip" data-delay="${delay}" data-station="${station}" data-exit="${exit}" data-store="${after.store}">${stationName(station)} ${exit}번, ${delay}분 뒤 보기 ${sign('next')}</button>
     </details>`).join('')}
-    ${flips.length?`<small>${local?'선택한 출구를 먼저 열었어요. ':''}각 브랜드의 가까운 지점을 비교했어요.</small>`:''}${origin(data)}`
+    ${flips.length?`<small>${local?'선택한 출구를 먼저 열었어요. ':''}각 브랜드의 가까운 지점을 비교했어요.</small>`:''}`
 }
