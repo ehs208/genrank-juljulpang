@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {coffeePage} from '../public/lib/coffeeview.mjs'
 import {sample} from '../public/lib/coffeesample.mjs'
 import {coffeeWeek} from '../public/lib/meet.mjs'
 import {exitWalks,routeEdition} from '../public/lib/exitwalks.mjs'
@@ -248,4 +249,38 @@ test('ties prefer the shorter walk and a stable shop number, even with reversed 
   week.brands.reverse()
   assert.equal(exitSchedule(week,p)[0].item.store,sorted[0].store)
   assert.deepEqual(exitSchedule(week,p,-1),[])
+})
+
+test('each change of shop is a route with its own reply time in the first document',()=>{
+  const html=coffeePage({current:data,landing:{kind:'home'},root:'/'},at('군자','4',15))
+  const button=html.match(/<button [^>]*data-cf="here-route"[^>]*>[^]*?<\/button>/g)
+  assert.equal(button.length,2)
+  assert.match(button[0],/지금[^]*컴포즈커피/)
+  assert.match(button[1],/답이 3분 뒤면[^]*빽다방[^]*중곡가구거리점/)
+  assert.match(html,/id="rt-delay"/)
+  assert.doesNotMatch(html,/type="range"/)
+})
+
+test('a ranked answer without a clear first place stays out of the vote denominator',()=>{
+  const source=structuredClone(sample)
+  const question=source.questions.find(q=>q.topic==='cafe')
+  const answer=(question.answers || question.lines).find(row=>row.lane===0)
+  answer.stops=answer.stops.filter(x=>x.rank!==1)
+  const week=coffeeWeek(source)
+  const html=coffeePage({current:week,landing:{kind:'home'},root:'/'},at('경복궁','1',12))
+  assert.match(html,/AI 4곳 중 3곳 1위/)
+  assert.match(html,/AI 답 6개 중 1위를 확인한 답 4개만/)
+  assert.match(html,/네이버 AI탭[^]*1위가 불분명해 표에서 뺐어요/)
+})
+
+test('the assumed reply time changes the comparison and the budget at another exit',()=>{
+  const p=at('강동','2',15)
+  const [first,next]=exitSchedule(data,p)
+  assert.deepEqual([first.item.metres,first.item.need,first.until,next.item.metres,next.item.need,next.from],
+    [294,13,2,197,11,3])
+  for (const delay of [1,3,4]) {
+    const flips=localReversals(data,p,delay)
+    assert.deepEqual(flips.some(x=>x.station===p.station && x.exit===p.exit),delay>=3)
+    if (delay>=3) assert.equal(flips[0].after.store,next.item.store)
+  }
 })

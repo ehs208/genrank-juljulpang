@@ -160,8 +160,8 @@ export function replyReach(data,plan,delay=2) {
 }
 
 // Preserve the citywide example order but open the visitor's exit first.
-export function localReversals(data,plan) {
-  const rows=rankReversals(data,plan)
+export function localReversals(data,plan,delay=2) {
+  const rows=rankReversals(data,plan,delay)
   const index=rows.findIndex(r=>r.station===plan.station && r.exit===plan.exit)
   if (index>0) rows.unshift(...rows.splice(index,1))
   return rows

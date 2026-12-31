@@ -1,5 +1,5 @@
 import {localReversals} from './replytime.mjs'
-import {ticket,rankTable} from './replyview.mjs'
+import {ticket,rankTable,firstVotes} from './replyview.mjs'
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
 import {stationName} from './rail.mjs'
@@ -25,19 +25,19 @@ const storeText=row=>brandLink(row.brand)+' '+esc(row.shop[1] || row.shop[2])
 // Keep the shop name readable. Only the chain is ranked by the source.
 const titleShop=row=>outside(row.brand.page || questionPages.cafe,esc(chainName(row.brand.name)),
   `data-cf-link="source" aria-label="${esc(chainName(row.brand.name))} 추천 원문"`)+' '+esc(row.shop[1] || row.shop[2])
-const high=(b,data)=>b.first?`AI ${data.rows.length}곳 중 ${b.first}곳의 1위`:
+const high=(b,data)=>b.first?`AI ${firstVotes(data).length}곳 중 ${b.first}곳의 1위`:
   b.ranks.length===1?`${esc(b.ranks[0].service)} ${b.ranks[0].rank}위`:
   `AI ${b.ranks.length}곳 추천, 최고 ${b.ranks[0].rank}위`
 
 function placeButtons(plan,fixed=false,canLock=false) {
   return `<div class="cf-location"${stationName(plan.station).length>5?' data-long':''}>
-    <button type="button" data-cf="station" aria-haspopup="dialog" aria-label="역 바꾸기, ${stationName(plan.station)}"><span>${stationName(plan.station)}</span> ${sign('drop')}</button>
+    <button type="button" data-cf="station" aria-haspopup="dialog" aria-label="역 검색, ${stationName(plan.station)}"><span>${stationName(plan.station)}</span> ${sign('search')}</button>
     <button type="button" data-cf="exit" aria-haspopup="dialog" aria-label="출구 바꾸기, ${plan.exit}번 출구">${plan.exit}번 출구 ${sign('drop')}</button>
     ${canLock?`<button type="button" data-cf="fixed-exit" aria-pressed="${!fixed}" aria-label="다른 출구도 비교">
       <span aria-hidden="true">${sign('check')}</span>다른 출구도</button>`:''}
   </div>`
 }
-export const coffeeQuestion=asking=>asking?'커피 사 오려면 언제 나갈까?':'커피 사 올 시간 될까?'
+export const coffeeQuestion=asking=>asking?'친구 답이 늦어도 커피 사 올까?':'커피 사 올 시간 될까?'
 export function cfHead(meta,plan,asking=false,fixed=false) {
   const focus=meta.current.brands.find(b=>b.id===meta.landing.focus)
   const label=focus?esc(chainName(focus.name))+' 사 올 시간 될까?':meta.landing.kind==='home'?coffeeQuestion(asking):'커피 사려면 몇 번 출구?'
@@ -53,12 +53,19 @@ export function cfHead(meta,plan,asking=false,fixed=false) {
     <h1>${unavailable?esc(chainName(focus.name))+' 추천 순위':label}</h1>
     <div id="cf-location">${placeButtons(plan,fixed,asking || fixed)}<noscript><strong>${placeName(plan)}</strong></noscript></div>
     <div class="cf-time">
-      <label for="cf-minutes"><span id="cf-budget">약속까지</span><span class="cf-initial">처음 설정</span> <strong id="cf-due">${plan.minutes}분</strong></label>
-      <div class="cf-range">
+      <div class="cf-adjust">
         <button type="button" data-cf="less" aria-label="남은 시간 1분 줄이기">${sign('minus')}</button>
-        <input type="range" min="3" max="45" step="1" id="cf-minutes" value="${plan.minutes}" aria-label="약속까지 남은 시간" aria-valuetext="${plan.minutes}분">
+        <label for="cf-minutes"><span id="cf-budget">약속까지</span><span class="cf-initial">처음 설정</span>
+          <span class="cf-value"><input type="text" readonly inputmode="numeric" role="spinbutton" autocomplete="off" enterkeyhint="done"
+            id="cf-minutes" aria-valuemin="3" aria-valuemax="45" aria-valuenow="${plan.minutes}"
+            value="${plan.minutes}" aria-label="약속까지 남은 시간" aria-valuetext="${plan.minutes}분">분</span>
+        </label>
         <button type="button" data-cf="more" aria-label="남은 시간 1분 늘리기">${sign('plus')}</button>
       </div>
+      <div class="cf-presets" role="group" aria-label="남은 시간 바로 선택">
+        ${[10,15,20,30].map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}</button>`).join('')}
+      </div>
+      <noscript>약속까지 ${plan.minutes}분</noscript>
     </div>`
 }
 export {placeButtons}
@@ -225,7 +232,7 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
   const cross=pair && crossing(d,plan,pick,result.leader,switchExit)
   const comparison=manual || pair?null:alternative(result)
   const menu=!invite && !focus && fits && meta.landing.kind==='home'?
-    ticket(meta,plan,manual?.store,brandLink,source,fixed,links(true),delay):''
+    ticket(meta,plan,manual?.store,brandLink,source,fixed,`<button type="button" data-cf="go">${clockAction(chosen,false,plan.exit)}</button>`,delay):''
   const fold=!!(menu && cross && switchExit)
   return `${menu}<div class="cf-ticket" data-fit="${fits}">
       ${fold?`<details class="cf-journey"><summary><h2>${titleShop(chosen)}</h2><span>두 출구 비교 ${sign('drop')}</span></summary>`:''}
@@ -252,10 +259,10 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
       ${!manual && !pair && !detour && switchExit && choices.length>1?exitOffer(switchExit,plan,result.leader):''}
     </div>
     ${menu?'':`<div class="cf-visual${invite?' cf-proposal':''}">${invite?twoChoices(invite,plan):cross?shopSigns(plan,pick,switchExit):street(plan.exit,chosen.metres,fits?'ready':'late')}</div>`}`
-  function links(menu=false){
+  function links(){
     return `<div class="cf-links">
-        <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} ${menu?esc(chainName(chosen.brand.name))+' ':''}길 보기</button>
-        ${fits?`<button type="button" class="cf-main" data-cf="go">${clockAction(chosen,false,menu?plan.exit:'')}</button>`:
+        <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} 길 보기</button>
+        ${fits?`<button type="button" class="cf-main" data-cf="go">${clockAction(chosen,false)}</button>`:
           instead?`<button type="button" class="cf-main" data-cf="today" data-store="${instead.store}">오늘만 바꾸기 ${sign('next')}</button>`:
           detour?`<button type="button" class="cf-main" data-cf="detour" data-exit="${detour.exit}" data-store="${detour.store}">${manual?'오늘만 '+detour.exit+'번에서':detour.exit+'번에서 비교'} ${sign('next')}</button>`:
           chosen.need<=45?`<button type="button" class="cf-main" data-cf="set" data-minutes="${chosen.need}">${chosen.need}분이면? ${sign('next')}</button>`:

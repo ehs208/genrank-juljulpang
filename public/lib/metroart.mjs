@@ -1,6 +1,7 @@
 import {stationName,linesAt,lineColors} from './rail.mjs'
 
 const paths={
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   send:'M3 10 21 3l-7 18-3.3-7.7L3 10Zm7.7 3.3L21 3',
   arrow:'M4 12h16m-6-6 6 6-6 6',back:'M19 12H5m6-6-6 6 6 6',
   map:'M12 22s8-7 8-13a8 8 0 1 0-16 0c0 6 8 13 8 13ZM9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z',

@@ -84,6 +84,136 @@ async function fit(p,opener=false,all=sizes) {
   }
   await p.setViewportSize(orig)
 }
+async function firstDocument(data) {
+  if (!built) return
+  for (const javaScriptEnabled of [false,true]) {
+    const p=await phone({javaScriptEnabled,viewport:{width:320,height:568}})
+    try {
+      await p.route('**/*',r=>r.request().resourceType()==='script'?r.abort():r.fallback())
+      await p.goto(url)
+      const time=p.locator('.cf-time')
+      if (javaScriptEnabled) {
+        assert.ok(await time.locator('input').isVisible(),'Read the original budget before the modules load')
+        assert.equal(await time.locator('input').inputValue(),String(homeBreak().minutes))
+        assert.equal(await time.locator('input').isEditable(),false)
+      } else {
+        assert.match(await time.innerText(),new RegExp('약속까지 '+homeBreak().minutes+'분'))
+      }
+      if (data.week==='2026-12-27') {
+        assert.match(await text(p,'.rt-local'),/컴포즈커피[^]*답이 2분 뒤면[^]*메가커피[^]*3분 넘으면[^]*출구 간 이동 제외/)
+        assert.match(await text(p,'.rt-board .cf-note'),/2026-12-27[^]*GenRank.com/)
+      }
+    } finally {await p.context().close()}
+  }
+}
+async function minuteKeyboard() {
+  const p=await phone({isMobile:false,hasTouch:false,viewport:{width:1440,height:900}})
+  try {
+    await p.goto(url)
+    await ready(p)
+    const input=p.locator('#cf-minutes')
+    const snap=()=>p.evaluate(()=>[location.href,history.state,document.querySelector('#cf-result').innerText])
+    for (const [value,key] of [['37','Escape'],['46','Enter'],['','Tab'],['3.1','Enter']]) {
+      const before=await snap()
+      await input.focus()
+      await input.selectText()
+      await input.pressSequentially(value || '4')
+      if (!value) await input.clear()
+      await input.press(key)
+      assert.deepEqual(await snap(),before)
+      if (key!=='Tab') assert.ok(await input.evaluate(n=>document.activeElement===n))
+    }
+    await input.focus()
+    await input.fill('1')
+    assert.equal(await input.inputValue(),'1')
+    assert.equal(p.url(),url)
+    await input.fill('2')
+    assert.equal(await input.inputValue(),'2')
+    await input.press('Escape')
+    await input.evaluate(n=>{
+      n.dispatchEvent(new CompositionEvent('compositionstart'))
+      n.value='4'
+      n.dispatchEvent(new InputEvent('input',{data:'4',isComposing:true}))
+    })
+    assert.equal(p.url(),url)
+    await input.evaluate(n=>{
+      n.value='４２분'
+      n.dispatchEvent(new CompositionEvent('compositionend'))
+    })
+    assert.equal(await input.inputValue(),'42')
+    await input.press('Escape')
+    assert.equal(p.url(),url)
+    await input.selectText()
+    await p.keyboard.insertText(' １５ 분 ')
+    await input.press('Enter')
+    assert.equal(await input.inputValue(),'15')
+    for (let n=3;n<=45;n++) {
+      await input.fill(String(n))
+      assert.equal(await input.getAttribute('aria-valuenow'),String(n))
+      assert.equal(readBreak(new URL(p.url()).hash).minutes,n)
+    }
+    for (const [key,n] of [['End',45],['ArrowUp',45],['ArrowDown',44],['Home',3],['ArrowDown',3],['ArrowUp',4]]) {
+      await input.press(key)
+      assert.equal(await input.inputValue(),String(n))
+    }
+  } finally {await p.context().close()}
+}
+async function inputAndSearch(p,d) {
+  const input=p.locator('#cf-minutes')
+  const before=p.url()
+  for (const viewport of [small,[568,320],normal]) {
+    await size(p,viewport)
+    const location=p.locator('#cf-location [data-cf=station] span')
+    assert.equal(await location.evaluate(n=>n.getClientRects().length===1 && n.clientHeight<parseFloat(getComputedStyle(n).fontSize)*1.7),true,'Keep the starting station on one line')
+    const targets=await p.locator('.cf-time button:visible').evaluateAll(list=>list.map(n=>[n.offsetWidth,n.offsetHeight]))
+    assert.ok(targets.length>=4 && targets.every(([w,h])=>w>=44 && h>=44),JSON.stringify({viewport,targets}))
+  }
+  await size(p,small)
+  await input.tap()
+  await p.keyboard.insertText('13')
+  assert.equal(await input.inputValue(),'13')
+  await input.press('Escape')
+  assert.equal(p.url(),before)
+  await hit(p,'station')
+  const search=p.locator('#cf-search')
+  assert.match(await text(p,'#cf-found'),/예시 역[^]*전체|전체[^]*예시 역/)
+  await search.fill('신')
+  assert.equal(await p.locator('#cf-found [data-cf=door]').count(),0)
+  await search.fill('이수역')
+  assert.match(await text(p,'#cf-found .cf-match'),/총신대입구역/)
+  await p.goBack()
+  await p.locator('#cf-dialog[open]').waitFor({state:'detached'})
+  assert.equal(p.url(),before)
+  await hit(p,'station')
+  await search.fill('군자역')
+  assert.ok(await p.locator('#cf-found [data-cf=door][data-exit="4"]').isVisible(),'An exact search should offer the exits immediately')
+  assert.match(await text(p,'#cf-found'),/군자역[^]*5, 7호선/)
+  assert.equal(p.url(),before)
+  await touch(p,'#cf-found [data-cf=door][data-exit="4"]')
+  assert.equal(await input.inputValue(),String(homeBreak().minutes))
+  assert.equal(await input.getAttribute('inputmode'),'numeric')
+  assert.equal(await p.locator('.cf-time input').count(),1)
+  await touch(p,'.cf-time [data-minutes="15"]')
+  assert.equal(await input.inputValue(),'15')
+  if (d.week==='2026-12-27') {
+    const second=p.locator('.rt-stop button').nth(1)
+    assert.match(await second.innerText(),/답이 3분 뒤면[^]*빽다방/)
+    await second.tap()
+    assert.match(await text(p,'#cf-dialog'),/3분 뒤[^]*1분 여유[^]*215m[^]*중곡가구거리점/)
+    await hit(p,'close')
+  }
+  await hit(p,'exit')
+  await touch(p,'[data-cf=door][data-exit="2"]')
+  assert.match(await text(p,q('exit')),/2번/)
+  await hit(p,'station')
+  await touch(p,'#cf-found summary')
+  await touch(p,'#cf-found details [data-cf=station-hit][data-station="'+stationIndex('잠실')+'"]')
+  await touch(p,'#cf-found [data-cf=door][data-exit="1"]')
+  assert.match(await text(p,q('station')),/잠실역/)
+  await p.goto('about:blank')
+  await p.goto(before)
+  await ready(p)
+}
 async function at(p,query,exit) {
   await hit(p,'station')
   const input=p.locator('#cf-search')
@@ -134,7 +264,7 @@ async function verifyTurn(p,minutes) {
   if (!await p.locator('.rt-board').count()) return assert.match(await text(p,q('go')),turn)
   assert.ok((await text(p,q('go'))).includes(minutes+'분 뒤 가게 출발'))
   assert.match(await text(p,'.rt-basis'),/알림 없음/)
-  await hit(p,'walk')
+  await hit(p,'here-route')
   assert.match(await text(p,q('route-start')),turn)
   await hit(p,'close')
 }
@@ -177,10 +307,10 @@ async function details(p,meta) {
     await hit(p,'close')
     await hit(p,'more')
     await hit(p,'more')
-    assert.equal(await text(p,'#cf-due'),'12분')
+    assert.equal(await p.locator('#cf-minutes').inputValue(),'12')
     assert.equal(await p.locator(q('offer')).count(),1)
     await hit(p,'more')
-    assert.equal(await text(p,'#cf-due'),'13분')
+    assert.equal(await p.locator('#cf-minutes').inputValue(),'13')
     assert.equal(await p.locator(q('offer')).count(),0)
     for (let i=0;i<3;i++) await hit(p,'less')
   }
@@ -308,7 +438,7 @@ async function returnTrip() {
   await ready(p)
   const {current}=await board(p)
   if (current.week!=='2026-12-27') {await p.context().close();return}
-  await hit(p,'walk')
+  await hit(p,'here-route')
   await clock(120)
   await hit(p,'close')
   await hit(p,'go')
@@ -316,7 +446,7 @@ async function returnTrip() {
   assert.equal(await p.locator(q('original')).count(),0)
   assert.equal(await p.locator('#cf-ticking').count(),0)
   await hit(p,'recalculate')
-  assert.equal(await text(p,'#cf-due'),'8분')
+  assert.equal(await p.locator('#cf-minutes').inputValue(),'8')
   assert.match(await text(p,'.cf-outcome'),/1분 부족/)
   await p.locator('#cf-minutes').fill('10')
   await clock(155)
@@ -364,7 +494,7 @@ async function returnTrip() {
   await home.goto(url)
   await ready(home)
   assert.match(await text(home,q('exit')),/4번 출구/)
-  assert.equal(await text(home,'#cf-due'),'10분')
+  assert.equal(await home.locator('#cf-minutes').inputValue(),'10')
   assert.match(await text(home,'.cf-ticket h2'),/더리터 당산역점/)
   await regular.context().close()
   const routine=await phone()
@@ -506,6 +636,8 @@ async function timer() {
   assert.deepEqual(await read(),start)
   await hit(p,'close')
   await hit(p,'more')
+  assert.match(await text(p,'.cf-setup h1'),/미리보기/)
+  assert.match(await text(p,'#cf-resume'),/당산역 4번/)
   assert.match(await text(p,'[data-cf=go]'),/진행 중인 타이머 보기/)
   await hit(p,'go')
   assert.match(await text(p,'.cf-count'),/진행 중인/)
@@ -614,7 +746,7 @@ async function resilience() {
   await touch(p,'#tr-check button')
   if (!built) await notice('incomplete')
   else await p.locator('#tr-check:visible').waitFor({state:'detached'})
-  assert.equal(await text(p,'#cf-due'),'13분')
+  assert.equal(await p.locator('#cf-minutes').inputValue(),'13')
   await p.context().close()
 }
 
@@ -631,7 +763,7 @@ async function landings(meta) {
     assert.ok(html.includes('class="coffee"') && html.includes(d.week) && html.includes(questionPages.cafe))
     if (!path && d.week==='2026-12-27') {
       const first=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
-      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*대기 1분까지[^]*메가커피[^]*대기 3분까지[^]*1번 마감[^]*4번 출발, 빽다방 5분까지/)
+      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*1분까지 출발[^]*답이 2분 뒤면[^]*메가커피[^]*3분까지 출발[^]*1번 출발 마감[^]*4번 출발, 빽다방 5분까지/)
       assert.ok(first.includes(d.week) && first.includes(questionPages.cafe))
       for (const name of ['컴포즈커피','메가커피']) {
         const brand=d.brands.find(b=>b.name===name)
@@ -693,6 +825,9 @@ try {
   await ready(p)
   const meta=await board(p),d=meta.current,plan=initialBreak()
   assert.match(await p.title(),/커피 사 오려면 언제 나갈까\?/)
+  await firstDocument(d)
+  await minuteKeyboard()
+  await inputAndSearch(p,d)
   await fit(p,built)
   await verify(p,d,homeBreak())
   await p.goto('about:blank')
@@ -702,7 +837,7 @@ try {
   if (pick) assert.equal(await p.locator('.rt-local [data-cf=here-route]').first().count(),1,'The current exit needs its own directions')
   await fit(p,built)
   if (pick) {
-    await hit(p,'walk')
+    await hit(p,'here-route')
     assert.ok((await text(p,'#cf-dialog')).includes(pick.shop[2]))
     assert.ok(decodeURIComponent(await p.locator('#cf-dialog [data-cf-link=map]').getAttribute('href')).includes(pick.shop[2]))
     await fit(p,false,[small,[568,320],normal])

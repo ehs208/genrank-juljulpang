@@ -31,7 +31,7 @@ export function sentReply(data,now) {
   const saved=history.state?.coffeeSent
   if (!saved || saved.page!==location.hash) return
   const request=readReply(data,saved.hash,now)
-  if (!request || now>=request.start+request.plan.minutes*minute) return
+  if (!request) return
   return {...request,hash:saved.hash,id:null}
 }
 
@@ -421,7 +421,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     }
     if (rt==='go') {
       if (!item || !canDepart(session,item,now)) {update();return}
-      startWalk({...plan,exit:item.exit},item,session.start,now)
+      startWalk({...plan,exit:item.exit},item,session.start,now,session.fixed)
       return
     }
     if (rt!=='copy' && (!item || now<session.start || now>=until(session,item))) {update();return}
