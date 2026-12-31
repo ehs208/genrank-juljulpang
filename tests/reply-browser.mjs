@@ -6,7 +6,7 @@ import {createRequire} from 'node:module'
 import {webServer} from '../server/web.mjs'
 import {preview} from '../server/site/preview.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
-import {initialBreak,branchName,coffeeLink} from '../public/lib/roundtrip.mjs'
+import {initialBreak,homeBreak,branchName,coffeeLink} from '../public/lib/roundtrip.mjs'
 import {readReply,replyBoard,replyHash} from '../public/lib/replytime.mjs'
 
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
@@ -134,6 +134,7 @@ async function boundaries(p,friend,data,place) {
     assert.equal(selected.end,start+minutes*60000)
     assert.equal(selected.turn,start+(name==='경복궁'?8:7)*60000)
     await tap(p,'close')
+    await p.locator('#cf-resume:focus').waitFor()
     await tap(p,'fixed-exit')
     assert.match(await p.locator('[data-cf=go]').innerText(),/진행 중인 타이머/)
     await tap(p,'go')
@@ -143,8 +144,9 @@ async function boundaries(p,friend,data,place) {
   await stamp(0)
   await visit(p,place('경복궁','1',14))
   await tap(p,'later')
+  assert.match(await p.locator('.rt-local').innerText(),/추가 1분까지 출발[^]*추가 1분 초과[^]*추가 3분까지 출발[^]*추가 3분 넘으면/)
   await p.locator('.rt-stop button').nth(1).tap()
-  assert.match(await p.locator(dialog).innerText(),/남은 12분 중 왕복 9분[^]*3분 여유[^]*2분 뒤[^]*1분 여유/)
+  assert.match(await p.locator(dialog).innerText(),/남은 12분 중 왕복 9분[^]*3분 여유[^]*추가 2분 뒤[^]*1분 여유/)
   await stamp(120)
   await tap(p,'route-start')
   assert.equal((await timer(p)).end,start+14*60000)
@@ -240,6 +242,113 @@ async function boundaries(p,friend,data,place) {
   assert.equal(await timer(p),null)
 }
 
+async function changingPlans(browser) {
+  const p=await device(browser,320,568)
+  try {
+    await visit(p)
+    const data=await p.locator('#meet-data').evaluate(n=>JSON.parse(n.dataset.meet).current)
+    if (!await p.locator('[data-cf=fixed-exit]').count()) return
+    const input=p.locator('#cf-minutes')
+    for (const [value,key] of [['2','go'],['','ask'],['46','go'],['7.5','ask'],['-1','here-route']]) {
+      const control=p.locator('[data-cf='+key+']').first()
+      const target=await control.boundingBox()
+      await input.tap()
+      await input.fill(value)
+      assert.equal(await input.getAttribute('aria-invalid'),'true')
+      assert.match(await p.locator('#cf-notice').innerText(),/3.*45/)
+      assert.ok(!await control.isVisible())
+      await p.touchscreen.tap(target.x+target.width/2,target.y+target.height/2)
+      assert.ok(!await p.locator(dialog).count())
+      assert.equal(await timer(p),null)
+      await input.press('Escape')
+      assert.equal(await input.inputValue(),'12')
+    }
+    await tap(p,'fixed-exit')
+    await tap(p,'ask')
+    const first=await copy(p,p.locator('[data-rt=copy]'))
+    await tap(p,'close')
+    const other=await p.context().newPage()
+    await setTime(other,30)
+    await visit(other,url+coffeeLink(initialBreak()))
+    await tap(other,'go')
+    await p.locator('#cf-resume').waitFor()
+    const sent=async()=>{
+      assert.ok(await p.locator('.rt-sent').isVisible())
+      assert.equal(await p.evaluate(()=>history.state.coffeeSent.hash),new URL(first.link).hash)
+    }
+    await sent()
+    await p.reload()
+    await p.locator('#cf-resume').waitFor()
+    await sent()
+    await setTime(other,50)
+    await setTime(p,50)
+    await tap(other,'stop')
+    await p.locator('#cf-resume').waitFor({state:'detached'})
+    await sent()
+    await tap(p,'ask')
+    assert.equal((await copy(p,p.locator('[data-rt=copy]'))).link,first.link)
+    await tap(p,'close')
+    await tap(p,'new-plan')
+    await other.close()
+    if (data.week!=='2026-12-27') return
+    await setTime(p,0)
+    await visit(p)
+    await tap(p,'fixed-exit')
+    await setTime(p,240)
+    await p.locator('.rt-stop button').nth(1).tap()
+    assert.match(await p.locator(dialog).innerText(),/08:00[^]*왕복 9분[^]*부족/)
+    assert.doesNotMatch(await p.locator(dialog).innerText(),/지금 남은 12분|3분 여유|8분 뒤 가게/)
+    await tap(p,'route-start')
+    assert.match(await p.locator(dialog).innerText(),/00:10:30/)
+    assert.equal(await timer(p),null)
+    await setTime(p,0)
+    await visit(p)
+    await tap(p,'fixed-exit')
+    await tap(p,'later')
+    await setTime(p,179)
+    await tap(p,'apply-delay')
+    await tap(p,'ask')
+    const delayed=await copy(p,p.locator('[data-rt=copy]'))
+    const kept=readReply(data,new URL(delayed.link).hash,start+179000)
+    assert.equal(kept.start+kept.plan.minutes*60000,start+720000)
+    assert.match(delayed.msg,/00:10:30/)
+    await setTime(p,182)
+    await visit(p,delayed.link+'/pick/0')
+    assert.ok(await p.locator(go).isDisabled())
+  } finally {await p.context().close()}
+}
+
+async function previousWeek(browser) {
+  const p=await device(browser,390,844)
+  try {
+    await visit(p)
+    const meta=await p.locator('#meet-data').evaluate(n=>JSON.parse(n.dataset.meet))
+    const old=meta.previous || meta.archive
+    if (meta.current.week!=='2026-12-27' || old?.week!=='2026-12-20') return
+    const hash=replyHash(old,homeBreak(),start,null,true)
+    assert.ok(hash)
+    for (const finish of ['stop','finish-plan']) {
+      await setTime(p,120)
+      await visit(p,url+hash+'/pick/1')
+      assert.match(await p.locator('.rt-live').innerText(),/2026-12-20/)
+      await p.locator(go).tap()
+      assert.equal((await timer(p)).end,start+720000)
+      if (finish==='finish-plan') await tap(p,'close')
+      await tap(p,finish)
+      await tap(p,'station')
+      await p.locator('#cf-search').fill('당산역')
+      await p.locator('[data-cf=door][data-exit="4"]').tap()
+      await p.locator('#cf-minutes').fill('10')
+      await p.locator('#cf-minutes').press('Enter')
+      assert.match(await p.locator('.rt-local').innerText(),/더리터[^]*왕복 9분/)
+      assert.match(await p.locator('.rt-board .cf-note').innerText(),/2026-12-27/)
+      await tap(p,'ask')
+      const sent=await copy(p,p.locator('[data-rt=copy]'))
+      assert.ok(readReply(meta.current,new URL(sent.link).hash,start+120000)?.fixed)
+    }
+  } finally {await p.context().close()}
+}
+
 async function openTabs(browser) {
   const p=await device(browser,390,844)
   try {
@@ -258,6 +367,7 @@ async function openTabs(browser) {
     await prior.locator('[data-cf=fixed-exit][aria-pressed=false]').waitFor()
     assert.equal(await separate.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'true')
     assert.match(await separate.locator('.cf-setup h1').innerText(),/미리보기/)
+    assert.equal(await separate.locator('.rt-when').first().innerText(),'비교')
     assert.match(await separate.locator('#cf-resume').innerText(),/00:10:30/)
     await separate.locator('#rt-delay').selectOption('3')
     await tap(separate,'later')
@@ -270,6 +380,14 @@ async function openTabs(browser) {
     assert.equal(await prior.evaluate(()=>localStorage.getItem('hsj.return.exit.1')),null)
     assert.equal(await timer(p),null)
     assert.doesNotMatch(await p.locator('#cf-result').innerText(),/지금|답이 |대기 [0-9]/)
+    // A home page without a fragment must also survive repeated reloads.
+    for (let i=0;i<2;i++) {
+      await p.reload()
+      await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+      assert.equal(p.url(),url)
+      assert.ok(await p.locator('.cf-ended').isVisible())
+      assert.equal(await p.locator('[data-cf=go]').count(),0)
+    }
     await tap(p,'finish-plan')
     await p.locator('.rt-stop').first().waitFor()
     await tap(p,'ask')
@@ -278,7 +396,7 @@ async function openTabs(browser) {
     await setTime(p,1800)
     await p.reload()
     await p.locator('.rt-sent').waitFor()
-    assert.match(await p.locator('#rt-heading').innerText(),/마감/)
+    assert.match(await p.locator('#rt-heading').innerText(),/약속이 끝났어요/)
     assert.equal(await p.locator('[data-cf=sent-route]:enabled').count(),0)
     await tap(p,'new-plan')
     assert.ok(await p.locator('#cf-minutes').isVisible())
@@ -324,7 +442,8 @@ async function fixedAnswer(browser) {
     await scope(p)
     await p.locator(go).tap()
     await p.locator('#cf-ticking').waitFor()
-    await tap(p,'close')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#cf-resume:focus')
     for (const load of ['closed','reload','home']) {
       if (load==='reload') await p.reload()
       if (load==='home') await visit(p)
@@ -349,7 +468,19 @@ async function fixedAnswer(browser) {
     await tap(p,'resume')
     assert.equal(await p.locator('#cf-ticking').innerText(),'00:00')
     await tap(p,'close')
+    await setTime(p,1020)
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    for (const reload of [false,true]) {
+      if (reload) await p.reload()
+      await p.locator('.cf-ended').waitFor()
+      await scope(p)
+      assert.equal(await timer(p),null)
+      assert.match(await p.locator('.cf-ended').innerText(),/약속이 끝났어요[^]*메가커피[^]*00:10:30/)
+      assert.equal(await p.locator('[data-cf=ask],[data-cf=go]').count(),0)
+    }
     await tap(p,'finish-plan')
+    await p.reload()
+    await p.locator('.rt-stop').first().waitFor()
     assert.equal(await timer(p),null)
     await scope(p)
     await tap(p,'fixed-exit')
@@ -548,8 +679,10 @@ async function exercise(browser,engine,width,height) {
       await sender.locator('#cf-minutes').fill('12')
       const here=sender.locator('.rt-local')
       assert.equal(await here.count(),1,'Show the actual exit before the two suggested routes')
-      assert.match(await here.innerText(),/컴포즈커피[^]*1분까지 출발[^]*답이 2분 뒤면[^]*메가커피[^]*3분까지 출발[^]*3분 넘으면/)
+      assert.match(await here.innerText(),/컴포즈커피[^]*1분까지 출발[^]*답장 1분 초과[^]*메가커피[^]*3분까지 출발[^]*3분 넘으면/)
       assert.match(await here.innerText(),/4번[^]*빽다방[^]*5분/)
+      assert.match(await here.locator('.rt-stop button').nth(1).getAttribute('aria-label'),/답이 2분 뒤면/)
+      assert.match(await sender.locator('[data-cf=ask]').innerText(),/1번과 4번 후보/)
       assert.match(await here.innerText(),/AI 5곳 중 4곳 1위[^]*AI 5곳 중 1곳 1위/)
       await tap(sender,'other-route')
       assert.match(await sender.locator(dialog).innerText(),/4번[^]*같은 매장까지 1번은 9분[^]*출구 간 이동은 별도/)
@@ -572,7 +705,18 @@ async function exercise(browser,engine,width,height) {
       assert.equal(await sender.locator('.rt-from:visible').innerText(),'같은 매장, 4번에선 17분')
       assert.deepEqual(await sender.locator('.rt-wait:visible strong').allTextContents(),['1분 부족','1분'])
       assert.match(await sender.locator('.rt-wait:visible').last().innerText(),/여유/)
-      assert.match(await sender.locator('[data-cf=later-walk]').innerText(),/8번 출발, 컴포즈커피 길 보기[^]*왕복 7분, 출구 간 이동 제외/)
+      assert.match(await sender.locator('[data-cf=later-walk]').innerText(),/8번 출발, 컴포즈커피 길 보기[^]*1분 여유, 왕복 7분, 출구 간 이동 제외/)
+      const alternative=sender.locator('.rt-else')
+      for (const size of ['100%','200%']) {
+        await sender.evaluate(size=>{document.documentElement.style.fontSize=size},size)
+        const space=await alternative.evaluate(button=>{
+          const b=button.getBoundingClientRect(),note=button.querySelector('small').getBoundingClientRect()
+          return Math.min(note.left-b.left,b.right-note.right,b.left,innerWidth-b.right)
+        })
+        assert.ok(space>=8,'Keep the alternate exit and its time inside the border at '+size)
+        await layout(sender,'.rt-board')
+      }
+      await sender.evaluate(()=>{document.documentElement.style.fontSize=''})
       assert.equal(await sender.locator('#cf-details').isVisible(),false)
       assert.match(await sender.locator('[data-cf=apply-delay]').innerText(),/남은 8분/)
       await tap(sender,'apply-delay')
@@ -1016,6 +1160,8 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await changingPlans(browser)
+      await previousWeek(browser)
       await openTabs(browser)
       await fixedAnswer(browser)
       await atExit(browser)

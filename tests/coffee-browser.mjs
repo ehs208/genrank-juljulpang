@@ -100,7 +100,7 @@ async function firstDocument(data) {
         assert.match(await time.innerText(),new RegExp('약속까지 '+homeBreak().minutes+'분'))
       }
       if (data.week==='2026-12-27') {
-        assert.match(await text(p,'.rt-local'),/컴포즈커피[^]*답이 2분 뒤면[^]*메가커피[^]*3분 넘으면[^]*출구 간 이동 제외/)
+        assert.match(await text(p,'.rt-local'),/컴포즈커피[^]*답장 1분 초과[^]*메가커피[^]*3분 넘으면[^]*출구 간 이동 제외/)
         assert.match(await text(p,'.rt-board .cf-note'),/2026-12-27[^]*GenRank.com/)
       }
     } finally {await p.context().close()}
@@ -112,6 +112,27 @@ async function minuteKeyboard() {
     await p.goto(url)
     await ready(p)
     const input=p.locator('#cf-minutes')
+    if (await p.locator('#rt-delay').count()) {
+      for (const [minutes,wait,next] of [[35,22,30],[45,23,30],[45,36,43],[12,5,30]]) {
+        await input.fill(String(minutes))
+        await input.press('Enter')
+        await p.locator('#rt-delay').selectOption(String(wait))
+        await input.selectText()
+        await input.pressSequentially(String(next))
+        await input.press('Enter')
+        assert.equal(await p.locator('.rt-board').getAttribute('data-delay'),String(wait))
+        const typed=await p.locator('#cf-result').innerText()
+        assert.ok(typed.includes((next-wait)+'분 남음'))
+        await input.fill(String(minutes))
+        await input.press('Enter')
+        await input.fill(String(next))
+        await input.press('Enter')
+        assert.equal(await p.locator('#cf-result').innerText(),typed)
+      }
+      await p.goto('about:blank')
+      await p.goto(url)
+      await ready(p)
+    }
     const snap=()=>p.evaluate(()=>[location.href,history.state,document.querySelector('#cf-result').innerText])
     for (const [value,key] of [['37','Escape'],['46','Enter'],['','Tab'],['3.1','Enter']]) {
       const before=await snap()
@@ -119,7 +140,13 @@ async function minuteKeyboard() {
       await input.selectText()
       await input.pressSequentially(value || '4')
       if (!value) await input.clear()
+      if (key!=='Escape') {
+        assert.equal(await input.getAttribute('aria-invalid'),'true')
+        assert.match(await text(p,'#cf-notice'),/3.*45/)
+        assert.ok(!await p.locator('#cf-result').isVisible())
+      }
       await input.press(key)
+      assert.equal(await input.getAttribute('aria-invalid'),null)
       assert.deepEqual(await snap(),before)
       if (key!=='Tab') assert.ok(await input.evaluate(n=>document.activeElement===n))
     }
@@ -143,6 +170,12 @@ async function minuteKeyboard() {
     assert.equal(await input.inputValue(),'42')
     await input.press('Escape')
     assert.equal(p.url(),url)
+    await p.locator('[data-cf=go]').first().press('Enter')
+    await p.locator('#cf-ticking').waitFor()
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#cf-resume:focus')
+    await p.keyboard.press('Enter')
+    await p.locator('[data-cf=stop]').press('Enter')
     await input.selectText()
     await p.keyboard.insertText(' １５ 분 ')
     await input.press('Enter')
@@ -197,7 +230,7 @@ async function inputAndSearch(p,d) {
   assert.equal(await input.inputValue(),'15')
   if (d.week==='2026-12-27') {
     const second=p.locator('.rt-stop button').nth(1)
-    assert.match(await second.innerText(),/답이 3분 뒤면[^]*빽다방/)
+    assert.match(await second.innerText(),/답장 2분 초과[^]*빽다방/)
     await second.tap()
     assert.match(await text(p,'#cf-dialog'),/3분 뒤[^]*1분 여유[^]*215m[^]*중곡가구거리점/)
     await hit(p,'close')
@@ -763,7 +796,7 @@ async function landings(meta) {
     assert.ok(html.includes('class="coffee"') && html.includes(d.week) && html.includes(questionPages.cafe))
     if (!path && d.week==='2026-12-27') {
       const first=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
-      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*1분까지 출발[^]*답이 2분 뒤면[^]*메가커피[^]*3분까지 출발[^]*1번 출발 마감[^]*4번 출발, 빽다방 5분까지/)
+      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*1분까지 출발[^]*답장 1분 초과[^]*메가커피[^]*3분까지 출발[^]*1번 출발 마감[^]*4번 출발, 빽다방 5분까지/)
       assert.ok(first.includes(d.week) && first.includes(questionPages.cafe))
       for (const name of ['컴포즈커피','메가커피']) {
         const brand=d.brands.find(b=>b.name===name)

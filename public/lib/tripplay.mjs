@@ -93,9 +93,15 @@ export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
       const change=offer && coffee && coffeeChange(data,fresh,coffee())
       const open=offer && !change?.hold
       const message=document.createElement('span')
-      message.textContent=(refresh[state]||refresh.failed)+(change?' '+(change.hold || change.message):
-        open?'':coffee?' '+data.current.week+' 측정 자료를 쓰고 있어요. 계산은 그대로예요.':' 지금 표시된 추천은 계속 쓸 수 있어요.')+
-        (when?' 한국 시간 '+when+' 이후 다시 확인해요.':'')
+      message.textContent=refresh[state]||refresh.failed
+      if (change) message.append(' '+(change.hold || change.message))
+      else if (!open && coffee) {
+        const week=document.createElement('span')
+        week.dataset.cfWeek=''
+        week.textContent=coffee().week
+        message.append(' ',week,' 측정 자료를 쓰고 있어요. 계산은 그대로예요.')
+      } else if (!open) message.append(' 지금 표시된 추천은 계속 쓸 수 있어요.')
+      if (when) message.append(' 한국 시간 '+when+' 이후 다시 확인해요.')
       const retry=document.createElement(open && !coffee?'a':'button')
       retry.textContent=open?(change?.alternate?'다른 카페 보기':state==='corrected'?'수정된 추천 열기':'새 주 열기'):
         state==='unconfigured'?'설정 후 다시 확인':'다시 확인'

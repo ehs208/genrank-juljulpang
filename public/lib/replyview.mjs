@@ -27,8 +27,9 @@ function departures(schedule,plan,link,delay,other,newHere,total) {
   const steps=schedule.filter(s=>s.until>=delay)
   const end=schedule.at(-1).until-delay
   const exit=esc(plan.exit)+'번'
-  const stop=steps.length?(end?end+'분 넘으면':'늦으면'):delay+'분 뒤'
-  const lost=steps.length?exit+'에서는 건너뛰기':exit+' 왕복 시간 부족'
+  const extra=delay?'추가 ':''
+  const stop=steps.length?(end?extra+end+'분 넘으면':'더 늦으면'):delay+'분 뒤'
+  const lost=exit+' 왕복 시간 부족'
   const next=steps.length && other && other.wait-delay>end
   const final=next?`<li class="rt-last rt-other">
     <b>${stop}<small>${exit} 출발 마감</small></b>
@@ -39,12 +40,15 @@ function departures(schedule,plan,link,delay,other,newHere,total) {
   </li>`:`<li class="rt-last"><b>${stop}</b><span>${lost}</span></li>`
   const rows=steps.map(({item,from,until},i)=>{
     const name=esc(chainName(item.brand.name)),branch=esc(item.shop[1]||item.shop[2])
-    const when=i?'답이 '+from+'분 뒤면':delay?'이때':'지금'
-    const last=until===delay?'바로 출발':(delay?'추가 ':'')+(until-delay)+'분까지 출발'
+    // A minute is an example, not a gap after the previous cutoff.
+    const limit=from-1-delay
+    const when=i?(limit?(delay?'추가 ':'답장 ')+limit+'분 초과':delay?'더 기다리면':'답장 기다리면'):delay?'이때':'지금'
+    const example=i?(delay?'추가 ':'답이 ')+(from-delay)+'분 뒤면 ':''
+    const last=until===delay?'바로 출발':extra+(until-delay)+'분까지 출발'
     const rank=item.brand.first?'AI '+total+'곳 중 '+item.brand.first+'곳 1위':bestRank(item.brand)
     return `<li class="rt-stop">
       <button type="button" data-cf="here-route"${delay && !i?' class="rt-leave"':''} data-store="${item.store}"
-        aria-haspopup="dialog" aria-label="${when} ${exit} 출구에서 ${name} ${branch} 길 보기, ${last}, 왕복 ${item.need}분">
+        aria-haspopup="dialog" aria-label="${when}, ${example}${exit} 출구에서 ${name} ${branch} 길 보기, ${last}, 왕복 ${item.need}분">
         <span class="rt-when">${when}</span>
         <span class="rt-name">${name} <small>${branch}</small></span>
         <span class="rt-path">길 ${sign('next')}</span>
@@ -115,10 +119,10 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
       <button type="button" data-cf="later" aria-pressed="true"><span>지금 보기</span></button></div>`:''}
     ${departures(schedule,plan,link,delay,other,newHere,total)}
     ${elsewhere?`<button type="button" data-cf="later-walk" class="rt-leave rt-else" aria-haspopup="dialog">
-      ${take}<small>왕복 ${route.need}분, 출구 간 이동 제외</small>
+      ${take}<small>${route.wait>delay?(route.wait-delay)+'분 여유, ':''}왕복 ${route.need}분, 출구 간 이동 제외</small>
     </button>`:''}
     ${delay?'':`<div class="cf-links">
-      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?'친구에게 물어보기 '+sign('send'):'답장 마감'}</button>
+      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?`<span>친구에게 물어보기 ${sign('send')}</span>${different?`<small>${esc(plan.exit)}번과 ${esc(other.exit)}번 후보</small>`:''}`:'지금 출발만 가능'}</button>
       ${links}
     </div>
     <div class="rt-tools">
@@ -169,7 +173,7 @@ function stationReach(data,plan,link,delay) {
   return `<div class="rt-reach">
     <h3>AI 1위 카페에 다녀올 수 있는 출구</h3>
     ${bar('지금 출발',firstNow)}${bar(delay+'분 뒤 출발',firstLater)}
-    <p>갈 수 있는 거리는 편도 ${radius(0)}m에서 ${radius(delay)}m로 줄어요.${firstNow>firstLater?' 출구 '+(firstNow-firstLater)+'곳에서 1위 카페를 놓쳐요.':''}</p>
+    <p>갈 수 있는 거리는 편도 ${radius(0)}m${radius(0)===radius(delay)?'로 같아요.':'에서 '+radius(delay)+'m로 줄어요.'}${firstNow>firstLater?' 출구 '+(firstNow-firstLater)+'곳에서 1위 카페를 놓쳐요.':''}</p>
     ${rankTable(data,plan,link,delay,true)}
     <details><summary>어떻게 셌나요?</summary>
       <p>약속까지 ${plan.minutes}분에서 주문 ${plan.order}분과 여유 ${plan.spare}분을 빼요. 분당 ${plan.speed}m로 걷고 편도마다 분 단위로 올려요.</p>

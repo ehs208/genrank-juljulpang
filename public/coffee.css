@@ -28,6 +28,7 @@
  #trip .cf-header .tr-delay:not([hidden])~[data-cf=saved] .me-icon{display:none}
  #trip .cf-header .tr-delay:not([hidden])~[data-cf=saved]{margin-left:auto;font-size:14px}
 }
+#trip .coffee:has(#cf-minutes[aria-invalid]) :is(#cf-result,#cf-details){visibility:hidden;pointer-events:none}
 #cf-notice:not([hidden]){font-size:15px;padding-top:12px;color:#773413}
 .cf-setup{padding:23px 0 13px}
 #trip .coffee h1{width:auto;max-width:none;transform:none;font-size:clamp(26px,7.65vw,37px);font-weight:840;letter-spacing:-.055em;line-height:1.23;text-wrap:balance}
@@ -488,7 +489,9 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .rt-new{padding-bottom:6px}
 #trip .rt-board .cf-links{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);margin:0;gap:8px}
 #trip .rt-board .cf-links button{font-size:1rem;letter-spacing:-.02em;min-height:54px}
-#trip .rt-board .cf-links [data-cf=ask]{background:var(--rail);color:white;border:0;font-size:1.05rem;gap:6px}
+#trip .rt-board .cf-links [data-cf=ask]{background:var(--rail);color:white;border:0;font-size:1.05rem;gap:2px;flex-direction:column}
+#trip .rt-board .cf-links [data-cf=ask] span{display:flex;align-items:center;gap:6px}
+#trip .rt-board .cf-links [data-cf=ask] small{color:inherit;font-weight:530}
 #trip .rt-board .cf-links [data-cf=ask]:disabled{background:var(--line);color:var(--ink)}
 #trip .rt-board .cf-links [data-cf=go]{flex-direction:column;gap:2px;background:transparent;color:var(--rail);border:1px solid #799c8c}
 #trip .rt-board .cf-links small{color:var(--dim)}
@@ -784,7 +787,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
  .rt-last{min-height:32px}
 }
 #trip .coffee .rt-source{align-items:center}
-#trip .coffee .rt-board .rt-else{flex-direction:column;gap:2px;font-weight:725;min-height:54px;color:var(--forest);background:transparent;border:1px solid currentColor;border-radius:7px}
+#trip .coffee .rt-board .rt-else{flex-direction:column;gap:2px;font-weight:725;min-height:54px;padding:6px 12px;max-width:100%;color:var(--forest);background:transparent;border:1px solid currentColor;border-radius:7px}
 #trip .rt-board .rt-else small{font-size:.8125rem;font-weight:500}
 @media(max-width:374px){
  #trip .rt-live[data-mode=answer] .rt-choice>.rt-post{grid-column:1}

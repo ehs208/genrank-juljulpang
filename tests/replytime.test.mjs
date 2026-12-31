@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {coffeePage} from '../public/lib/coffeeview.mjs'
+import {surprises} from '../public/lib/replyview.mjs'
+import {coffeePage,cfResult} from '../public/lib/coffeeview.mjs'
 import {sample} from '../public/lib/coffeesample.mjs'
 import {coffeeWeek} from '../public/lib/meet.mjs'
 import {exitWalks,routeEdition} from '../public/lib/exitwalks.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
-import {initialBreak,branchName,placeName,coffeeLink,readCoffeeLink,routesAt,withoutService} from '../public/lib/roundtrip.mjs'
+import {initialBreak,outAndBack,branchName,placeName,coffeeLink,readCoffeeLink,routesAt,withoutService} from '../public/lib/roundtrip.mjs'
 import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,readReply} from '../public/lib/replytime.mjs'
 
 const data=coffeeWeek(sample)
@@ -256,7 +257,7 @@ test('each change of shop is a route with its own reply time in the first docume
   const button=html.match(/<button [^>]*data-cf="here-route"[^>]*>[^]*?<\/button>/g)
   assert.equal(button.length,2)
   assert.match(button[0],/지금[^]*컴포즈커피/)
-  assert.match(button[1],/답이 3분 뒤면[^]*빽다방[^]*중곡가구거리점/)
+  assert.match(button[1],/답장 2분 초과, 답이 3분 뒤면[^]*빽다방[^]*중곡가구거리점/)
   assert.match(html,/id="rt-delay"/)
   assert.doesNotMatch(html,/type="range"/)
 })
@@ -283,4 +284,17 @@ test('the assumed reply time changes the comparison and the budget at another ex
     assert.deepEqual(flips.some(x=>x.station===p.station && x.exit===p.exit),delay>=3)
     if (delay>=3) assert.equal(flips[0].after.store,next.item.store)
   }
+})
+
+test('one waiting interval uses one time origin and unchanged walking distance stays equal',()=>{
+  const p=at('경복궁','1',14)
+  const board=cfResult({current:data,landing:{kind:'home'},root:'/'},p,outAndBack(data,p),null,null,true,2)
+  assert.match(board,/추가 1분까지 출발[^]*추가 1분 초과[^]*메가커피[^]*추가 3분까지 출발[^]*추가 3분 넘으면/)
+  assert.match(board,/추가 1분 초과, 추가 2분 뒤면/)
+  const now={...p,minutes:9}
+  const urgent=cfResult({current:data,landing:{kind:'home'},root:'/'},now,outAndBack(data,now),null,null,true)
+  assert.match(urgent,/1번 왕복 시간 부족[^]*disabled>지금 출발만 가능/)
+  const reach=surprises(data,{...p,minutes:12},()=>'',()=>'',1)
+  assert.match(reach,/225m[^<]*같아요/)
+  assert.doesNotMatch(reach,/225m에서 225m/)
 })

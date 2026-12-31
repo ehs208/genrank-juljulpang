@@ -164,14 +164,14 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       node.querySelector('.rt-until small').hidden=!time
       if (item===selected && !localWalk) updateRoute(outgoing,item,now)
     }
-    const title=now<outgoing.start?'기기 시각을 확인하세요':canAsk?'답장이 오면 길을 고르세요':
+    const title=now>=outgoing.end?'약속이 끝났어요':now<outgoing.start?'기기 시각을 확인하세요':canAsk?'답장이 오면 길을 고르세요':
       canGo?'지금 바로 출발만 가능해요':'처음 제안은 마감됐어요'
     const heading=$('#rt-heading')
     if (heading.textContent!==title) heading.textContent=title
     area.querySelector('[data-cf=ask]').hidden=!canAsk
     const local=updateLocal(area,outgoing,now,busy)
     expireCopy(area.querySelector('[data-local-status]'),now)
-    if (!canGo && !local && now>=outgoing.start) clearInterval(watching)
+    if (!canGo && !local && now>=outgoing.end) clearInterval(watching)
   }
   function watch(data,request) {
     if (outgoing?.hash===request.hash) return
@@ -281,7 +281,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
         <div class="rt-actions">
         ${preview?'<button type="button" data-rt="preview" aria-pressed="false">답장이 2분 뒤에 오면?</button>':''}
         <p data-rt="limit">${start?'':options.some(x=>x.wait===0)?'바로 출발할 곳은 답장으로 고를 수 없어요.':(canShare?'복사나 공유를 누르면 시간이 줄어요.':'복사하면 시간이 줄기 시작해요.')}</p>
-        ${sender?post(start?'같은 링크 다시 복사':canShare?'질문 링크 복사':'친구에게 보낼 링크 복사','copy'):''}
+        ${sender?post(start && session.hash?'같은 링크 다시 복사':canShare?'질문 링크 복사':'친구에게 보낼 링크 복사','copy'):''}
         </div>
         <div data-rt="status" role="status"></div>
         ${sender?`<button type="button" data-rt="keep">다음에도 ${name} ${esc(plan.exit)}번? 출구 저장</button>`:''}
@@ -425,17 +425,19 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       return
     }
     if (rt!=='copy' && (!item || now<session.start || now>=until(session,item))) {update();return}
-    if (rt==='copy' && !session.start) {
+    if (rt==='copy' && !session.hash) {
       // Messages show whole seconds. A reply must arrive before that second.
-      const stamped=Math.floor(now/1000)*1000
+      const stamped=session.start ?? Math.floor(now/1000)*1000
+      if (now<stamped || !options.some(o=>now<stamped+o.wait*minute)) {update();return}
       const hash=replyHash(data,plan,stamped,store,session.fixed)
       if (!hash) { $('[data-rt=status]').textContent='자료를 다시 확인해 주세요.';return }
       $('[data-rt=preview]')?.remove()
       session.start=stamped
       session.hash=hash
       watch(data,session)
-      $('.rt-deadline b').textContent='약속 '+clock(now+plan.minutes*minute)+' (한국 시간)'
+      $('.rt-deadline b').textContent='약속 '+clock(stamped+plan.minutes*minute)+' (한국 시간)'
       $('[data-rt=copy]').textContent='같은 링크 다시 복사'
+      clearInterval(interval)
       interval=setInterval(update,500)
     }
     const active=session
@@ -500,11 +502,14 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       } else tick()
     },
     pending:()=>Boolean(outgoing && Date.now()<outgoing.end),
-    ask(data,plan,store,fixed=false,estimatedAt=Date.now()) {
+    ask(data,plan,store,fixed=false,estimatedAt=Date.now(),keepDeadline=false) {
       if (outgoing) {show(data,outgoing,'make');emit('ask');return}
       const {options}=replyBoard(data,plan,store,fixed)
       if (!options.some(x=>x.wait>0)) return
-      show(data,{plan,options,id:null,store,fixed,estimatedAt},'make')
+      // A comparison promoted to a real plan already has a deadline,
+      // even before the first copy. Start its live preview at that origin.
+      const start=keepDeadline?Math.floor(estimatedAt/1000)*1000:undefined
+      show(data,{plan,options,id:null,store,fixed,estimatedAt,start},'make')
       emit('ask')
     },
     receive(data,s) {
