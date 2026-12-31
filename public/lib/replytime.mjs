@@ -6,6 +6,37 @@ import {exitWalks} from './exitwalks.mjs'
 const option=(row,exit)=>({...row,exit,wait:row.spare})
 const countBrands=rows=>new Set(rows.map(row=>row.brand.index)).size
 
+// A lower ranked walk changes the decision only when it outlasts every
+// earlier one. The last whole minute in each interval still permits departure.
+export function exitSchedule(data,plan,store=null) {
+  const rows=routesAt(data,plan)
+  if (store!==null) {
+    const index=rows.findIndex(row=>row.store===store)
+    if (index<0) return []
+    rows.unshift(...rows.splice(index,1))
+  }
+  const steps=[]
+  let from=0
+  for (const row of rows) {
+    if (row.spare<from) continue
+    steps.push({from,until:row.spare,item:option(row,plan.exit)})
+    from=row.spare+1
+  }
+  return steps
+}
+
+// A shop ID can have a different route from the original meeting exit.
+// Keep wait relative to the original start so neither route gets extra time.
+export function localReply(data,{plan,start,options,id},now) {
+  if (!Number.isSafeInteger(now) || now<start || !validBreak(plan)) return null
+  const elapsed=now-start
+  const rows=routesAt(data,plan).map(row=>({
+    ...option(row,plan.exit),fits:row.spare*60000>=elapsed
+  }))
+  const same=rows.find(row=>row.store===options[id]?.store)
+  return {same,pick:rows.find(row=>row.fits),rows}
+}
+
 export function replyBoard(data,plan,store=null,fixed=false) {
   const board={options:[],fixedCount:0,topCount:0}
   if (!validBreak(plan) || typeof fixed!=='boolean' || !Array.isArray(data?.brands)) return board

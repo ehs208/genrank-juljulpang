@@ -94,7 +94,7 @@ export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
       const open=offer && !change?.hold
       const message=document.createElement('span')
       message.textContent=(refresh[state]||refresh.failed)+(change?' '+(change.hold || change.message):
-        open?'':coffee?' 보고 있던 계산은 그대로예요.':' 지금 표시된 추천은 계속 쓸 수 있어요.')+
+        open?'':coffee?' '+data.current.week+' 측정 자료를 쓰고 있어요. 계산은 그대로예요.':' 지금 표시된 추천은 계속 쓸 수 있어요.')+
         (when?' 한국 시간 '+when+' 이후 다시 확인해요.':'')
       const retry=document.createElement(open && !coffee?'a':'button')
       retry.textContent=open?(change?.alternate?'다른 카페 보기':state==='corrected'?'수정된 추천 열기':'새 주 열기'):
@@ -112,10 +112,16 @@ export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
           location.reload()
         } catch {notice('failed')}
       }
-      else retry.onclick=()=>{retry.disabled=true; inspect()}
+      else retry.onclick=()=>{
+        if (retry.getAttribute('aria-disabled')==='true') return
+        retry.setAttribute('aria-disabled','true')
+        inspect()
+      }
+      const focused=block.contains(document.activeElement)
       block.replaceChildren(message,retry)
       block.hidden=false
       block.dataset.state=state
+      if (focused) retry.focus({preventScroll:true})
       const status=host.querySelector('[data-tr-check]')
       status.hidden=false
       showStatus(status,state)
@@ -126,6 +132,7 @@ export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
       const board=await getBoard()
       if (ticket!==serial) return
       const recovering=!block.hidden
+      const focused=block.contains(document.activeElement)
       block.hidden=true
       host.querySelector('[data-tr-check]').hidden=true
       const fresh=derive(board)
@@ -143,7 +150,8 @@ export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
         const note=document.createElement('p')
         note.id='cf-recovered'
         note.textContent='추천을 다시 확인했어요. 출구와 시간은 그대로예요.'
-        host.querySelector('#cf-details').prepend(note)
+        block.after(note)
+        if (focused) {note.tabIndex=-1;note.focus()}
         host.querySelector('#tr-news').textContent=note.textContent
       }
     } catch (e) {

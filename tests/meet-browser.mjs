@@ -7,7 +7,7 @@ import {webServer} from '../server/web.mjs'
 import {preview} from '../server/site/preview.mjs'
 import {stationIndex as index,stationName} from '../public/lib/rail.mjs'
 import {decide,initial,shopTitle,readMeeting,meetHash,readSearch,delayLabel} from '../public/lib/meet.mjs'
-import {initialBreak,outAndBack,placeName,branchName} from '../public/lib/roundtrip.mjs'
+import {homeBreak,outAndBack,placeName,branchName} from '../public/lib/roundtrip.mjs'
 import {questionPages} from '../public/lib/catalog.mjs'
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const {ENGINE,TAPE_DIR,TAPE_SITE,CHROMIUM_PATH}=process.env
@@ -143,7 +143,7 @@ try {
     const raw=await ssr.text()
     assert.ok(raw.includes('id="meet-data"') && raw.indexOf('class="coffee"')>0 && raw.indexOf('class="coffee"')<raw.indexOf('id="tape"'))
     assert.ok(!/noindex/i.test(raw))
-    const d=initialBreak(),pick=outAndBack(me,d).pick
+    const d=homeBreak(),pick=outAndBack(me,d).pick
     assert.ok((await text(plain,'#cf-location')).includes(placeName(d)))
     if (pick) assert.equal(await text(plain,'#cf-result h2'),branchName(pick))
     assert.equal(await plain.locator('#trip button:visible').count(),0)

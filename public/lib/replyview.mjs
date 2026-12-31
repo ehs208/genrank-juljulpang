@@ -1,61 +1,19 @@
 import {esc} from './article.mjs'
 import {shortService} from './trip.mjs'
-import {chainName,branchName,selectedCafe,outAndBack} from './roundtrip.mjs'
+import {chainName,branchName,selectedCafe} from './roundtrip.mjs'
 import {stationName} from './rail.mjs'
-import {replyBoard,localReversals,replyReach,replyTarget,firstChoiceExits} from './replytime.mjs'
+import {replyBoard,exitSchedule,localReversals,replyReach,replyTarget,firstChoiceExits} from './replytime.mjs'
 import {sign} from './metroart.mjs'
 import {exitWalks} from './exitwalks.mjs'
 
 const emptyRoutes=exitWalks.filter(([, ,paths])=>!paths.length).length
 
-// A single station platform, with a different pair of shoes for each drink.
-function commuter(iced) {
-  const ink='#123b37'
-  const shoes=iced?'#ff6838':'#11735f'
-  const lid=iced?'#fafff1':'#19443e'
-  return `<svg viewBox="0 0 140 116" aria-hidden="true" focusable="false">
-    <ellipse cx="68" cy="108" rx="49" ry="3.2" fill="#173631" opacity=".13"/>
-    <g fill="none" stroke="${ink}" stroke-width="4.6" stroke-linejoin="round" stroke-linecap="round">
-      <path d="${iced?'M64 76q-6 25-24 13l-8-7 M76 79l17-1 10 23':'M59 79q-1 15-12 22 M75 78q5 11 20 16'}"/>
-      <g stroke-width="2.4" fill="${shoes}">
-        <g transform="${iced?'translate(29 85) rotate(-58)':'translate(45 102) rotate(6)'}">
-          <path d="M-5-6l12 1 11 4q5 2 4 7h-31q-1-10 4-12Z"/>
-          <path d="M-8 3h30v4H-9Z" fill="#fffbec"/><path d="M12-4 9 0m-2-5L4-1" stroke="#fff4d7" stroke-width="1.7"/>
-        </g>
-        <g transform="${iced?'translate(104 97) rotate(-17)':'translate(96 95) rotate(34)'}">
-          <path d="M-6-6H6l6 3c9-1 11 3 11 9H-8q-2-9 2-12Z"/>
-          <path d="M-8 3h31v4H-8Z" fill="#fffbec"/><path d="M13-4 10 0m-3-5L4-1" stroke="#fff4d7" stroke-width="1.7"/>
-        </g>
-      </g>
-      <g transform="rotate(${iced?12:-6} 70 50)" stroke-width="3">
-        ${iced?`<path d="M71 34 78 5h17" stroke-width="8"/><path d="M71 34 78 5h17" stroke="#fe653a" stroke-width="3.5"/>`:
-          '<path d="M66 12c3-3-6-6 0-10m10 10c7-5-2-6 2-10" stroke-width="2.5"/>'}
-        <path d="M46 29h52l-7 48q0 6-20 6t-19-6Z" fill="#fff9df"/>
-        ${iced?`<path d="M48 37h48l-6 38q-2 6-19 6t-18-6Z" fill="#b36434" stroke="none"/>
-          <g fill="#ffd699" stroke="#763c24" stroke-width="1.4"><rect x="55" y="34" width="13" height="12" rx="3" transform="rotate(21 61 40)"/><rect x="72" y="35" width="13" height="13" rx="3" transform="rotate(-20 79 41)"/></g>
-          <path d="M53 34 58 70" stroke="#fff9df" opacity=".75" stroke-width="3"/>`:
-          '<path d="M47 36q12 4 49 0" stroke="#d1a870" stroke-width="2"/>'}
-        <path d="M46 44q23 4 50 0l-3 24q-19 5-44 0Z" fill="${iced?'#ffe58b':'#ff8555'}" stroke-width="2.4"/>
-        <path d="M42 30v-6h4l3-6h45l3 6h4v6Z" fill="${lid}"/>
-        <path d="M49 24h36" stroke="${iced?ink:'#fffcde'}" stroke-width="1.8"/>
-        <path d="M70 53v4m13-4v4" stroke-width="4"/>
-        <path d="${iced?'M74 62q2-5 5-1':'M73 60q4 6 7 0'}" stroke-width="2.4"/>
-        <path d="M60 59h3m25-1h1" stroke="#c13916"/>
-      </g>
-      <path d="${iced?'M52 56q-20-3-16 14m58-19q13 6 18-10':'M45 53q-13 2-13 16m64-15q14 12 17 6'}" stroke-width="3.8"/>
-      <g fill="#fffbef" stroke-width="2.2"><circle cx="${iced?36:32}" cy="71" r="6"/><circle cx="113" cy="${iced?40:60}" r="6"/></g>
-      ${iced?'<path d="M12 42h23M19 51h9M9 60h13" stroke-width="2.5"/>':'<path d="M15 33h12m-6-6v12M111 21h8m-4-4v8" stroke-width="2"/>'}
-    </g></svg>`
-}
-
-const badge=ex=>`<b class="rt-exit">${esc(ex)}번</b>`
-// A preview leaves the invitation and its clock untouched. Re-use these
-// exact branches even if the ranking would produce a new pair two minutes later.
-function allowance(wait,delay) {
-  const left=wait-delay
+// The invitation remains a pair of original routes. The departure list
+// instead follows one exit through every change in the leading shop.
+function allowance(left,later) {
   if (left<0) return '<strong>'+(-left)+'분 부족</strong>'
   if (!left) return '<strong>바로 출발</strong><span>답장 마감</span>'
-  return `<strong>${left}<small>분</small></strong><span>${delay?'여유':'안에 답장'}</span>`
+  return `<strong>${left}분</strong><span>${later?'여유':'안에 답장'}</span>`
 }
 function bestRank(brand) {
   const best=brand.ranks.filter(r=>r.rank===brand.ranks[0].rank)
@@ -65,59 +23,93 @@ function bestRank(brand) {
   return name+' '+best[0].rank+'위'
 }
 
-export function ticket(meta,plan,store,link,origin,fixed=false) {
+function departures(schedule,plan,link,delay) {
+  const steps=schedule.filter(s=>s.until>=delay)
+  const end=schedule.at(-1).until-delay
+  const past=n=>n?n+'분 초과':'늦으면'
+  const exit=esc(plan.exit)+'번'
+  const stop=steps.length?past(end):delay+'분 뒤'
+  const lost=steps.length?'커피는 건너뛰기':'왕복할 시간이 부족해요'
+  const rows=steps.map(({item,from,until},i)=>{
+    const name=esc(chainName(item.brand.name)),branch=esc(item.shop[1]||item.shop[2])
+    const at=i?from:delay
+    const when=i?past(from-1-delay):delay?'이때':'지금'
+    const last=until===at?'바로 출발':(delay?'추가 ':'')+'대기 '+(until-delay)+'분까지'
+    return `<li class="rt-stop">
+      <button type="button" data-cf="here-route" data-store="${item.store}" data-delay="${at}"
+        aria-haspopup="dialog" aria-label="${when} ${exit} 출구에서 ${name} ${branch} 길 보기">
+        <span class="rt-when">${when}</span>
+        <span class="rt-name">${name} <small>${branch}</small></span>${sign('next')}
+      </button>
+      <noscript>${when} ${name} ${branch}</noscript>
+      <div class="rt-facts"><b>${last}</b><span>왕복 ${item.need}분</span>${link(item.brand,bestRank(item.brand))}</div>
+    </li>`
+  }).join('')
+  return `<section class="rt-local" aria-label="${exit}에서 출발해 돌아올 수 있는 카페">
+    <div class="rt-guide"><strong>${exit} 출구에서 왕복</strong>
+      <button type="button" data-cf="tune" aria-haspopup="dialog">주문 ${plan.order}분 + 여유 ${plan.spare}분 ${sign('drop')}</button>
+    </div>
+    <ol>${rows}<li class="rt-last"><b>${stop}</b><span>${lost}</span></li></ol>
+  </section>`
+}
+
+export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const data=meta.current
   const {options}=replyBoard(data,plan,store,fixed)
+  if (!options.length) return ''
   const canAsk=options.some(x=>x.wait>0)
-  if (!options.length || (!fixed && !canAsk)) return ''
   const different=options.some(o=>o.exit!==plan.exit)
-  const flips=localReversals(data,plan)
-  const sample=flips[0]
+  const sample=localReversals(data,plan)[0]
   const reach=replyReach(data,plan)
   const hint=sample?
     esc(stationName(sample.station))+' '+esc(sample.exit)+'번, 2분 뒤엔 AI 1위 대신 '+sample.after.brand.ranks[0].rank+'위':
     reach && reach.firstNow>reach.firstLater?
     '2분 뒤 AI 1위를 놓치는 출구 '+(reach.firstNow-reach.firstLater)+'곳':
     'AI 1위 카페까지 갈 수 있는 출구 보기'
-  const remaining=plan.minutes-2
-  const route=replyTarget(options)
-  const newHere=meta.previous && Date.parse(data.week)-Date.parse(meta.previous.week)===7*86400000 &&
-    !outAndBack(meta.previous,plan).pick
-  const signpost=(item,i)=>{
-    const same=item===route && item.exit!==plan.exit && selectedCafe(data,plan,item.store)
-    const contrast=same && same.need>item.need?
-      `<small class="rt-from" data-later hidden>같은 매장, ${esc(plan.exit)}번에선 ${same.need}분</small>`:''
+  const remaining=plan.minutes-delay
+  const route=replyTarget(options,delay)
+  const signpost=item=>{
+    const same=delay && item.exit!==plan.exit && selectedCafe(data,plan,item.store)
+    const contrast=same && same.need!==item.need?
+      `<small class="rt-from" data-later>같은 매장, ${esc(plan.exit)}번에선 ${same.need}분</small>`:''
     const name=esc(chainName(item.brand.name)),place=esc(branchName(item))
-    const labels=badge(item.exit)+' '+name
-    const title=`<button type="button" data-cf="reply-route" data-store="${item.store}" aria-label="${item.exit}번 출구에서 ${place} 길 보기" aria-haspopup="dialog">${labels}</button>`
-    return `<div class="rt-option" data-after="${item.wait<2?'closed':item.wait===2?'leave':'open'}">
-      <div class="rt-drawing">${commuter(!i)}</div>
+    const labels=`<b class="rt-exit">${esc(item.exit)}번</b> ${name}`
+    const title=`<button type="button" data-cf="reply-route" data-store="${item.store}" aria-label="${item.exit}번 출구에서 ${place} 길 보기" aria-haspopup="dialog"><span class="rt-drawing">${sign('map')}</span>${labels}</button>`
+    return `<div class="rt-option" data-after="${item.wait<delay?'closed':item.wait===delay?'leave':'open'}">
       <div class="rt-shop">${title}<noscript>${labels}</noscript>
-        <div class="rt-source">${link(item.brand,bestRank(item.brand))}<span>왕복 ${item.need}분</span></div>
-        ${!i && newHere?'<small class="rt-from" data-now>지난주엔 없던 추천</small>':''}
-        ${contrast}
+        <span class="rt-source">왕복 ${item.need}분 ${link(item.brand,bestRank(item.brand))}</span>${contrast}
       </div>
-      <div class="rt-wait" data-now>${allowance(item.wait,0)}</div>
-      <div class="rt-wait" data-later hidden>${allowance(item.wait,2)}</div>
+      <div class="rt-wait">${allowance(item.wait-delay,delay)}</div>
     </div>`
   }
-  const take=route?`${route.exit}번 출발, ${esc(chainName(route.brand.name))} ${route.wait===2?'바로 갈 길':'길 보기'}`:'2분 뒤엔 시간이 부족해요'
-  return `<section class="rt-board" aria-label="커피를 고를 수 있는 시간">
-    <div class="rt-switch">
-      <span data-now>${different?'출구 간 이동 제외':esc(plan.exit)+'번 출구에서 왕복'}</span>
-      <span data-later hidden>2분 뒤 <strong>${remaining}분 남음</strong></span>
-      <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>답장이 2분 뒤에 오면?</span></button>
-    </div>
-    <div class="rt-slip">${options.map(signpost).join('')}
-    </div>
-    <button type="button" data-cf="ask" data-now class="rt-ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?'친구에게 물어보기 '+sign('send'):'답장 마감, 지금 출발만 가능'}</button>
-    <button type="button" data-cf="later-walk" data-later hidden class="rt-ask" ${route?'aria-haspopup="dialog"':'disabled'}>${take} ${route?sign('map'):''}</button>
-      <div class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인</div>
-    ${reach && reach.firstNow?`<button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">${hint} ${sign('next')}</button>`:''}
+  const take=route?`${route.exit}번 출발, ${esc(chainName(route.brand.name))} ${route.wait===delay?'바로 갈 길':'길 보기'}`:delay+'분 뒤엔 시간이 부족해요'
+  const schedule=exitSchedule(data,plan,store)
+  const local=schedule.find(step=>step.until>=delay)
+  const elsewhere=delay && !local && route && different
+  const laterPath=delay && local?`<button type="button" class="cf-main rt-leave" data-cf="here-route" data-delay="${delay}" data-store="${local.item.store}" aria-haspopup="dialog">${plan.exit}번 ${esc(chainName(local.item.brand.name))} 길 보기 ${sign('map')}</button>`:''
+  return `<section class="rt-board${delay?' is-later':''}" data-delay="${delay}" aria-label="커피를 고를 수 있는 시간">
+    ${delay?`<div class="rt-switch"><label><select id="rt-delay" aria-label="답장을 기다릴 시간">${Array.from({length:plan.minutes-1},(_,i)=>
+        `<option value="${i+1}" ${delay===i+1?'selected':''}>${i+1}분 뒤</option>`).join('')}</select> <strong>${remaining}분 남음</strong></label>
+      <button type="button" data-cf="later" aria-pressed="true"><span>지금 보기</span></button></div>`:''}
+    ${departures(schedule,plan,link,delay)}
+    ${delay?laterPath:links}
+    ${elsewhere?`<button type="button" data-cf="later-walk" class="rt-leave rt-else" aria-haspopup="dialog">
+      ${take}<small>왕복 ${route.need}분, 출구 간 이동 제외</small>
+    </button>`:''}
+    ${delay?'':`<div class="rt-tools">
+      <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>2분 뒤라면?</span></button>
+        <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?'친구에게 물어보기 '+sign('send'):'답장 마감'}</button>
+    </div>`}
     <div class="cf-note">${origin(data)}</div>
+    <details class="rt-slip" ${delay?'open':''}>
+      <summary class="rt-pair-title">${delay?'처음 제안':different?'다른 출구와 비교':'친구에게 보낼 후보'}<span>${different?'출구 간 이동 제외':esc(plan.exit)+'번에서 왕복'} ${sign('drop')}</span></summary>
+      ${options.map(signpost).join('')}
+    ${delay && !elsewhere?`<button type="button" data-cf="later-walk" class="rt-ask" ${route?'aria-haspopup="dialog"':'disabled'}>${take} ${route?sign('map'):''}</button>`:''}
+    </details>
+    <div class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인</div>
+    ${reach && reach.firstNow?`<button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">${hint} ${sign('next')}</button>`:''}
   </section>`
 }
-
 
 export function rankTable(data,plan,link) {
   const rows=firstChoiceExits(data,plan)

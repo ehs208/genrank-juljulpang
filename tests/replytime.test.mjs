@@ -5,7 +5,7 @@ import {coffeeWeek} from '../public/lib/meet.mjs'
 import {exitWalks,routeEdition} from '../public/lib/exitwalks.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
 import {initialBreak,branchName,placeName,coffeeLink,readCoffeeLink,routesAt,withoutService} from '../public/lib/roundtrip.mjs'
-import {localReversals,rankReversals,replyBoard,replyHash,readReply} from '../public/lib/replytime.mjs'
+import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,readReply} from '../public/lib/replytime.mjs'
 
 const data=coffeeWeek(sample)
 const start=Date.parse('2026-12-31T23:59:10+09:00')
@@ -168,4 +168,84 @@ test('the selected exit opens first without changing the cached city comparison'
   assert.deepEqual(localReversals(data,plan),all)
   assert.equal(rows[0].before.brand.ranks[0].service,'Google AI Overviews')
   assert.equal(rows[0].after.brand.ranks[0].service,'GPT-6 Luna')
+})
+
+test('the same exit has its own sequence of last departures, distinct from the invitation',()=>{
+  const palace=at('경복궁','1',12)
+  const steps=(p,store)=>exitSchedule(data,p,store).map(({from,until,item})=>
+    [from,until,item.exit,branchName(item),item.need])
+  assert.deepEqual(steps(palace),[
+    [0,1,'1','컴포즈커피 경복궁점',11],[2,3,'1','메가커피 경복궁역점',9]
+  ])
+  assert.deepEqual(steps(at('공릉','4')),[
+    [0,1,'4','메가커피 공릉신도브래뉴점',9],[2,3,'4','더벤티 공릉역점',7]
+  ])
+  assert.deepEqual(steps(at('건대입구','4')),[[0,1,'4','컴포즈커피 건대스타시티몰점',9]])
+  assert.deepEqual(steps(at('강남구청','1',8)),[])
+  assert.deepEqual(steps(at('강남구청','3-1',9)),[[0,0,'3-1','메가커피 강남구청역점',9]])
+  assert.deepEqual(steps({...palace,exit:'없는 출구'}),[])
+  const chosen=replyBoard(data,palace).options[1].store
+  assert.deepEqual(steps(palace,chosen),[[0,3,'1','빽다방 경복궁역점',9]])
+  assert.deepEqual(steps({...palace,minutes:16,order:4,speed:60,spare:1}).map(r=>r.slice(0,2)),[[0,3],[4,5]])
+})
+
+test('a late answer keeps the store identity, original exit and exact millisecond budget separate',()=>{
+  const palace=at('경복궁','1',12)
+  const question=readReply(data,replyHash(data,palace,start),start)
+  const saved=structuredClone(question)
+  const choice=(id,ms)=>localReply(data,{...question,id},start+ms)
+  const reply=choice(1,120000)
+  assert.equal(reply.same.store,question.options[1].store)
+  assert.deepEqual([reply.same.exit,reply.same.metres,reply.same.need,reply.same.wait],['1',124,9,3])
+  assert.equal(branchName(reply.pick),'메가커피 경복궁역점')
+  assert.equal(choice(0,60001).same.fits,false)
+  assert.equal(choice(0,60000).same.fits,true)
+  assert.equal(choice(1,180000).same.fits,true)
+  assert.equal(choice(1,180001).pick,undefined)
+  assert.equal(choice(1,180001).same.fits,false)
+  assert.equal(choice(1,-1),null)
+  assert.deepEqual(question,saved)
+})
+
+
+test('waiting at every exit agrees with recalculating each route for the remaining minutes',()=>{
+  function survey(week,minutes,delay,conditions={}) {
+    let saved=0,same=0
+    for (const [station,exit] of exitWalks) {
+      const p={...plan,...conditions,station,exit,minutes}
+      const remaining=minutes-delay
+      const rows=routesAt(week,{...p,minutes:remaining}).filter(row=>row.fits)
+      const fresh=exitSchedule(week,p).find(row=>row.from<=delay && delay<=row.until)
+      assert.equal(fresh?.item.store,rows[0]?.store,station+'/'+exit+' after '+delay)
+      if (!rows.length) continue
+      assert.equal(fresh.item.exit,exit)
+      assert.equal(fresh.until-delay,rows[0].spare)
+      const [a,b]=replyBoard(week,p).options
+      if (!b || b.exit===exit || a.need<=remaining || b.need>remaining) continue
+      saved++
+      if (rows.some(row=>row.store===b.store)) same++
+    }
+    return [saved,same]
+  }
+  assert.deepEqual(survey(data,12,2),[41,30])
+  assert.equal(survey(withoutService(data,'Google AI Overviews'),12,2)[0],34)
+  assert.equal(survey(data,10,2)[0],0)
+  assert.equal(survey(data,14,2)[0],126)
+  assert.equal(survey(data,11,3)[0],0)
+  survey(data,16,5,{speed:60,order:4,spare:1})
+  survey(data,19,7,{speed:90,order:6,spare:0})
+})
+
+test('ties prefer the shorter walk and a stable shop number, even with reversed input',()=>{
+  const p=at('경복궁','1',12)
+  const week=structuredClone(data)
+  for (const b of week.brands) {
+    b.first=b.top=1
+    b.ranks=[{rank:1,service:'AI'}]
+  }
+  const sorted=routesAt(week,p).sort((a,b)=>a.metres-b.metres || a.store-b.store)
+  assert.equal(exitSchedule(week,p)[0].item.store,sorted[0].store)
+  week.brands.reverse()
+  assert.equal(exitSchedule(week,p)[0].item.store,sorted[0].store)
+  assert.deepEqual(exitSchedule(week,p,-1),[])
 })

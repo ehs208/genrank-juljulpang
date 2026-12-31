@@ -3,7 +3,7 @@ import {ticket,rankTable} from './replyview.mjs'
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
 import {stationName} from './rail.mjs'
-import {chainName,breakFor,availableExits,placeName,branchName,outAndBack,otherExit,fallbackTrip,selectedCafe,oppositeShop,pairedTrip,withoutService,sameServices,byService,furtherChoice} from './roundtrip.mjs'
+import {chainName,breakFor,homeBreak,availableExits,placeName,branchName,outAndBack,otherExit,fallbackTrip,selectedCafe,oppositeShop,pairedTrip,withoutService,sameServices,byService,furtherChoice} from './roundtrip.mjs'
 import {coffeeMark,street,twoShops,pathSketch,twoWays} from './street.mjs'
 import {sign} from './metroart.mjs'
 
@@ -37,7 +37,7 @@ function placeButtons(plan,fixed=false,canLock=false) {
       <span aria-hidden="true">${sign('check')}</span>다른 출구도</button>`:''}
   </div>`
 }
-export const coffeeQuestion=asking=>asking?'커피 사 갈게! 답장 언제까지?':'커피 사 올 시간 될까?'
+export const coffeeQuestion=asking=>asking?'커피 사 오려면 언제 나갈까?':'커피 사 올 시간 될까?'
 export function cfHead(meta,plan,asking=false,fixed=false) {
   const focus=meta.current.brands.find(b=>b.id===meta.landing.focus)
   const label=focus?esc(chainName(focus.name))+' 사 올 시간 될까?':meta.landing.kind==='home'?coffeeQuestion(asking):'커피 사려면 몇 번 출구?'
@@ -172,8 +172,9 @@ function hasNone(d,plan,result,focus) {
   return `<strong>${placeName(plan)} 근처에선 3위 안에 든 지점을 확인하지 못했어요.</strong>`
 }
 export function clockAction(item,running=false,exit='') {
+  if (exit && !running) return `<span>시계 시작</span><small>알림 없음</small>`
   return running?`<span>진행 중인 타이머 보기</span><small>${sign('time')} 자동 알림 없음</small>`:
-    `<span>${item.turn}분 뒤 가게에서 출발</span><small>${sign('time')} ${exit?esc(exit)+'번에서 ':''}알림 없이 시간 재기</small>`
+    `<span>${item.turn}분 뒤 가게에서 출발</span><small>${sign('time')} 알림 없이 시간 재기</small>`
 }
 function alternateButton(data,plan,invite,preview=false) {
   const other=oppositeShop(data,plan,invite)
@@ -200,7 +201,7 @@ function twoChoices(invite,plan) {
     <div id="cf-answer-note" role="status"></div>`
 }
 
-export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false) {
+export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,delay=0) {
   const d=meta.current
   const {pick,closest,focus}=result
   const chosen=manual || pick || closest
@@ -224,10 +225,9 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false) {
   const cross=pair && crossing(d,plan,pick,result.leader,switchExit)
   const comparison=manual || pair?null:alternative(result)
   const menu=!invite && !focus && fits && meta.landing.kind==='home'?
-    ticket(meta,plan,manual?.store,brandLink,source,fixed):''
+    ticket(meta,plan,manual?.store,brandLink,source,fixed,links(true),delay):''
   const fold=!!(menu && cross && switchExit)
   return `${menu}<div class="cf-ticket" data-fit="${fits}">
-      ${menu?links():''}
       ${fold?`<details class="cf-journey"><summary><h2>${titleShop(chosen)}</h2><span>두 출구 비교 ${sign('drop')}</span></summary>`:''}
       <div class="cf-line">
         <div><div class="cf-outcome">${finding(d,plan,chosen,manual || focus,cross)}</div>
@@ -252,9 +252,9 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false) {
       ${!manual && !pair && !detour && switchExit && choices.length>1?exitOffer(switchExit,plan,result.leader):''}
     </div>
     ${menu?'':`<div class="cf-visual${invite?' cf-proposal':''}">${invite?twoChoices(invite,plan):cross?shopSigns(plan,pick,switchExit):street(plan.exit,chosen.metres,fits?'ready':'late')}</div>`}`
-  function links(){
+  function links(menu=false){
     return `<div class="cf-links">
-        <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} ${menu?plan.exit+'번 ':''}길 보기</button>
+        <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} ${menu?esc(chainName(chosen.brand.name))+' ':''}길 보기</button>
         ${fits?`<button type="button" class="cf-main" data-cf="go">${clockAction(chosen,false,menu?plan.exit:'')}</button>`:
           instead?`<button type="button" class="cf-main" data-cf="today" data-store="${instead.store}">오늘만 바꾸기 ${sign('next')}</button>`:
           detour?`<button type="button" class="cf-main" data-cf="detour" data-exit="${detour.exit}" data-store="${detour.store}">${manual?'오늘만 '+detour.exit+'번에서':detour.exit+'번에서 비교'} ${sign('next')}</button>`:
@@ -387,7 +387,7 @@ export function cfDetails(meta,plan,r,selected) {
     <noscript><p>역과 시간 변경, 타이머는 자바스크립트가 필요해요. 추천 순위와 지점은 여기에서 확인할 수 있어요.</p><a href="${meta.landing.kind==='home'?'':root}#tape">첫 곡 문제 풀기</a></noscript>
   </nav>`
 }
-export function coffeePage(meta,plan=breakFor(meta.current,meta.landing.focus),r=outAndBack(meta.current,plan,meta.landing.focus),manual=null,invite=null,fixed=false) {
+export function coffeePage(meta,plan=meta.landing.kind==='home'?homeBreak():breakFor(meta.current,meta.landing.focus),r=outAndBack(meta.current,plan,meta.landing.focus),manual=null,invite=null,fixed=false) {
   const markup=cfResult(meta,plan,r,manual,invite,fixed)
   return `<div class="coffee"${meta.landing.kind==='home'?' data-coffee-home':''}>
     <header class="cf-header">

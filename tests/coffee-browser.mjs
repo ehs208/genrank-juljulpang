@@ -7,7 +7,7 @@ import {webServer} from '../server/web.mjs'
 import {preview} from '../server/site/preview.mjs'
 import {questionPages} from '../public/lib/catalog.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
-import {initialBreak,outAndBack,breakFor,readBreak,branchName,survey,byService} from '../public/lib/roundtrip.mjs'
+import {coffeeLink,homeBreak,initialBreak,outAndBack,breakFor,readBreak,branchName,survey,byService} from '../public/lib/roundtrip.mjs'
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const {ENGINE,TAPE_DIR,TAPE_SITE,CHROMIUM_PATH}=process.env
 const engine=ENGINE==='webkit'?webkit:chromium
@@ -17,6 +17,7 @@ const sizes=[small,[320,480],[360,640],[375,667],[390,568],normal,[400,720],[414
   [480,812],[568,320],[600,380],[640,360],[720,360],[844,390],[852,390],[768,1024],[860,620],[900,740],[1024,768],[1366,820],[1440,900]]
 const failures=[]
 let server,browser,url
+const dangsan=()=>url+coffeeLink(initialBreak())
 const q=k=>'[data-cf="'+k+'"]'
 const panel=k=>'[data-cf-panel="'+k+'"]>summary'
 const touch=(p,sel)=>p.locator(sel).first().tap()
@@ -28,7 +29,10 @@ const size=(p,[width,height])=>p.setViewportSize({width,height})
 async function phone(extra={}) {
   const ctx=await browser.newContext({viewport:{width:390,height:844},locale:'ko-KR',timezoneId:'Asia/Seoul',
     isMobile:true,hasTouch:true,reducedMotion:'reduce',extraHTTPHeaders:{DNT:'1'},...extra})
-  await ctx.addInitScript(()=>{Object.defineProperty(navigator,'doNotTrack',{value:'1'})})
+  await ctx.addInitScript(()=>{
+    Object.defineProperty(navigator,'doNotTrack',{value:'1'})
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})
+  })
   ctx.setDefaultTimeout(TAPE_SITE?20000:5800)
   ctx.on('page',p=>p.on('pageerror',e=>failures.push(e.message)))
   await ctx.route('**/*',r=>{
@@ -106,10 +110,13 @@ async function verify(p,d,plan,focus='') {
       assert.equal(await pickedExit.getAttribute('data-exit'),plan.exit)
       assert.equal(await pickedExit.locator('small').textContent(),'편도 '+picked.metres+'m')
     } else if (await p.locator('.rt-board').count()) {
+      const closed=await p.locator('.rt-slip:not([open])').count()
+      if (closed) await touch(p,'.rt-slip>summary')
       const first=p.locator('.rt-option button').first()
       assert.equal(await first.getAttribute('data-store'),String(picked.store))
       assert.ok((await first.getAttribute('aria-label')).includes(plan.exit+'번 출구'))
       assert.ok((await text(p,'.rt-source')).includes('왕복 '+picked.need+'분'))
+      if (closed) await touch(p,'.rt-slip>summary')
     } else if (await p.locator('.cf-stores').count()) {
       const signs=p.locator(q('shop-sign'))
       assert.equal(await signs.count(),2)
@@ -120,6 +127,15 @@ async function verify(p,d,plan,focus='') {
   assert.equal(await p.locator('#cf-result time').getAttribute('datetime'),d.week)
   assert.equal(await p.locator('#cf-result .cf-source a').getAttribute('href'),questionPages.cafe)
   return picked
+}
+
+async function verifyTurn(p,minutes) {
+  const turn=new RegExp(minutes+'분 뒤 가게에서 출발[^]*알림 없이')
+  if (!await p.locator('.rt-board').count()) return assert.match(await text(p,q('go')),turn)
+  assert.match(await text(p,q('go')),/시계 시작[^]*알림 없음/)
+  await hit(p,'walk')
+  assert.match(await text(p,q('route-start')),turn)
+  await hit(p,'close')
 }
 
 async function expandJourney(p) {
@@ -192,7 +208,7 @@ async function details(p,meta) {
     const [n,exit]=await button.evaluate(el=>[el.dataset.station,el.dataset.exit])
     await button.tap()
     await verify(p,d,{...plan,station:Number(n),exit})
-    await p.goto(url)
+    await p.goto(dangsan())
     await ready(p)
   } else await touch(p,panel('week'))
 }
@@ -200,7 +216,7 @@ async function details(p,meta) {
 // Keep the original exit, chosen shop and deadline together across windows.
 async function twoDoors() {
   const p=await phone()
-  await p.goto(url)
+  await p.goto(dangsan())
   await ready(p)
   await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.pairText=s}}}))
   await at(p,'강동구청','1')
@@ -287,7 +303,7 @@ async function returnTrip() {
   const base=Date.parse('2026-12-30T17:50:00+09:00')
   const clock=seconds=>p.clock.setFixedTime(new Date(base+seconds*1000))
   await clock(0)
-  await p.goto(url)
+  await p.goto(dangsan())
   await ready(p)
   const {current}=await board(p)
   if (current.week!=='2026-12-27') {await p.context().close();return}
@@ -309,7 +325,7 @@ async function returnTrip() {
   assert.equal(await text(p,'#cf-ticking'),'05:25')
   await hit(p,'stop')
   const guest=await phone()
-  await guest.goto(url)
+  await guest.goto(dangsan())
   await ready(guest)
   await guest.locator('#cf-minutes').fill('8')
   assert.match(await text(guest,'.cf-ticket'),/1분 부족[^]*8번 7분[^]*출구 간 이동은 별도/)
@@ -322,7 +338,7 @@ async function returnTrip() {
   assert.match(await text(guest,'.cf-ticket'),/컴포즈커피 당산중앙점[^]*9분[^]*115m/)
   await guest.close()
   const regular=await phone()
-  await regular.goto(url)
+  await regular.goto(dangsan())
   await ready(regular)
   await hit(regular,'saved')
   assert.match(await text(regular,'.cf-late-example'),/8분만 남는 날엔 8번에서 컴포즈커피[^]*7분/)
@@ -351,7 +367,7 @@ async function returnTrip() {
   assert.match(await text(home,'.cf-ticket h2'),/더리터 당산역점/)
   await regular.context().close()
   const routine=await phone()
-  await routine.goto(url)
+  await routine.goto(dangsan())
   await ready(routine)
   assert.match(await text(routine,q('saved')),/출구와 단골 저장/)
   await at(routine,'구산','3')
@@ -411,7 +427,8 @@ async function returnTrip() {
   const verifyChosen=async (t,running=false)=>{
     await ready(t)
     assert.equal(await text(t,'.cf-ticket h2'),'빽다방 성수역점')
-    assert.match(await text(t,q('go')),running?/진행 중인 타이머 보기/:/6분 뒤/)
+    if (running) assert.match(await text(t,q('go')),/진행 중인 타이머 보기/)
+    else await verifyTurn(t,6)
   }
   await verifyChosen(p)
   assert.ok(new URL(address).hash.includes('~'))
@@ -450,7 +467,7 @@ async function returnTrip() {
   await hit(first,'forget')
   await first.goto(url)
   await ready(first)
-  assert.equal(await text(first,'.cf-ticket h2'),'더리터 당산역점')
+  assert.equal(await text(first,'.cf-ticket h2'),'컴포즈커피 경복궁점')
   await p.context().close()
 }
 
@@ -458,7 +475,7 @@ async function timer() {
   const p=await phone()
   const fake=new Date('2026-12-30T23:57:00+09:00')
   await p.clock.install({time:fake})
-  await p.goto(url)
+  await p.goto(dangsan())
   await ready(p)
   const {current:d}=await board(p)
   const r=outAndBack(d,initialBreak())
@@ -505,7 +522,7 @@ async function timer() {
   assert.equal(await read(),null)
   assert.equal(await p.locator('#cf-resume').count(),0)
   assert.equal(await text(p,'#cf-budget'),'약속까지')
-  assert.match(await text(p,'[data-cf=go]'),/7분 뒤 가게에서 출발/)
+  await verifyTurn(p,7)
   await hit(p,'go')
   await hit(p,'stop')
   assert.equal(await read(),null)
@@ -596,7 +613,7 @@ async function resilience() {
   await touch(p,'#tr-check button')
   if (!built) await notice('incomplete')
   else await p.locator('#tr-check:visible').waitFor({state:'detached'})
-  assert.equal(await text(p,'#cf-due'),'11분')
+  assert.equal(await text(p,'#cf-due'),'13분')
   await p.context().close()
 }
 
@@ -611,6 +628,15 @@ async function landings(meta) {
     const html=await res.text()
     await ready(p)
     assert.ok(html.includes('class="coffee"') && html.includes(d.week) && html.includes(questionPages.cafe))
+    if (!path && d.week==='2026-12-27') {
+      const first=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
+      assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*대기 1분까지[^]*메가커피[^]*대기 3분까지[^]*커피는 건너뛰기/)
+      assert.ok(first.includes(d.week) && first.includes(questionPages.cafe))
+      for (const name of ['컴포즈커피','메가커피']) {
+        const brand=d.brands.find(b=>b.name===name)
+        assert.ok(first.includes(brand.page || questionPages.cafe))
+      }
+    }
     const attr=(s,key='content')=>p.locator(s).getAttribute(key)
     const title=await p.title()
     assert.equal(await attr('link[rel=icon]','href'),'/cup.svg')
@@ -629,7 +655,7 @@ async function landings(meta) {
     const b=d.brands.find(b=>path.includes(b.id))
     if (b) assert.ok(title.includes(b.name))
     const focus=b?.id||''
-    const pick=await verify(p,d,breakFor(d,focus),focus)
+    const pick=await verify(p,d,path?breakFor(d,focus):homeBreak(),focus)
     if (b && pick) assert.equal(pick.brand.id,b.id)
     await fit(p,false,[small,[568,320]])
     if (b) {
@@ -665,7 +691,13 @@ try {
   await ready(p)
   const meta=await board(p),d=meta.current,plan=initialBreak()
   assert.match(await p.title(),/커피 사 갈게\. 답장 얼마나 기다릴까\?/)
+  await fit(p,built)
+  await verify(p,d,homeBreak())
+  await p.goto('about:blank')
+  await p.goto(dangsan())
+  await ready(p)
   const pick=await verify(p,d,plan)
+  if (pick) assert.equal(await p.locator('.rt-local [data-cf=here-route]').first().count(),1,'The current exit needs its own directions')
   await fit(p,built)
   if (pick) {
     await hit(p,'walk')
@@ -690,6 +722,7 @@ try {
     await expandJourney(p)
     assert.match(await text(p,'.cf-outcome'),/4번은 AI 5곳 중 구글 3위만 가능/)
     assert.match(await text(p,'.cf-dual'),/AI 4곳의 1위/)
+    await touch(p,'.rt-slip>summary')
     for (const [i,expected] of [['4번 더리터','9분','13분'],['8번 컴포즈커피','17분','7분']].entries()) {
       const sign=p.locator(q('reply-route')).nth(i)
       assert.equal((await sign.textContent()).trim().replace(/\s+/g,' '),expected[0])
@@ -699,7 +732,7 @@ try {
       assert.deepEqual(await p.locator('.cf-two-doors strong').allTextContents(),expected.slice(1))
       await hit(p,'close')
     }
-    assert.match(await text(p,q('go')),/6분 뒤 가게에서 출발[^]*알림 없이/)
+    await verifyTurn(p,6)
     await hit(p,'scope')
     assert.match(await text(p,'#cf-dialog-name'),/가장 가까운 곳/)
     assert.equal(await p.locator('.cf-times li').count(),5)
@@ -852,7 +885,7 @@ try {
   await p.goto(url+'#trip/coffee/invalid')
   await p.waitForSelector('#cf-notice:not([hidden])')
   assert.match(await text(p,'#cf-notice'),/이 출구 주소를 확인할 수 없어 예시를 열었어요/)
-  await verify(p,d,plan)
+  await verify(p,d,homeBreak())
   await p.context().close()
   await timer()
   await returnTrip()

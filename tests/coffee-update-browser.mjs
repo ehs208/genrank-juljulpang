@@ -46,6 +46,7 @@ async function exercise(engine) {
   try {
     const p=await browser.newPage({viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block'})
     p.setDefaultTimeout(10000)
+    await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.lastCopy=text}}))
     await p.clock.setFixedTime(clock)
     const errors=[]
     p.on('pageerror',e=>errors.push(e.message))
@@ -87,10 +88,15 @@ async function exercise(engine) {
     }
     response=r=>r.fulfill({status:503,body:'unavailable'})
     await open(breakHash(picked))
-    assert.match(await status('failed'),/계산은 그대로/)
+    assert.match(await status('failed'),/2026-12-27 측정 자료[^]*계산은 그대로/)
+    assert.ok(await p.locator('.rt-board .cf-note + #tr-check').isVisible())
+    await press('fixed-exit')
     await press('more')
     response=r=>r.fulfill({status:204,body:''})
-    await again();await status('incomplete');await verify(12)
+    await p.locator(checked+' button').press('Enter')
+    await status('incomplete');await verify(12)
+    assert.equal(await p.locator(control('fixed-exit')).getAttribute('aria-pressed'),'false')
+    assert.ok(await p.locator(checked+' button').evaluate(n=>n===document.activeElement))
     answer({...next,questions:[]})
     await again();await status('incomplete')
     answer({...lost,week:old.week,reference:old.reference})
@@ -107,8 +113,9 @@ async function exercise(engine) {
     const delayed=await positions()
     await p.locator('.cf-header [data-tr-check]').click()
     assert.ok(await p.locator('#tr-check button').evaluate(button=>button===document.activeElement))
-    answer(old);await again()
+    answer(old);await p.locator(checked+' button').press('Enter')
     await p.locator('#cf-recovered').filter({hasText:'다시 확인했어요'}).waitFor()
+    assert.ok(await p.locator('#cf-recovered').evaluate(n=>n===document.activeElement))
     const late=p.waitForResponse(r=>r.status()===503)
     release();await late
     await p.locator(checked).waitFor({state:'hidden'})

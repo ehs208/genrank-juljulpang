@@ -18,6 +18,9 @@ for (const [station,exit,routes] of exitWalks) {
 }
 export const availableExits=station=>Array.from(doors.get(station)?.keys()||[])
 export const initialBreak=()=>({station:stationIndex('당산'),exit:'4',minutes:10,order:3,spare:2,speed:75})
+// The ten-minute comparison is also used on category pages and in studies.
+// A fresh home visit starts where waiting can change the best shop in place.
+export const homeBreak=()=>({...initialBreak(),station:stationIndex('경복궁'),exit:'1',minutes:12})
 export const placeName=plan=>stationName(plan.station)+' '+plan.exit+'번 출구'
 export const branchName=item=>chainName(item.brand.name)+' '+(item.shop[1] || item.shop[2])
 const valid=(x,a,b)=>Number.isInteger(x) && x>=a && x<=b
@@ -425,7 +428,7 @@ export function coffeeMeta(data,page,replyBoard) {
   const b=data.brands.find(b=>b.id===item?.id)
   if (item && !b) return
   const focus=b?.id || ''
-  const p=breakFor(data,focus)
+  const p=kind==='home'?homeBreak():breakFor(data,focus)
   const {pick,closest}=outAndBack(data,p,focus)
   const home=kind==='home',question=kind==='question'
   const name=b?(b.ambiguous?b.name:chainName(b.name)):''

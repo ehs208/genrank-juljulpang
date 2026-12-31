@@ -5,8 +5,9 @@ import {once} from 'node:events'
 import {createRequire} from 'node:module'
 import {webServer} from '../server/web.mjs'
 import {preview} from '../server/site/preview.mjs'
-import {initialBreak,branchName} from '../public/lib/roundtrip.mjs'
-import {readReply,replyBoard} from '../public/lib/replytime.mjs'
+import {stationIndex} from '../public/lib/rail.mjs'
+import {initialBreak,branchName,coffeeLink} from '../public/lib/roundtrip.mjs'
+import {readReply,replyBoard,replyHash} from '../public/lib/replytime.mjs'
 
 const {chromium,webkit}=createRequire(import.meta.url)('playwright')
 const {TAPE_DIR,TAPE_SITE,ENGINE,CHROMIUM_PATH}=process.env
@@ -117,16 +118,160 @@ async function available(p,seconds,options){
   return p.locator(answer+':enabled').count()
 }
 
+async function atExit(browser) {
+  const sender=await device(browser,390,844)
+  const friend=await device(browser,320,568)
+  const place=(name,exit,minutes)=>url+coffeeLink({...initialBreak(),station:stationIndex(name),exit,minutes})
+  const local=dialog+' [data-local]'
+  const press=(p,key)=>p.locator('[data-rt="'+key+'"]:visible').first().tap()
+  const active=(p)=>p.locator(local+' .rt-local-choice')
+  try {
+    await visit(sender,place('경복궁','1',12))
+    const data=await sender.locator('#meet-data').evaluate(el=>JSON.parse(el.dataset.meet).current)
+    if (data.week!=='2026-12-27') return
+    await sender.evaluate(()=>{document.documentElement.style.fontSize='200%'})
+    await layout(sender,'.coffee')
+    await sender.evaluate(()=>{document.documentElement.style.fontSize=''})
+    const delay=sender.locator('#rt-delay')
+    await sender.locator('[data-cf=later]').press('Enter')
+    assert.equal(await delay.count(),1,'The preview must support a different number of minutes')
+    for (const [minutes,word] of [[1,/컴포즈커피[^]*바로 출발/],[3,/메가커피[^]*바로 출발/],[4,/부족/]]) {
+      await delay.selectOption(String(minutes))
+      assert.match(await sender.locator('.rt-local').innerText(),word)
+      assert.equal(await sender.locator('#cf-minutes').inputValue(),'12')
+      assert.equal(await timer(sender),null)
+    }
+    await tap(sender,'later')
+    await tap(sender,'ask')
+    await setTime(sender,61)
+    await press(sender,'copy')
+    assert.equal(await sender.evaluate(()=>window.savedCopy),undefined)
+    await tap(sender,'adjust-time')
+    assert.ok(await sender.locator('#cf-minutes').evaluate(n=>n===document.activeElement))
+    await setTime(sender,0)
+    await visit(sender,place('경복궁','1',12))
+    await tap(sender,'ask')
+    const {link}=await copy(sender,sender.locator('[data-rt=copy]'))
+    const initial=readReply(data,new URL(link).hash,start)
+    assert.deepEqual(initial.options.map(o=>[o.exit,o.need]),[['1',11],['4',7]])
+    await tap(sender,'close')
+    await setTime(sender,120)
+    await sender.reload()
+    const sent=sender.locator('.rt-sent [data-local]')
+    await sent.locator('[data-shop]').first().waitFor()
+    assert.match(await sent.innerText(),/1번 출구[^]*빽다방[^]*메가커피/)
+    await setTime(friend,120)
+    await visit(friend,link)
+    assert.equal(await friend.locator(answer+':enabled').count(),1)
+    assert.equal(await active(friend).count(),2)
+    assert.equal(await friend.locator('[data-rt=local-walk]').count(),0)
+    const counter=await copy(friend,active(friend).last().locator('[data-rt=local-copy]'))
+    assert.match(counter.msg,/1번[^]*메가커피 경복궁역점/)
+    assert.equal(await timer(friend),null)
+    await visit(sender,counter.link)
+    assert.equal(await sender.locator(dialog+' [data-mode=choose]').count(),1)
+    assert.equal(await sender.locator(go).count(),0)
+    assert.match(await sender.locator(dialog+' [data-count]').first().innerText(),/1번[^]*메가커피[^]*01:00/)
+    assert.equal(readReply(data,new URL(counter.link).hash,start+120000).start,initial.start)
+    await visit(sender,link+'/pick/0')
+    assert.ok(await sender.locator(go).isDisabled())
+    assert.match(await sender.locator(local).innerText(),/새 매장 제안[^]*01:00[^]*메가커피/)
+    const revised=await copy(sender,active(sender).locator('[data-rt=local-copy]'))
+    const request=readReply(data,new URL(revised.link).hash,start+120000)
+    assert.equal(request.start,initial.start)
+    assert.deepEqual(request.plan,initial.plan)
+    assert.ok(request.fixed && request.options.every(o=>o.exit==='1'))
+    assert.match(branchName(request.options[0]),/메가커피/)
+    assert.equal(sender.url(),link+'/pick/0')
+    assert.equal(await timer(sender),null)
+    await visit(friend,revised.link)
+    assert.deepEqual(await friend.locator('[data-count] output').allTextContents(),['01:00','01:00'])
+    await visit(friend,link+'/pick/1')
+    await friend.evaluate(()=>document.fonts.ready)
+    const visibleChoice=await friend.locator('[data-rt=local-walk]').evaluate(n=>
+      n.getBoundingClientRect().bottom<=n.closest('dialog').getBoundingClientRect().bottom)
+    assert.ok(visibleChoice,'The same branch at the current exit should be reachable on the first screen')
+    await visit(sender,link+'/pick/1')
+    assert.match(await sender.locator(dialog+' [data-count]').innerText(),/4번[^]*빽다방[^]*7분[^]*03:00/)
+    assert.match(await sender.locator(local).innerText(),/같은 지점[^]*01:00[^]*빽다방[^]*9분/)
+    await press(sender,'local-walk')
+    assert.match(await sender.locator(dialog).innerText(),/1번 출구[^]*124m/)
+    await tap(sender,'route-start')
+    await sender.locator('#cf-ticking').waitFor()
+    const walk=await timer(sender)
+    assert.deepEqual([walk.plan.exit,walk.store,walk.end,walk.turn],['1',initial.options[1].store,start+720000,start+480000])
+    await tap(sender,'stop')
+    await visit(sender,link+'/pick/0')
+    await press(sender,'local-walk')
+    await setTime(sender,180.001)
+    await sender.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    assert.ok(await sender.locator('[data-cf=route-start]').isDisabled())
+    assert.equal(await timer(sender),null)
+    await visit(sender,link+'/pick/1')
+    assert.match(await sender.locator(local).innerText(),/같은 지점은 왕복 9분이라 늦어요/)
+    assert.equal(await active(sender).count(),0)
+    assert.ok(await sender.locator(go).isEnabled())
+    await setTime(sender,120)
+    for (const [name,exit,original,reason,shop] of [
+      ['낙성대','6','관악인헌점','같은 브랜드, 다른 지점','낙성대역점'],
+      ['신림','4','신림역사거리점','같은 지점은 왕복 11분이라 늦어요','신림역2호점']
+    ]) {
+      const p={...initialBreak(),station:stationIndex(name),exit,minutes:12}
+      await visit(sender,url+replyHash(data,p,start)+'/pick/1')
+      assert.ok((await sender.locator(dialog+' [data-count]').innerText()).includes(original))
+      const text=await sender.locator(local).innerText()
+      assert.ok(text.includes(reason) && text.includes(shop),text)
+      assert.equal(await active(sender).count(),1)
+      assert.equal(await timer(sender),null)
+    }
+    await visit(friend,revised.link)
+    assert.equal(await available(friend,300,request.options),0)
+    await setTime(sender,0)
+    for (const [name,exit,first,last] of [['공릉','4','메가커피','더벤티'],['건대입구','4','컴포즈커피',null],['길동','1','컴포즈커피','빽다방']]) {
+      await visit(sender,place(name,exit,10))
+      assert.ok((await sender.locator('.rt-name').first().innerText()).includes(first))
+      await tap(sender,'later')
+      if (last) assert.ok((await sender.locator('.rt-name').first().innerText()).includes(last))
+      else assert.match(await sender.locator('.rt-last').innerText(),/부족/)
+      await layout(sender,'.coffee')
+    }
+    await visit(sender,place('강남구청','3-1',9))
+    assert.match(await sender.locator('.rt-local').innerText(),/3-1번[^]*바로 출발/)
+    await tap(sender,'less')
+    assert.match(await sender.locator('.cf-outcome').innerText(),/1분 부족/)
+    await visit(sender,place('강남','8',10))
+    assert.match(await sender.locator('.cf-empty').innerText(),/확인하지 못했/)
+    assert.equal(await sender.locator('[data-cf=go]').count(),0)
+  } finally {
+    await Promise.all([friend.context().close(),sender.context().close()])
+  }
+}
+
 async function exercise(browser,engine,width,height) {
   const sender=await device(browser,width,height)
   const friend=await device(browser,width,height)
   try {
     await setTime(sender,-30)
-    await visit(sender)
+    await visit(sender,url+coffeeLink(initialBreak()))
     const data=await sender.locator('#meet-data').evaluate(el=>JSON.parse(el.dataset.meet).current)
     const plan=initialBreak(),options=replyBoard(data,plan).options
     const dated=data.week==='2026-12-27'
     if (dated) {
+      await tap(sender,'station')
+      await sender.locator('#cf-search').fill('경복궁')
+      await tap(sender,'station-hit')
+      await sender.locator('[data-cf=door][data-exit="1"]').tap()
+      await sender.locator('#cf-minutes').fill('12')
+      const here=sender.locator('.rt-local')
+      assert.equal(await here.count(),1,'Show the actual exit before the two suggested routes')
+      assert.match(await here.innerText(),/컴포즈커피[^]*대기 1분까지[^]*1분 초과[^]*메가커피[^]*대기 3분까지[^]*3분 초과/)
+      await tap(sender,'later')
+      assert.match(await here.innerText(),/1번[^]*메가커피[^]*9분/)
+      await sender.locator('.rt-leave').tap()
+      assert.match(await sender.locator(dialog).innerText(),/1번 출구[^]*145m[^]*메가커피/)
+      await tap(sender,'close')
+      assert.equal(await timer(sender),null)
+      await visit(sender,url+coffeeLink(initialBreak()))
       assert.deepEqual(options.map(o=>[o.exit,o.need,o.wait]),[['4',9,1],['8',7,3]])
       assert.match(await sender.locator('[data-cf=reversals]').innerText(),/길동역 1번, 2분 뒤엔 AI 1위 대신 3위/)
       assert.equal(await sender.locator('.rt-from[data-later]:visible').count(),0)
@@ -135,7 +280,7 @@ async function exercise(browser,engine,width,height) {
       assert.equal(await sender.locator('.rt-from:visible').innerText(),'같은 매장, 4번에선 17분')
       assert.deepEqual(await sender.locator('.rt-wait:visible strong').allTextContents(),['1분 부족','1분'])
       assert.match(await sender.locator('.rt-wait:visible').last().innerText(),/여유/)
-      assert.match(await sender.locator('[data-cf=later-walk]').innerText(),/8번 출발, 컴포즈커피 길 보기/)
+      assert.match(await sender.locator('[data-cf=later-walk]').innerText(),/8번 출발, 컴포즈커피 길 보기[^]*왕복 7분, 출구 간 이동 제외/)
       assert.equal(await sender.locator('#cf-details').isVisible(),false)
       assert.match(await sender.locator('[data-cf=apply-delay]').innerText(),/남은 8분/)
       await tap(sender,'apply-delay')
@@ -148,7 +293,7 @@ async function exercise(browser,engine,width,height) {
       const answerView=why.locator('[data-cf-answer]:visible')
       assert.match(await answerView.innerText(),/더리터[^]*9분[^]*1분 부족/)
       assert.equal(await answerView.locator('[data-cf=choose]').count(),0)
-      await visit(sender)
+      await visit(sender,url+coffeeLink(initialBreak()))
       await tap(sender,'later')
       await tap(sender,'later')
       assert.equal(await sender.locator('#cf-minutes').inputValue(),'10')
@@ -182,7 +327,7 @@ async function exercise(browser,engine,width,height) {
         // Time spent with the directions open must not silently buy a new window.
         for (const elapsed of [121,180,181]) {
           await setTime(sender,0)
-          await visit(sender)
+          await visit(sender,url+coffeeLink(initialBreak()))
           await tap(sender,'later')
           await tap(sender,'later-walk')
           await setTime(sender,elapsed)
@@ -205,7 +350,8 @@ async function exercise(browser,engine,width,height) {
           await tap(sender,'stop')
         }
         await setTime(sender,0)
-        await visit(sender)
+        await visit(sender,url+coffeeLink(initialBreak()))
+        await sender.locator('.rt-slip>summary').tap()
         await sender.locator('[data-cf=reply-route]').last().tap()
         await setTime(sender,31)
         await routeStart.tap()
@@ -214,7 +360,7 @@ async function exercise(browser,engine,width,height) {
         await tap(sender,'close')
         await setTime(sender,-30)
       }
-      await visit(sender)
+      await visit(sender,url+coffeeLink(initialBreak()))
       await tap(sender,'later')
       await tap(sender,'fixed-exit')
       assert.deepEqual(await sender.locator('.rt-wait:visible strong').allTextContents(),['1분 부족'])
@@ -292,15 +438,19 @@ async function exercise(browser,engine,width,height) {
       assert.equal(await sender.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'false')
       assert.deepEqual([...new Set(await sender.locator('.rt-exit').allTextContents())],['1번'])
       await tap(sender,'fixed-exit')
-      await visit(sender)
+      await visit(sender,url+coffeeLink(initialBreak()))
       await tap(sender,'later')
       await tap(sender,'station')
       await sender.locator('#cf-search').fill('길동')
       await tap(sender,'station-hit')
       assert.match(await door(1).innerText(),/빽다방/)
       await door(1).tap()
-      assert.match(await sender.locator('.rt-shop:visible').first().innerText(),/빽다방/)
-      await visit(sender)
+      assert.match(await sender.locator('.rt-stop:visible').first().innerText(),/빽다방/)
+      assert.match(await sender.locator('.rt-shop:visible').first().innerText(),/컴포즈커피/)
+      await tap(sender,'later')
+      assert.match(await sender.locator('.rt-stop:visible').first().innerText(),/컴포즈커피/)
+      assert.ok(!new URL(sender.url()).hash.includes('~'))
+      await visit(sender,url+coffeeLink(initialBreak()))
       await sender.locator('#cf-minutes').fill('11')
       await tap(sender,'later')
       assert.match(await sender.locator('[data-cf=later-walk]').innerText(),/8번/)
@@ -316,7 +466,7 @@ async function exercise(browser,engine,width,height) {
         assert.equal(await sender.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'false')
         assert.deepEqual([...new Set(await sender.locator('.rt-exit').allTextContents())],['3번'])
         assert.match(await sender.locator('[data-cf=later]').innerText(),/2분 더/)
-        await visit(sender)
+        await visit(sender,url+coffeeLink(initialBreak()))
         await sender.locator('#cf-minutes').fill('11')
       }
       await tap(sender,'ask')
@@ -331,7 +481,7 @@ async function exercise(browser,engine,width,height) {
       assert.equal(await available(friend,120,replyBoard(data,{...plan,minutes:11}).options),1)
       await setTime(friend,0)
       await setTime(sender,-30)
-      await visit(sender)
+      await visit(sender,url+coffeeLink(initialBreak()))
     }
     if (!options.some(o=>o.wait>0)) {
       assert.equal(await sender.locator('[data-cf=ask]:enabled').count(),0)
@@ -576,6 +726,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await atExit(browser)
       for (const [width,height] of [[320,568],[390,844],[568,320]])
         output.push(await exercise(browser,engine,width,height))
     } finally {

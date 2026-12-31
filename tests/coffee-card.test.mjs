@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {deflateSync,inflateSync} from 'node:zlib'
 import {sample} from '../public/lib/coffeesample.mjs'
 import {coffeeWeek,meetingPage} from '../public/lib/meet.mjs'
-import {breakFor,chainName,initialBreak,outAndBack,placeName} from '../public/lib/roundtrip.mjs'
+import {breakFor,chainName,homeBreak,initialBreak,outAndBack,placeName} from '../public/lib/roundtrip.mjs'
 import {replyBoard,replyHash} from '../public/lib/replytime.mjs'
 import {coffeeLines,drawCard} from '../server/cloud/card.mjs'
 import {writeLabel} from '../server/cloud/lettering.mjs'
@@ -16,15 +16,15 @@ const brand=b=>({...question,kind:'brand',path:'brand/cafe/'+b.id+'/',item:b})
 const labels=page=>coffeeLines(page.meeting).map(line=>line.text)
 
 test('공개 예시는 첫 두 선택지의 답장 기한을 따르고 개인 링크의 시각과 조건을 받지 않는다',()=>{
-  const p=initialBreak()
+  const p=homeBreak()
   const {options}=replyBoard(data,p)
   const page=meetingPage(sample,home)
   assert.equal(page.title,'커피 사 갈게. 답장 얼마나 기다릴까? | 행선지')
-  assert.match(page.description,/당산역 약속까지 10분.*4번 더리터 1분 안에 답장.*8번 컴포즈커피 3분 안에 답장/)
+  assert.match(page.description,/경복궁역 약속까지 12분.*1번 컴포즈커피 1분 안에 답장.*4번 빽다방 5분 안에 답장/)
   assert.deepEqual(page.meeting.options,options.map(o=>({
     name:chainName(o.brand.name),exit:o.exit,need:o.need,wait:p.minutes-o.need
   })))
-  assert.deepEqual(labels(page).slice(4),['4번 더리터','1분','안에 답장','8번 컴포즈커피','3분','안에 답장'])
+  assert.deepEqual(labels(page).slice(4),['1번 컴포즈커피','1분','안에 답장','4번 빽다방','5분','안에 답장'])
   const plan={...p,minutes:34}
   const hash=replyHash(data,plan,1798701234567)
   assert.ok(hash)
@@ -36,13 +36,16 @@ test('주간 추천 하나가 빠지면 사라진 선택지의 기한을 설명�
   const board=structuredClone(sample)
   board.questions[0].lines=board.questions[0].lines.filter(l=>l.lane!==4)
   board.week='2026-12-20'
+  assert.equal(outAndBack(coffeeWeek(board),initialBreak()).closest.fits,false)
+  assert.equal(meetingPage(board,home).meeting.options.length,2)
+  for (const line of board.questions[0].lines) {
+    line.stops=line.stops.filter(o=>!['컴포즈커피','메가커피','빽다방'].includes(o.name))
+  }
   const page=meetingPage(board,home)
-  const closest=outAndBack(coffeeWeek(board),initialBreak()).closest
-  assert.equal(closest.fits,false)
   assert.deepEqual(page.meeting.options,[])
-  assert.match(page.description,/안에 다녀올 추천 카페가 없어요.*2026-12-20/)
-  assert.ok(labels(page).includes('10분이면 '+(-closest.spare)+'분 부족'))
-  assert.doesNotMatch([page.description,...labels(page)].join(' '),/더리터|안에 답장|2026-12-27/)
+  assert.match(page.description,/경로가 없어요.*2026-12-20/)
+  assert.ok(labels(page).some(l=>l.includes('경로 미확인')))
+  assert.doesNotMatch([page.description,...labels(page)].join(' '),/컴포즈커피|빽다방|안에 답장|2026-12-27/)
 })
 
 // Compare displayed pixels, independently of titles in PNG text chunks or URLs.
