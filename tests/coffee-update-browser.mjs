@@ -44,14 +44,15 @@ const control=key=>'[data-cf="'+key+'"]'
 async function exercise(engine) {
   const browser=await engine.launch(engine===chromium?{executablePath:process.env.CHROMIUM_PATH}:{})
   try {
-    const p=await browser.newPage({viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block'})
-    p.setDefaultTimeout(10000)
-    await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.lastCopy=text}}))
+    const context=await browser.newContext({viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block'})
+    const p=await context.newPage()
+    context.setDefaultTimeout(10000)
+    await context.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.lastCopy=text}}))
     await p.clock.setFixedTime(clock)
     const errors=[]
-    p.on('pageerror',e=>errors.push(e.message))
+    context.on('weberror',e=>errors.push(e.error().message))
     let printed=old,response,loads=0
-    await p.route('**/*',async r=>{
+    await context.route('**/*',async r=>{
       const u=new URL(r.request().url())
       if (u.origin!==new URL(root).origin || u.search || r.request().method()!=='GET') {
         errors.push('Unexpected request '+u.pathname);return r.abort()
@@ -138,6 +139,21 @@ async function exercise(engine) {
       assert.equal(await p.evaluate(()=>history.state.coffeeUpdate),undefined)
       assert.equal(await p.evaluate(()=>localStorage.length+sessionStorage.length),0)
       assert.match(await p.locator('[data-cf-panel=route]').textContent(),/90m[^]*2분[^]*3분/)
+      await p.reload()
+      await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+      await verify(12)
+      assert.equal(await p.evaluate(()=>localStorage.length+sessionStorage.length),0)
+      assert.match(await p.locator('[data-cf-panel=route]').textContent(),/90m[^]*2분[^]*3분/)
+      const field=p.locator('#cf-minutes')
+      await field.fill('17');await field.press('Escape')
+      await p.reload()
+      await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+      await verify(12)
+      await press('more')
+      assert.equal(p.url(),root+breakHash({...picked,minutes:13}))
+      await p.reload()
+      await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+      await verify(13)
     }
 
     printed=old;answer(next)
@@ -147,6 +163,78 @@ async function exercise(engine) {
     await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
     assert.equal(await p.locator(control('fixed-exit')).getAttribute('aria-pressed'),'false')
     assert.equal(p.url(),root)
+    // An update consumes the one-time handoff. With no wait applied, the
+    // same visit must still own its route and scope on subsequent reloads.
+    const ready=tab=>tab.locator('html[data-trip-ready]').waitFor({state:'attached'})
+    const scope=tab=>tab.locator(control('fixed-exit')).getAttribute('aria-pressed')
+    const saved=()=>p.evaluate(()=>localStorage.getItem('hsj.exits.1'))
+    for (const [future,fixed] of [[next,true],[corrected,false]]) {
+      printed=old;answer(future)
+      await p.clock.setFixedTime(clock)
+      await open();await status(future===next?'ready':'corrected')
+      await press('fixed-exit')
+      await press('usual')
+      const original=await saved()
+      assert.match(original,/only:/)
+      await press('station')
+      await p.locator('#cf-search').fill('군자')
+      await p.locator('#cf-found [data-cf=door][data-exit="4"]').click()
+      await p.locator('.cf-time [data-minutes="15"]').click()
+      if (!fixed) await press('fixed-exit')
+      printed=future
+      await Promise.all([p.waitForNavigation(),again()])
+      for (let i=0;i<3;i++) {
+        if (i) await p.reload()
+        await ready(p)
+        assert.match(await p.locator('#cf-location').innerText(),/군자역[^]*4번/)
+        assert.equal(p.url(),root)
+        assert.equal(await p.evaluate(()=>history.state.coffeeUpdate),undefined)
+        assert.equal(await p.locator('#cf-minutes').inputValue(),'15')
+        assert.equal(await scope(p),String(!fixed))
+        assert.equal(await saved(),original)
+      }
+      await press('fixed-exit')
+      await p.reload();await ready(p)
+      assert.equal(await scope(p),String(fixed))
+      await press('fixed-exit')
+      const friend=await context.newPage()
+      await friend.goto(root);await ready(friend)
+      assert.match(await friend.locator('#cf-location').innerText(),/경복궁역[^]*1번/)
+      assert.equal(await scope(friend),'false')
+      await press('ask')
+      await p.locator('[data-rt=copy]').click()
+      const message=await p.evaluate(()=>window.lastCopy)
+      const route={...initialBreak(),station:stationIndex('군자'),exit:'4',minutes:15}
+      const question=root+replyHash(coffeeWeek(future),route,clock,null,fixed)
+      assert.equal(message.split('\n').at(-1),question)
+      assert.match(message,fixed?/군자역[^]*4번 컴포즈[^]*4번 빽다방/:/군자역[^]*4번 컴포즈[^]*6번 메가커피/)
+      await p.reload();await ready(p)
+      await p.locator('.rt-sent').waitFor()
+      assert.equal(await scope(p),String(!fixed))
+      await friend.clock.setFixedTime(clock+30000)
+      await friend.goto('about:blank')
+      await friend.goto(question)
+      await friend.locator('[data-rt=choose]').nth(1).click()
+      const answerLink=(await friend.evaluate(()=>window.lastCopy)).split('\n').at(-1)
+      assert.equal(answerLink,question+'/pick/1')
+      await friend.close()
+      const walk=await context.newPage()
+      await walk.clock.setFixedTime(clock+40000)
+      await walk.goto(answerLink)
+      await walk.locator('[data-rt=go]').click()
+      await walk.locator('#cf-ticking').waitFor()
+      const timer=await walk.evaluate(()=>JSON.parse(localStorage.getItem('hsj.return.1')))
+      assert.deepEqual([timer.plan.station,timer.plan.exit,timer.store,timer.end],
+        [route.station,fixed?'4':'6',fixed?98:95,clock+900000])
+      await walk.locator(control('stop')).click()
+      await walk.close()
+      // An older history entry may still carry a restriction for a different exit.
+      await p.evaluate(key=>history.replaceState({oneExit:key},'',location.pathname),route.station+'/'+route.exit)
+      await p.reload();await ready(p)
+      assert.match(await p.locator('#cf-location').innerText(),/경복궁역[^]*1번/)
+      assert.equal(await scope(p),'false')
+      await p.evaluate(()=>localStorage.removeItem('hsj.exits.1'))
+    }
     const savedPlan={...initialBreak(),station:stationIndex('구산'),exit:'3'}
     for (const [future,state] of [[corrected,'corrected'],[next,'ready']]) {
       for (const fixed of [true,false]) {
@@ -162,7 +250,10 @@ async function exercise(engine) {
         await press('apply-delay')
         printed=future
         await Promise.all([p.waitForNavigation(),again()])
-        await p.locator('html[data-trip-ready]').waitFor({state:'attached'})
+        await ready(p)
+        assert.match(await p.locator('#cf-location').innerText(),/경복궁역[^]*1번/)
+        assert.equal(await scope(p),String(!fixed))
+        await p.reload();await ready(p)
         assert.match(await p.locator('#cf-location').innerText(),/경복궁역[^]*1번/)
         assert.equal(await p.locator(control('fixed-exit')).getAttribute('aria-pressed'),String(!fixed))
         await press('ask')

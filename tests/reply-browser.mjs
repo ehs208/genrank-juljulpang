@@ -796,6 +796,44 @@ async function fixedAnswer(browser) {
   }
 }
 
+// The reason the original walk is too long can add a line above both
+// alternatives. Check the first view before a tap can scroll a button in.
+async function shortAnswer(browser) {
+  const friend=await device(browser,568,320)
+  const sender=await device(browser,568,320)
+  try {
+    await visit(friend)
+    const data=await friend.locator('#meet-data').evaluate(n=>JSON.parse(n.dataset.meet).current)
+    if (data.week!=='2026-12-27') return
+    const question=url+replyHash(data,initialBreak(),start)
+    await setTime(friend,13)
+    await visit(friend,question)
+    const reply=await copy(friend,friend.locator(answer).last())
+    assert.equal(reply.link,question+'/pick/1')
+    await setTime(sender,30)
+    await visit(sender,reply.link)
+    await sender.evaluate(()=>document.fonts.ready)
+    assert.match(await sender.locator(dialog+' [data-local]').innerText(),/같은 지점은 왕복 17분[^]*더리터/)
+    const walk=sender.locator('[data-rt=local-walk]')
+    const ask=sender.locator('[data-rt=local-copy]')
+    for (const button of [walk,ask]) assert.ok(await button.evaluate(el=>{
+      const r=el.getBoundingClientRect(),box=el.closest('dialog').getBoundingClientRect()
+      return r.width>=44 && r.height>=44 && r.top>=box.top && r.bottom<=Math.min(innerHeight,box.bottom) &&
+        el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+    }),'Both actions must fit above the bottom of the dialog')
+    const next=await copy(sender,ask)
+    const revised=readReply(data,new URL(next.link).hash,start+30000)
+    assert.equal(revised.start,start)
+    assert.ok(revised.fixed && revised.options.every(o=>o.exit==='4'))
+    await walk.tap()
+    assert.match(await sender.locator(dialog).innerText(),/4번 출구[^]*더리터/)
+    assert.equal(await timer(sender),null)
+  } finally {
+    await friend.context().close()
+    await sender.context().close()
+  }
+}
+
 async function atExit(browser) {
   const sender=await device(browser,390,844)
   const friend=await device(browser,320,568)
@@ -1481,6 +1519,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await shortAnswer(browser)
       await preservedMeeting(browser)
       await scopeAndAnswer(browser)
       await changingPlans(browser)

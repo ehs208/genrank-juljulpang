@@ -36,7 +36,7 @@
 
 ## 카페를 바꾸면 만날 출구가 달라져요
 
-[당산역 4번에서 10분](https://juljulpang.pages.dev/#trip/coffee/3563cb9a90/49.4.10.3.2.75)이라면 더리터가 가능해요. 2분을 기다리면 4번에서는 늦고, 처음부터 8번에서 출발할 수 있을 때만 컴포즈커피가 남아요.
+[당산역 4번에서 10분](https://juljulpang.pages.dev/#trip/coffee/3563cb9a90/49.4.10.3.2.75)이라면 더리터가 가능해요. 30초 뒤 8번 컴포즈커피로 답이 와도 4번에서 그 지점까지 왕복 17분이라 늦어요. **새 질문 복사**로 4번 더리터를 제안하거나, 친구와 합의했다면 바로 길을 보세요. 2분을 기다리면 4번에서는 늦고, 처음부터 8번에서 출발할 수 있을 때만 컴포즈커피가 남아요.
 
 | 2026년 12월 27일 추천 | 4번 출구 | 8번 출구 | 친구에게 건넬 제안 |
 | --- | ---: | ---: | --- |
@@ -117,7 +117,7 @@ npm start
 [320×568](docs/meet-compact.png)과 [390×844](docs/meet-early.png)에서 역과 출구, 남은 시간, 결과를 위에서 아래로 읽어요. 메가커피 아래 **AI 5곳 중 1곳 1위**를 누르면 [브랜드 원문](https://www.genrank.com/ko-kr/e/메가커피), 측정 주 옆 **출처**를 누르면 [질문 원문](https://www.genrank.com/ko-kr/q/cafes-transactional-general)이 열려요.
 
 - 휴대폰에서는 [출구 선택창](docs/coffee-doors.png)에 측정 주와 질문 원문, 추천한 브랜드 링크가 있어요. [AI별 순위](docs/meet-reply.png)와 [남은 시간](docs/meet-clock.png)도 직접 열어 볼 수 있어요.
-- [빈 응답](docs/meet-empty.png), [응답 지연](docs/meet-delay.png), [연결 오류](docs/meet-error.png) 때는 마지막으로 확인한 자료를 남기고 **다시 확인**을 보여 줘요. [갱신 검사](tests/coffee-update-browser.mjs)에서 느린 응답과 복구, 새 주와 정정을 재현해요.
+- [빈 응답](docs/meet-empty.png), [응답 지연](docs/meet-delay.png), [연결 오류](docs/meet-error.png) 때는 마지막으로 확인한 자료를 남기고 **다시 확인**을 보여 줘요. **새 주 열기**나 **수정된 추천 열기** 뒤 같은 탭을 새로고침해도 역과 출구, 시간과 다른 출구 허용 여부가 그대로예요. [갱신 검사](tests/coffee-update-browser.mjs)에서 느린 응답과 복구, 갱신 뒤의 답장과 출발을 재현해요.
 - [첫 HTML 생성](server/site/html.mjs)과 [서로 다른 주소와 공유 그림](docs/guide.md#작은-화면과-연결-문제), [출구별 계산](public/lib/roundtrip.mjs), [주간 자료 대조](server/source/coffee-study.mjs)를 살펴볼 수 있어요.
 
 ## 자료와 기록

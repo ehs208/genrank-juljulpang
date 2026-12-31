@@ -127,7 +127,11 @@ export function mountCoffee() {
   const ended=!sent && reply===undefined && mark?.page===incoming &&
     Number.isSafeInteger(mark.end) && mark.end>0 && openedAt>=mark.end+300000 && readCoffeeLink(mark.route)
   const ongoing=!sent && !ended && running && (atHome || incoming===coffeeLink(running.timer.plan,running.timer.store))?running:null
-  const carried=readCoffeeUpdate(meta,!!(incoming || ongoing || sent || ended))
+  // The update handoff is consumed once. Keep the resulting calculation
+  // with this history entry while the address has no route of its own.
+  const occupied=!!(incoming || ongoing || sent || ended)
+  const carried=readCoffeeUpdate(meta,occupied)
+  const visit=carried || (!occupied && readCoffeeChoice(history.state?.coffeeVisit))
   // Check a dated link against its own edition, including after a weekly
   // change. A plan without a dated link still opens the current answers.
   if (earlier && !reply) {
@@ -139,23 +143,26 @@ export function mountCoffee() {
   }
   const replyItem=reply?.options[reply.id??0]
   const pickedReply=replyItem && {plan:{...reply.plan,exit:replyItem.exit},store:replyItem.store}
-  const last=atHome && !ongoing && !sent && !ended && !carried?listSaved()[0]:null
-  const initial=pickedReply || sent || ended || fromLink || ongoing?.timer || carried || last
+  const last=atHome && !occupied && !visit?listSaved()[0]:null
+  const initial=pickedReply || sent || ended || fromLink || ongoing?.timer || visit || last
   let plan=initial?.plan || (meta.landing.kind==='home'?homeBreak():breakFor(data,focus)), result=outAndBack(data,plan,focus)
   let manual=selectedCafe(data,plan,initial?.store,focus)
   let invite=pairedTrip(data,plan,manual,fromLink?.other)
   const exitKey=()=>plan.station+'/'+plan.exit
-  let ownScope=!!(last || reply || sent || fromLink || Object.hasOwn(history.state||{},'oneExit'))
+  const oneExit=history.state?.oneExit
+  // A restriction for another station says nothing about this exit.
+  const scope=oneExit===exitKey()?true:oneExit===null?false:undefined
+  let ownScope=!!(last || reply || sent || fromLink || visit || scope!==undefined)
   let fixed=!invite && !focus && meta.landing.kind==='home' && (
-    reply?.fixed ?? sent?.fixed ??
-    (Object.hasOwn(history.state||{},'oneExit')?history.state.oneExit===exitKey():
-      ongoing?get(scopeKey)===scopeOf(ongoing.timer):last?.fixed??false))
+    reply?.fixed ?? sent?.fixed ?? visit?.fixed ??
+    (ongoing?get(scopeKey)===scopeOf(ongoing.timer):scope ?? last?.fixed ?? false))
   function setFixed(value) {
     fixed=value
-    // The current tab may reload. Only an invitation carries the choice to another device.
-    try { history.replaceState({...history.state,oneExit:value?exitKey():null},'') } catch {}
+    const state={...history.state,oneExit:value?exitKey():null}
+    if (visit && !location.hash) state.coffeeVisit=saveCoffeeChoice({plan,fixed})
+    try {history.replaceState(state,'')} catch {}
   }
-  if (reply || sent || last || ongoing) setFixed(fixed)
+  if (reply || sent || last || ongoing || visit) setFixed(fixed)
   let changed=false,origin,modal,active,tickId,displayed,sessionOnly
   // An invitation carries a duration. The recipient has to confirm it locally.
   let sharedBudget=!!invite
@@ -163,7 +170,7 @@ export function mountCoffee() {
   // opened elsewhere still carries just the route and the displayed minutes.
   const held=history.state?.coffeeWait
   const restore=held && !reply && !sent && !ended && !ongoing &&
-    (carried || (fromLink && held.page===incoming)) && held.route===breakHash(plan) &&
+    (carried || ((visit || fromLink) && held.page===incoming)) && held.route===breakHash(plan) &&
     Number.isSafeInteger(held.at) && Number.isSafeInteger(held.end) && held.at>0 &&
     held.end>=held.at+plan.minutes*60000 && held.end<held.at+(plan.minutes+1)*60000
   let estimatedAt=restore?held.at:reply?.start??openedAt
@@ -284,9 +291,11 @@ export function mountCoffee() {
     for(const l of views.querySelectorAll('[data-cf-link=branch],[data-cf-link=all],[data-cf-keep]')) {
       l.hash=l.hasAttribute('data-cf-keep')?hash:breakHash(plan)
     }
-    if ((changed || (initial && !reply && (!carried || lockedEnd) && !ended)) && hash!==location.hash) {
+    if ((changed || (initial && !reply && !visit && !ended)) && hash!==location.hash) {
       try {
-        history.replaceState(history.state,'',hash)
+        // The input's undo snapshot can still refer to the old entry.
+        const state=history.state
+        history.replaceState(state?.coffeeVisit?{...state,coffeeVisit:null}:state,'',hash)
         entered=location.href
       } catch {}
     }
