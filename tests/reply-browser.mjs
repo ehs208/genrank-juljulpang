@@ -659,6 +659,153 @@ async function switchingBranch(browser) {
   } finally {await p.context().close()}
 }
 
+async function otherTabClock(browser) {
+  const home=homeBreak()
+  const same={...home,minutes:10}
+  const away={...home,station:stationIndex('군자'),exit:'4',minutes:15}
+  for (const [route,stop,seconds,fixed] of [
+    [away,'here',240,true],[away,'owner',780,true],[same,'here',240,false],
+    [same,'expire',1381,true],[same,'owner',240,true],[away,'here',180,true]
+  ]) {
+    const p=await device(browser,320,568)
+    const deadline=()=>p.evaluate(()=>history.state?.coffeeWait?.end)
+    const reload=async()=>{
+      await p.reload()
+      await p.waitForSelector('html[data-trip-ready] #cf-minutes',{state:'attached'})
+    }
+    try {
+      await visit(p)
+      const data=await p.locator('#meet-data').evaluate(n=>JSON.parse(n.dataset.meet).current)
+      if (data.week!=='2026-12-27') return
+      // The two tabs can even name the same branch and have different deadlines.
+      const store=route===same?replyBoard(data,same).options[0].store:null
+      await visit(p,url+coffeeLink(home,store))
+      if (fixed) await tap(p,'fixed-exit')
+      await tap(p,'later')
+      await setTime(p,179)
+      await tap(p,'apply-delay')
+      await reload()
+      assert.equal(await deadline(),start+720000)
+      const q=await p.context().newPage()
+      await visit(q,url+coffeeLink(route))
+      await tap(q,'go')
+      await q.locator('#cf-ticking').waitFor()
+      await p.locator('#cf-resume').waitFor()
+      const running=await timer(p)
+      assert.equal(running.end,start+179000+route.minutes*60000)
+      if (route===same) {
+        assert.equal(running.store,store)
+        assert.equal(new URL(p.url()).hash,coffeeLink(same,store))
+        await reload()
+        await p.locator('#cf-resume').waitFor()
+        assert.equal(await p.locator('.cf-running').count(),0)
+        assert.equal(await deadline(),start+720000)
+      }
+      await setTime(p,seconds)
+      if (stop==='expire') await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+      else {
+        if (stop==='here') await tap(p,'resume')
+        await tap(stop==='here'?p:q,'stop')
+      }
+      await p.locator('#cf-resume').waitFor({state:'detached'})
+      assert.equal(await timer(p),null)
+      assert.equal(await deadline(),start+720000)
+      if (seconds===180) {
+        assert.match(await p.locator('.rt-stop').first().innerText(),/바로 출발/)
+        await tap(p,'go')
+        await tap(p,'original')
+        assert.equal((await timer(p)).end,start+720000)
+        await tap(p,'stop')
+        await reload()
+        assert.equal(await deadline(),undefined)
+        assert.equal(await timer(p),null)
+        continue
+      }
+      assert.equal(await p.locator('.rt-when').first().innerText(),'마감')
+      assert.match(await p.locator('.rt-stop').first().innerText(),/메가커피[^]*시간 부족/)
+      assert.doesNotMatch(await p.locator('[data-cf=go]').innerText(),/시계 시작|분 뒤 가게 출발/)
+      await tap(p,'go')
+      assert.equal(await timer(p),null)
+      assert.match(await p.locator(dialog).innerText(),seconds<720?/00:10:30[^]*08:00 남음[^]*9분/:/00:10:30[^]*시각이 지났어요/)
+      assert.equal(await p.locator('[data-cf=original]').count(),0)
+      await tap(p,'close')
+      await reload()
+      assert.equal(await deadline(),start+720000)
+      assert.equal(await p.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),String(!fixed))
+      await tap(p,'ask')
+      const button=p.locator('[data-rt=copy]')
+      if (!fixed) {
+        const sent=await copy(p,button)
+        assert.match(sent.msg,/4번 빽다방[^]*약속 00:10:30/)
+        assert.doesNotMatch(sent.msg,/메가커피/)
+      } else {
+        assert.ok(await button.isDisabled())
+        await tap(p,'close')
+        await tap(p,'more')
+        assert.equal(await deadline(),undefined)
+        await tap(p,'go')
+        assert.equal((await timer(p)).end,start+(seconds+660)*1000)
+        await tap(p,'stop')
+        assert.equal(await timer(p),null)
+      }
+    } finally {await p.context().close()}
+  }
+}
+
+async function waitingAlternative(browser) {
+  const p=await device(browser,320,568)
+  const at=async seconds=>{
+    await setTime(p,seconds)
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  }
+  try {
+    await visit(p,url+coffeeLink({...homeBreak(),station:stationIndex('지축')}))
+    const data=await p.locator('#meet-data').evaluate(n=>JSON.parse(n.dataset.meet).current)
+    if (data.week!=='2026-12-27') return
+    assert.match(await p.locator('.cf-setup h1').innerText(),/2분 뒤 1번에선 빽다방/)
+    await tap(p,'ask')
+    const button=p.locator(dialog+' [data-rt=copy]')
+    const first=await copy(p,button)
+    assert.match(first.msg,/메가커피[^]*더리터/)
+    assert.doesNotMatch(first.msg,/빽다방/)
+    await tap(p,'close')
+    const home=p.locator('.rt-sent [data-local]')
+    await at(60)
+    assert.ok(await home.isHidden())
+    await at(130)
+    assert.ok(await home.isVisible())
+    assert.match(await home.innerText(),/새 매장 제안[^]*00:50[^]*빽다방/)
+    assert.equal(await p.locator('[data-cf=sent-route]:enabled').count(),1)
+    await tap(p,'ask')
+    const extra=p.locator(dialog+' [data-local]')
+    assert.match(await extra.innerText(),/새 매장 제안[^]*빽다방/)
+    const again=await copy(p,button)
+    assert.equal(again.link,first.link)
+    assert.match(again.msg,/더리터/)
+    assert.doesNotMatch(again.msg,/빽다방|메가커피/)
+    const revised=await copy(p,extra.locator('[data-rt=local-copy]'))
+    assert.notEqual(revised.link,first.link)
+    assert.match(revised.msg,/빽다방[^]*약속 00:10:30/)
+    const question=readReply(data,new URL(revised.link).hash,start+130000)
+    assert.equal(question.start,start)
+    assert.equal(question.fixed,true)
+    await at(180)
+    assert.ok(await extra.locator('[data-rt=local-copy]').isDisabled())
+    assert.ok(await extra.locator('[data-rt=local-walk]').isEnabled())
+    await at(180.001)
+    assert.ok(await extra.isHidden())
+    assert.ok(await home.isHidden())
+    assert.equal(await timer(p),null)
+    await at(130)
+    await visit(p,first.link)
+    await p.locator(dialog).waitFor()
+    assert.ok(await extra.isHidden())
+    assert.equal(await p.locator(answer+':enabled').count(),1)
+    assert.match(await p.locator(dialog+' [data-count]:not(.rt-done)').innerText(),/더리터/)
+    assert.doesNotMatch(await p.locator(dialog).innerText(),/빽다방/)
+  } finally {await p.context().close()}
+}
+
 async function passingDeadline(browser) {
   const p=await device(browser,390,844,true)
   try {
@@ -1842,6 +1989,8 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await otherTabClock(browser)
+      await waitingAlternative(browser)
       await switchingBranch(browser)
       await passingDeadline(browser)
       await chosenBranch(browser)

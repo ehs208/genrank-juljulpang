@@ -136,16 +136,24 @@ export function mountCoffee() {
   const currentSent=reply===undefined && sentReply(data,openedAt)
   const oldSent=reply===undefined && !currentSent && earlier && sentReply(earlier,openedAt)
   const sent=currentSent || oldSent
+  // Starting a walk consumes this entry's confirmed time. If it is still
+  // here, even a clock for the very same shop belongs to another visit.
+  const held=history.state?.coffeeWait
+  const savedVisit=!incoming && readCoffeeChoice(history.state?.coffeeVisit)
+  const confirms=p=>p && held?.route===breakHash(p) &&
+    Number.isSafeInteger(held.at) && Number.isSafeInteger(held.end) && held.at>0 &&
+    held.end>=held.at+p.minutes*60000 && held.end<held.at+(p.minutes+1)*60000
+  const confirmed=held?.page===incoming && confirms((fromLink || savedVisit)?.plan)
   // An ended visit owns its result even while another tab times the same route.
   const mark=history.state?.coffeeEnd
-  const ended=!sent && reply===undefined && mark?.page===incoming &&
+  const ended=!confirmed && !sent && reply===undefined && mark?.page===incoming &&
     Number.isSafeInteger(mark.end) && mark.end>0 && openedAt>=mark.end+300000 && readCoffeeLink(mark.route)
-  const ongoing=!sent && !ended && running && (atHome || incoming===coffeeLink(running.timer.plan,running.timer.store))?running:null
+  const ongoing=!confirmed && !sent && !ended && running && (atHome || incoming===coffeeLink(running.timer.plan,running.timer.store))?running:null
   // The update handoff is consumed once. Keep the resulting calculation
   // with this history entry while the address has no route of its own.
   const occupied=!!(incoming || ongoing || sent || ended)
   const carried=readCoffeeUpdate(meta,occupied)
-  const visit=carried || (!occupied && readCoffeeChoice(history.state?.coffeeVisit))
+  const visit=carried || (!occupied && savedVisit)
   // Check a dated link against its own edition, including after a weekly
   // change. A plan without a dated link still opens the current answers.
   if (earlier && !reply) {
@@ -186,11 +194,7 @@ export function mountCoffee() {
   let sharedBudget=!!invite
   // Only this history entry owns a confirmed deadline. An ordinary link
   // opened elsewhere still carries just the route and the displayed minutes.
-  const held=history.state?.coffeeWait
-  const restore=held && !reply && !sent && !ended && !ongoing &&
-    (carried || ((visit || fromLink) && held.page===incoming)) && held.route===breakHash(plan) &&
-    Number.isSafeInteger(held.at) && Number.isSafeInteger(held.end) && held.at>0 &&
-    held.end>=held.at+plan.minutes*60000 && held.end<held.at+(plan.minutes+1)*60000
+  const restore=!reply && !sent && (carried?confirms(plan):confirmed)
   let estimatedAt=restore?held.at:reply?.start??openedAt
   let lockedEnd=restore?held.end:null
   const meetingEnd=()=>lockedEnd??estimatedAt+plan.minutes*60000
@@ -942,7 +946,7 @@ export function mountCoffee() {
     const coffeeEnd=timer?{page:location.hash,route:coffeeLink(timer.plan,timer.store),ref:timer.ref,end:timer.end}:null
     try {history.replaceState({...history.state,coffeeEnd},'')} catch {}
   }
-  const sameWalk=()=>active && !reply && !$('.rt-sent,.cf-ended') && sameDoor(active.timer.plan,plan) &&
+  const sameWalk=()=>active && !lockedEnd && !reply && !$('.rt-sent,.cf-ended') && sameDoor(active.timer.plan,plan) &&
     ['minutes','order','speed','spare'].every(key=>plan[key]===active.timer.plan[key]) && active.timer.store===chosen()?.store
   function timedRoute() {
     if (!sameWalk()) return false
@@ -961,6 +965,7 @@ export function mountCoffee() {
   }
   // While a timer runs, only the live clock should say how much time is left.
   function labelTimer() {
+    if (!active && lockedEnd) return refreshMeeting()
     if (active) clearComparison()
     if (timedRoute()) {
       $('.cf-setup h1').textContent='출발할 때 정한 약속'
@@ -1045,7 +1050,7 @@ export function mountCoffee() {
       if (resume && resume.textContent!=='복귀 시계 보기') resume.textContent='복귀 시계 보기'
     }
     if (now>=timer.end+300000) {
-      estimate(now)
+      if (!lockedEnd) estimate(now)
       forgetClock()
       if (modal.open && $('#cf-ticking')) modal.close()
       clearClock(true)
@@ -1221,7 +1226,7 @@ export function mountCoffee() {
   }
   function stop() {
     if (sessionOnly || rawClock===get(timerKey)) {
-      estimate()
+      if (!lockedEnd) estimate()
       forgetClock()
       clearClock()
       rawClock=null

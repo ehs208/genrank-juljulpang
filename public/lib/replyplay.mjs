@@ -56,7 +56,11 @@ function atMeetingExit(s,now) {
   const answer=s.id!==null
   const original=s.options[s.id??0]
   if (answer && original.exit===s.plan.exit && same?.fits) return []
-  if (!answer && rows.some(row=>row.fits && atHome(row))) return []
+  if (!answer && rows.some(row=>row.fits && atHome(row))) {
+    // After the first shop closes, the sender can propose the new local
+    // pick separately. Never change the choices on the recipient's link.
+    if (!s.hash || s.mode==='choose' || canDepart(s,original,now) || !pick || atHome(pick)) return []
+  }
   const other=answer?same:rows.find(row=>row.fits && s.options.some(o=>o.store===row.store && o.exit!==row.exit))
   if (other?.fits) alternatives.push({row:other,reason:'같은 지점, 출구 변경'})
   if (pick && (!answer || !other?.fits) && pick.store!==other?.store) {
