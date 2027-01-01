@@ -44,6 +44,11 @@ test('each index denotes exactly one station, every starting point reaches the n
   }
   assert.equal(id('총신대입구'),id('이수역'))
   assert.equal(id('불암산'),id('당고개'))
+  for (const [past,present] of [['동대문운동장','동대문역사문화공원'],['성내','잠실나루'],['신천','잠실새내']]) {
+    assert.ok(id(present)>=0)
+    assert.equal(id(past),id(present))
+    assert.deepEqual(matches(past+'역'),[id(present)])
+  }
   assert.equal(id('서울역'),id('서울'))
   assert.deepEqual(matches('없는역'),[])
   assert.equal(timetable(-1),null)

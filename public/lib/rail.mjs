@@ -5,7 +5,8 @@ export const allowances={board:180,passing:30,change:300,leave:180,metresPerMinu
 export const linesAt=stations.map(()=>[])
 export const stationIndex=(name)=>{
   const key=String(name).trim().replace(/\s/g,'').replace(/역$/,'')
-  const old=new Map([['서울','서울역'],['이수','총신대입구'],['당고개','불암산'],['뚝섬유원지','자양']])
+  const old=new Map([['서울','서울역'],['이수','총신대입구'],['당고개','불암산'],['뚝섬유원지','자양'],
+    ['동대문운동장','동대문역사문화공원'],['성내','잠실나루'],['신천','잠실새내']])
   return stations.indexOf(old.get(key) || key)
 }
 export const stationName=i=>stations[i]==='서울역'?'서울역':stations[i]+'역'

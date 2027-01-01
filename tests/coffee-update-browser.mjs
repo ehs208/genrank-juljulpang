@@ -280,6 +280,22 @@ async function exercise(engine) {
     answer(next);await again()
     await p.locator(checked+' button').filter({hasText:'새 주 열기'}).waitFor()
     await verify(11)
+    const incoming={...initialBreak(),station:stationIndex('군자'),exit:'4',minutes:15}
+    const valid=replyHash(coffeeWeek(next),incoming,clock-30000,null,true)+'/pick/1'
+    await open(valid.replace('4.15.3','4.16.3'))
+    assert.match(await status('ready'),/링크를 확인할 수 없어요/)
+    assert.equal(await p.locator(checked+' button').innerText(),'다시 확인')
+    await open(valid)
+    assert.match(await status('ready'),/받은 약속 열기/)
+    printed=next
+    await again()
+    await p.locator('[data-rt=go]').waitFor()
+    assert.equal(new URL(p.url()).hash,valid)
+    assert.match(await p.locator('.rt-live').innerText(),/4번[^]*빽다방/)
+    await p.locator('[data-rt=go]').click()
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('hsj.return.1')).end),clock+870000)
+    await press('stop')
+    printed=old
     const request=replyHash(coffeeWeek(old),initialBreak(),clock-1000)
     assert.ok(request)
     // Resolve the network response after the received walk has ended.

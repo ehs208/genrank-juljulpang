@@ -47,7 +47,7 @@ export function coffeeQuestion(data,plan,asking,store,delay=0) {
   }
   const step=schedule.find(s=>s.until>=when)
   if (!step) return when+'분 뒤엔 '+plan.exit+'번에서 시간 부족'
-  return '답장이 '+when+'분 뒤면 '+chainName(step.item.brand.name)
+  return when+'분 뒤 '+plan.exit+'번에선 '+chainName(step.item.brand.name)
 }
 export function cfHead(meta,plan,asking=false,fixed=false,store=null) {
   const focus=meta.current.brands.find(b=>b.id===meta.landing.focus)

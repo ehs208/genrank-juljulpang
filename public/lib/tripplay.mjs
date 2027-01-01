@@ -58,6 +58,9 @@ export function readCoffeeUpdate(meta,skip=false,nav=globalThis.history,now=Date
 function coffeeChange(data,fresh,selection) {
   const {plan,fixed,store,protected:keep}=selection
   if (keep==='timer') return {hold:'진행 중인 타이머를 마친 뒤 다시 확인하세요.'}
+  if (keep==='unresolved') return selection.resolve(fresh)?
+    {reopen:true,message:'새 자료에서 받은 약속을 확인할 수 있어요.'}:
+    {hold:'이 링크를 확인할 수 없어요. 주소를 다시 확인하세요.'}
   if (keep) return {hold:'주고받은 약속은 처음 추천과 시간을 유지해요.'}
   const route=breakHash(plan)
   if (!route || !fresh) return {hold:'출구와 추천을 다시 확인해 주세요.'}
@@ -103,14 +106,15 @@ export function checkUpdate(host,data,devReady,derive=islandWeek,coffee) {
       } else if (!open) message.append(' 지금 표시된 추천은 계속 쓸 수 있어요.')
       if (when) message.append(' 한국 시간 '+when+' 이후 다시 확인해요.')
       const retry=document.createElement(open && !coffee?'a':'button')
-      retry.textContent=open?(change?.alternate?'다른 카페 보기':state==='corrected'?'수정된 추천 열기':'새 주 열기'):
+      retry.textContent=open?(change?.reopen?'받은 약속 열기':change?.alternate?'다른 카페 보기':state==='corrected'?'수정된 추천 열기':'새 주 열기'):
         state==='unconfigured'?'설정 후 다시 확인':'다시 확인'
       if (open && !coffee) retry.href=data.root+(derive===islandWeek?'#trip':host.querySelector('.me-page')?'#trip/meet':'')
       else if (open) retry.onclick=()=>{
         // The visitor can edit a plan or start a timer while the notice is up.
         if (ticket!==serial) return
         const next=coffeeChange(data,fresh,coffee())
-        if (next.hold || next.alternate!==change.alternate) {notice(state,retryAt,fresh);return}
+        if (next.hold || next.alternate!==change.alternate || next.reopen!==change.reopen) {notice(state,retryAt,fresh);return}
+        if (next.reopen) {location.reload();return}
         try {
           const oneExit=next.fixed?next.plan.station+'/'+next.plan.exit:null
           const coffeeUpdate={route:next.route,to:fresh.ref,at:Date.now()}

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {replyRoute} from '../public/lib/replyplay.mjs'
 import {surprises} from '../public/lib/replyview.mjs'
 import {questionPages} from '../public/lib/catalog.mjs'
 import {coffeePage,cfResult} from '../public/lib/coffeeview.mjs'
@@ -8,7 +9,7 @@ import {coffeeWeek} from '../public/lib/meet.mjs'
 import {exitWalks,routeEdition} from '../public/lib/exitwalks.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
 import {initialBreak,outAndBack,branchName,placeName,coffeeLink,readCoffeeLink,routesAt,withoutService} from '../public/lib/roundtrip.mjs'
-import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,offerHash,readReply} from '../public/lib/replytime.mjs'
+import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,questionHash,offerHash,readReply} from '../public/lib/replytime.mjs'
 
 const data=coffeeWeek(sample)
 const start=Date.parse('2026-12-31T23:59:10+09:00')
@@ -25,6 +26,21 @@ test('the first route keeps the selected exit and the other brand maximizes time
   assert.equal(replyBoard(data,{...plan,minutes:8}).options.length,0)
   assert.equal(replyBoard(data,{...plan,minutes:9}).options[0].wait,0)
   assert.equal(replyBoard(data,at('개롱','1')).options.length,1)
+})
+
+test('a new fixed pair keeps its second store when the first answer arrives late',()=>{
+  const p=at('경복궁','1',12)
+  const {store}=replyBoard(data,p).options[0]
+  const pair=questionHash(data,p,start,store,true)
+  const legacy=replyHash(data,p,start,store,true)
+  const single=offerHash(data,p,start,store)
+  const open=h=>replyRoute(data,h+'/pick/0',start+65000)
+  assert.match(pair,/\/fixed\/pair\//)
+  assert.deepEqual(open(pair).options.map(o=>o.wait),[1,3])
+  for (const h of [legacy,single]) assert.deepEqual(open(h).options.map(o=>o.wait),[1])
+  assert.equal(open(pair.replace('/pair/','/offer/')),null)
+  assert.equal(questionHash(data,p,start,null,true),replyHash(data,p,start,null,true))
+  assert.equal(questionHash(data,p,start,store,false),replyHash(data,p,start,store,false))
 })
 
 test('manual selection is stable and cannot switch to a different shop after a menu change',()=>{
@@ -354,7 +370,7 @@ test('the dated question supplements the original vote count only for the verifi
 test('the initial page and exit counts share a question link beside the first figures',()=>{
   const home=coffeePage({current:data,landing:{kind:'home'},root:'/'},at('경복궁','1',12))
   assert.match(home,/data-cf="usual"[^]*>12분 저장[^]*data-cf="saved"[^]*>내 출구</)
-  assert.match(home,/<h1>답장이 2분 뒤면 메가커피<\/h1>[^]*data-cf="later" data-wait="2"[^]*메가커피/)
+  assert.match(home,/<h1>2분 뒤 1번에선 메가커피<\/h1>[^]*data-cf="later" data-wait="2"[^]*메가커피/)
   const why=home.slice(home.indexOf('data-cf-panel="why"'))
   for (const [html,first] of [[why,'class="rt-votes"'],[surprises(data,plan,b=>b.name),'class="rt-reach-row"']]) {
     const top=html.slice(0,html.indexOf(first))
@@ -414,7 +430,7 @@ test('the one minute change at this exit follows the chosen times and the measur
   ]) {
     const p=at(name,exit,minutes)
     const html=coffeePage(meta,p)
-    assert.match(html,new RegExp('<h1>답장이 '+after+'분 뒤면 '+shop+'</h1>'))
+    assert.match(html,new RegExp('<h1>'+after+'분 뒤 '+exit+'번에선 '+shop+'</h1>'))
     for (const time of [0,2,before,after]) assert.ok(html.includes('data-wait="'+time+'"'))
     const later=cfResult(meta,p,outAndBack(data,p),null,null,true,after)
     assert.match(later,/1분 여유/)
@@ -432,7 +448,7 @@ test('the one minute change at this exit follows the chosen times and the measur
   assert.match(none,/5번에서 비교/)
   assert.doesNotMatch(none,/data-wait=/)
   const same=coffeePage(meta,at('당산','4',10))
-  assert.doesNotMatch(same,/<h1>답장이 2분 뒤면 컴포즈커피/)
+  assert.doesNotMatch(same,/<h1>2분 뒤 1번에선 컴포즈커피/)
 })
 
 test('a nearby count never borrows supplemental votes from a different comparison',()=>{

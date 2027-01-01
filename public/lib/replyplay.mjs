@@ -2,7 +2,7 @@ import {esc} from './article.mjs'
 import {stationName} from './rail.mjs'
 import {branchName,chainName,breakPrefix} from './roundtrip.mjs'
 import {brandLink,source,storeMap} from './coffeeview.mjs'
-import {replyBoard,replyHash,offerHash,readReply,localReply} from './replytime.mjs'
+import {replyBoard,questionHash,offerHash,readReply,localReply} from './replytime.mjs'
 import {questionSource} from './replyview.mjs'
 
 const minute=60000
@@ -25,7 +25,7 @@ export function replyRoute(data,hash,now) {
   if (decoded.offer && id!==0) return null
   // Older one-shop counterproposals have the same address as pick 0 of a
   // fixed question with a manually chosen branch. Only that shop is certain.
-  if (decoded.fixed && decoded.store!=null && id===0) decoded.options=decoded.options.slice(0,1)
+  if (!decoded.paired && decoded.fixed && decoded.store!=null && id===0) decoded.options=decoded.options.slice(0,1)
   const item=id===null?decoded.options.find(o=>o.wait>0):decoded.options[id]
   if (!item?.wait) return null
   return {...decoded,hash:parts[0],id}
@@ -83,7 +83,7 @@ function updateLocal(area,s,now,busy) {
     const same=changed && localReply(s.data,s,now)?.same
     const reason=changed && !same?'이 지점까지 확인된 길이 없어요.':
       changed && !same.fits?'같은 지점은 왕복 '+same.need+'분이라 늦어요.':''
-    const title=`<strong>${exit} 출구에 있다면</strong>`
+    const title=`<strong>${s.mode==='choose'?'커피 사 올 사람이 ':''}${exit} 출구에 있다면</strong>`
     box.innerHTML=title+(reason?' <small>'+reason+'</small>':'')+(choices.length?choices.map(({row,reason})=>{
       const label=esc(branchName(row))
       const second=s.mode!=='choose' && replyBoard(s.data,s.plan,row.store,true).options[1]
@@ -263,8 +263,12 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     if (!any && !other && !local && now>=start) {
       note.textContent=session.mode==='make' && !session.hash?'마감됐어요. 창을 닫고 남은 시간을 다시 정하세요.':
         '마감됐어요. 창을 닫고 새 약속 계산하기를 누르세요.'
-      // The last departure includes the cutoff. A new reply excludes it.
-      if (departures) return
+      // An unchosen alternative at its cutoff cannot receive a new reply.
+      if (departures) {
+        const last=options.find(o=>canDepart(session,o,now))
+        note.textContent=last.exit+'번 '+branchName(last)+'에서 만나기로 미리 합의했다면 바로 출발하세요. 새 답장은 마감됐어요.'
+        return
+      }
       clearInterval(interval)
       const remaining=start+session.plan.minutes*minute-now
       if (remaining>0) interval=setTimeout(update,remaining)
@@ -276,7 +280,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     session={...request,mode,data}
     const {plan,options,start,id}=session
     const sender=mode==='make',answer=mode==='answer'
-    const single=answer && session.fixed && session.store!=null && id===0
+    const single=answer && !session.paired && session.fixed && session.store!=null && id===0
     session.single=single
     const name=stationName(plan.station)
     const deadline=start?clock(start+plan.minutes*minute):''
@@ -293,9 +297,10 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     const post=(label,key,index='')=>{
       const direct=canShare && key!=='go'
       const attr=index===''?'':` data-item="${index}"`
+      const name=index===''?'':` id="rt-action-${index}" aria-labelledby="rt-action-${index} rt-store-${index}"`
       return `<div class="rt-post">
-        <button type="button" data-rt="${key}"${attr} class="cf-main">${label}</button>
-        ${direct?`<button type="button" data-rt="app"${attr} aria-label="${key==='copy'?'질문':esc(options[index].exit)+'번 답장'} 공유하기">공유</button>`:''}
+        <button type="button" data-rt="${key}"${attr}${name} class="cf-main">${label}</button>
+        ${direct?`<button type="button" data-rt="app"${attr} aria-label="${key==='copy'?'질문':esc(options[index].exit)+'번 '+esc(branchName(options[index]))+' 답장'} 공유하기">공유</button>`:''}
       </div>`
     }
     const other=answer && options.find((o,i)=>i!==id && o.wait>0)
@@ -305,7 +310,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       return `<div data-count="${i}" class="rt-choice${!item.wait?' rt-done':''}">
         <div><b>${esc(item.exit)}번 출구</b> ${brandLink(item.brand)}<small>${esc(item.shop[1]||item.shop[2])} / 왕복 ${item.need}분, 편도 ${item.metres}m</small></div>
         <output aria-live="off">${start?left(digits(session,item,Date.now())):item.wait?item.wait+'분':'마감'}</output>
-        ${label?post(label,answer?'go':'choose',i):''}
+        ${label?'<span hidden id="rt-store-'+i+'">'+esc(item.exit)+'번 '+esc(branchName(item))+'</span>'+post(label,answer?'go':'choose',i):''}
         ${answer?storeMap(item,'지도에서 확인'):''}</div>`
     }).join('')
     open(session.offer?'친구가 새로 제안했어요':single?'친구가 보낸 지점':answer?'친구가 골랐어요':sender?'얼마나 기다릴 수 있을까?':'커피 뭐 마실래?',`
@@ -389,10 +394,9 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
     }
     if (now>=until(s,row)) {tick();if (session) update();return}
     const {data,plan,start}=s
-    // Use the existing fixed-exit format. A new question can also have a
-    // second shop, so list every unexpired option in its outgoing text.
+    // A new question can have a second shop. A counterproposal cannot.
     const counter=s.mode==='choose'
-    const hash=counter?offerHash(data,plan,start,store):replyHash(data,plan,start,store,true)
+    const hash=counter?offerHash(data,plan,start,store):questionHash(data,plan,start,store,true)
     if (!hash) return
     const available=counter?[row]:replyBoard(data,plan,store,true).options.filter(o=>until(s,o)>now)
     const status=sent?sent.querySelector('[data-local-status]'):$('[data-rt=status]')
@@ -503,7 +507,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       // Messages show whole seconds. A reply must arrive before that second.
       const stamped=session.start ?? Math.floor(now/1000)*1000
       if (now<stamped || !options.some(o=>now<stamped+o.wait*minute)) {update();return}
-      const hash=replyHash(data,plan,stamped,store,session.fixed)
+      const hash=questionHash(data,plan,stamped,store,session.fixed)
       if (!hash) { $('[data-rt=status]').textContent='자료를 다시 확인해 주세요.';return }
       $('[data-rt=preview]')?.remove()
       const scope=$('.rt-scope')
@@ -566,7 +570,11 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       busy=false
       if (active===session) {
         update()
-        $('[data-rt=status]')?.scrollIntoView({block:'nearest'})
+        const sheet=status.closest('.rt-live[data-mode=make]')
+        if (sheet && !status.querySelector('textarea') && matchMedia('(max-height:480px) and (min-width:540px)').matches) {
+          sheet.querySelector('.rt-settings').after(status)
+          sheet.closest('.cf-box').scrollTop=0
+        } else status.scrollIntoView({block:'nearest'})
       }
     }
   }

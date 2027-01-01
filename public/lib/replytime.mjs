@@ -178,13 +178,13 @@ function checkDigits(text) {
   return n.toString(36)
 }
 
-function encode(data,plan,start,store,options,fixed,offer=false) {
+function encode(data,plan,start,store,options,fixed,kind='') {
   if (!options.length || !timeOK(start) || !timeOK(start+plan.minutes*60000) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(data.week) || !/^[a-f0-9]{20}$/.test(data.ref)) return ''
   const route=coffeeLink(plan,store)
   if (!route) return ''
   const choices=options.map(o=>[o.exit,o.store,o.need].join('.')).join('_')
-  const text=prefix+[data.week,data.ref,start,route.slice(breakPrefix.length),choices].join('/')+(fixed?'/fixed':'')+(offer?'/offer':'')
+  const text=prefix+[data.week,data.ref,start,route.slice(breakPrefix.length),choices].join('/')+(fixed?'/fixed':'')+(kind?'/'+kind:'')
   return text+'/'+checkDigits(text)
 }
 
@@ -192,12 +192,20 @@ export function replyHash(data,plan,startMs,store=null,fixed=false) {
   return encode(data,plan,startMs,store,replyBoard(data,plan,store,fixed).options,fixed)
 }
 
+// Older links used the same fragment for a single suggestion and the first
+// answer to a fixed pair. Identify only newly issued pairs that need it.
+export function questionHash(data,plan,start,store=null,fixed=false) {
+  const {options}=replyBoard(data,plan,store,fixed)
+  const pair=fixed && store!=null && options.length===2
+  return encode(data,plan,start,store,options,fixed,pair?'pair':'')
+}
+
 // An unsolicited alternative proposes one branch. Do not include a
 // second shop from a newly calculated board in the message or address.
 export function offerHash(data,plan,start,store) {
   if (store==null) return ''
   const [row]=replyBoard(data,plan,store,true).options
-  return row?.wait?encode(data,plan,start,store,[row],true,true):''
+  return row?.wait?encode(data,plan,start,store,[row],true,'offer'):''
 }
 
 export function readReply(data,hash,nowMs) {
@@ -213,6 +221,10 @@ export function readReply(data,hash,nowMs) {
   if (fixed && kind==='offer') {
     if (hash!==offerHash(data,plan,start,store)) return null
     return {plan,store,start,options:options.slice(0,1),fixed,offer:true}
+  }
+  if (fixed && kind==='pair') {
+    if (hash!==questionHash(data,plan,start,store,fixed)) return null
+    return {plan,store,start,options,fixed,paired:true}
   }
   if (hash!==encode(data,plan,start,store,options,fixed)) return null
   // Preserve expired choices too. The UI must never restart the original clock.

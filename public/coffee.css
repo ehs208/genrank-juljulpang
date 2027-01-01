@@ -43,6 +43,7 @@
 .cf-time label{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:.8125rem;color:var(--dim);line-height:1.2;font-weight:640;padding:2px 0;width:3.9em;min-width:min-content}
 .cf-value{font-size:1rem;font-weight:750;color:var(--forest);white-space:nowrap}
 #trip #cf-minutes{appearance:none;width:2.1ch;font:inherit;font-size:1.4rem;font-weight:820;background:transparent;border:none;padding:0;margin:0;text-align:center;color:inherit;caret-color:var(--forest);border-radius:0}
+#trip #cf-minutes[aria-invalid]{width:3.2ch}
 #trip :is(#cf-minutes,[data-cf=later],[data-wait],#rt-delay){scroll-margin-block:10px}
 #trip .cf-time label:has(#cf-minutes:focus-visible){outline-offset:0;border-radius:3px}
 #trip .cf-time #cf-minutes:focus-visible{outline:none}
@@ -437,6 +438,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .coffee[data-coffee-home] ::selection{background:#bcead8;color:#152e2b}
 #trip .coffee[data-coffee-home] h1{font-size:clamp(21px,6.55vw,34px);line-height:1.26;letter-spacing:-.04em;text-wrap:balance}
 #trip .coffee[data-coffee-home] .cf-header{border-color:var(--line)}
+#trip .coffee[data-coffee-home] .cf-location,
 #trip .coffee .cf-location:has([data-cf=fixed-exit]){
  display:flex;flex-wrap:wrap;gap:0 clamp(8px,2.9vw,18px);align-items:center
 }
@@ -484,6 +486,8 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .coffee:has(#cf-resume) .rt-board [data-cf=go]{grid-column:1/-1}
 .rt-stop+.rt-stop,.rt-last{border-top:1px solid var(--line)}
 #trip .coffee .rt-stop button,.rt-last{display:grid;grid-template-columns:var(--stamp) minmax(0,1fr) auto;align-items:center;gap:4px 6px;width:100%;text-align:left;letter-spacing:-.025em;font-weight:700;padding:12px 0;line-height:1.35}
+/* Leave the lower line to the source link, clear of the shop and map. */
+#trip .coffee .rt-stop button{grid-template-rows:auto minmax(44px,auto);row-gap:0;padding-block:8px 0}
 .rt-when,.rt-path{color:var(--rail);font-size:1rem}
 .rt-name{font-size:1.25rem;letter-spacing:-.03em;line-height:1.28}
 .rt-name small{font-weight:550;font-size:.875rem;color:var(--dim)}
@@ -492,7 +496,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .rt-path .me-icon{width:.9em}
 .rt-until-text,.rt-round{font-size:.875rem;color:var(--dim);font-weight:540}
 .rt-until-text{color:var(--dim)}
-#trip .coffee .rt-stop a{position:absolute;bottom:0;right:0;min-height:38px;font-size:.875rem;font-weight:550}
+#trip .coffee .rt-stop a{position:absolute;bottom:0;right:0;min-height:44px;min-width:44px;font-size:.875rem;font-weight:550}
 #trip .coffee .rt-last{grid-template-columns:var(--stamp) minmax(0,1fr);font-size:.94rem;min-height:48px;color:var(--signal);padding-block:4px}
 #trip .coffee .rt-last button{justify-content:space-between;text-align:left;color:var(--rail);font:inherit}
 #trip .rt-other button small,#trip .rt-new{color:var(--dim)}
@@ -569,7 +573,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
  .rt-name{font-size:1.125rem}
  .rt-when,.rt-path{font-size:.94rem}
  .rt-until-text,.rt-round,#trip .coffee .rt-stop a{font-size:.8125rem}
- #trip .coffee .rt-stop button{padding-block:10px}
+ #trip .coffee .rt-stop button{padding-top:5px}
  #trip .coffee .rt-last{font-size:.875rem}
  #trip .rt-local ol{padding-bottom:4px}
  #trip .coffee .rt-board .cf-note .cf-source{font-size:.8125rem}
@@ -650,7 +654,8 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .cf-journey[open]>summary .me-icon{transform:rotate(180deg)}
 #trip .cf-journey[open]{padding-bottom:18px}
 #trip .coffee[data-coffee-home] .cf-location button[data-cf=exit]{white-space:nowrap;gap:3px;flex:none}
-#trip .coffee[data-coffee-home] .cf-location:has([data-cf=fixed-exit]) button[data-cf=station]{flex:1 0 4em;min-width:4em}
+#trip .coffee[data-coffee-home] .cf-location button[data-cf=station]{flex:1 0 4em;min-width:4em}
+#trip .coffee[data-coffee-home] .cf-location:not(:has([data-cf=fixed-exit])) button[data-cf=exit]{flex:1 0 auto}
 #trip .coffee[data-coffee-home] .cf-location [data-cf=fixed-exit]{flex:none}
 #trip .coffee[data-coffee-home] .cf-location[data-long]:has([data-cf=fixed-exit]) button[data-cf=station]{flex-basis:100%}
 #trip .coffee[data-coffee-home] .cf-location[data-long] button[data-cf=exit]{flex-grow:1}
@@ -781,7 +786,8 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
  #trip .coffee .rt-board{display:contents}
  #trip .coffee:has(.rt-board) .cf-setup{grid-column:1;grid-row:2;align-self:start}
  #trip .coffee:has(.rt-board) .rt-local{grid-column:2;grid-row:2/6;align-self:start}
- #trip .coffee:has(.rt-board) .rt-switch{grid-column:1;grid-row:4}
+ #trip .coffee:has(.rt-board) .rt-switch{grid-column:1;grid-row:4;padding-block:0;row-gap:0}
+ #trip .coffee .rt-switch small{line-height:1.32}
  #trip .coffee:has(.rt-board) .rt-board :is(.cf-links,.rt-else){grid-column:1;grid-row:3;align-self:start}
  #trip .coffee:has(.rt-board) .rt-board .rt-else{grid-row:5}
  #trip .coffee:has(.rt-board) .rt-tools{grid-row:3;grid-column:1}
@@ -796,7 +802,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 }
 
 @container (max-width:16rem){
- #trip .coffee .rt-stop button{grid-template-columns:minmax(0,1fr) auto}
+ #trip .coffee .rt-stop button{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;row-gap:4px}
  #trip .coffee .rt-stop a{position:static}
  .rt-round{grid-column:1}
  .rt-when{grid-column:1/-1}
@@ -807,7 +813,10 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
  #trip .coffee[data-coffee-home] .cf-setup{padding:4px 0}
  #trip .coffee[data-coffee-home] .cf-location,.coffee[data-coffee-home] .cf-time{margin-top:2px}
  #trip .rt-local ol{padding-bottom:3px}
- .rt-last{min-height:32px}
+ #trip .coffee .rt-stop button{padding-top:4px}
+ #trip .coffee .rt-guide button{padding-block:2px}
+ #trip .coffee .rt-last:not(.rt-other){min-height:26px;padding-block:2px}
+ #trip .coffee .rt-last.rt-other{padding-block:1px}
 }
 #trip .coffee .rt-source{align-items:center}
 #trip .coffee .rt-board .rt-else{flex-direction:column;gap:2px;font-weight:725;min-height:54px;padding:6px 12px;max-width:100%;color:var(--forest);background:transparent;border:1px solid currentColor;border-radius:7px}

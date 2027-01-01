@@ -130,7 +130,7 @@ async function usualExit(meta) {
       return b?.height && b.bottom<=d.getBoundingClientRect().bottom && b.top>=0
     })),'Show the start action or a visible cue on a small phone')
     await hit(p,'close')
-    assert.match(await text(p,'.cf-setup h1'),/답장이 2분 뒤면 메가커피/)
+    assert.match(await text(p,'.cf-setup h1'),/2분 뒤 1번에선 메가커피/)
     assert.match(await text(p,q('later')),/2분 뒤/)
     assert.equal(await cache(),null)
     await touch(p,'[data-minutes="10"]')
@@ -273,8 +273,9 @@ async function minuteKeyboard() {
       await p.goto(url)
       await ready(p)
     }
-    const snap=()=>p.evaluate(()=>[location.href,history.state,document.querySelector('#cf-result').innerText])
-    for (const [value,key] of [['37','Escape'],['46','Enter'],['','Tab'],['3.1','Enter']]) {
+    const snap=()=>p.evaluate(()=>[location.href,history.state,document.querySelector('#cf-result').innerText,
+      document.querySelector('[data-cf=usual]').innerText,document.querySelector('.cf-setup h1').innerText])
+    for (const [value,key] of [['37','Escape'],['46','Enter'],['100','Enter'],['','Tab'],['3.1','Enter']]) {
       const before=await snap()
       await input.focus()
       await input.selectText()
@@ -284,6 +285,9 @@ async function minuteKeyboard() {
         assert.equal(await input.getAttribute('aria-invalid'),'true')
         assert.match(await text(p,'#cf-notice'),/3.*45/)
         assert.ok(!await p.locator('#cf-result').isVisible())
+        assert.equal(p.url(),before[0])
+        assert.deepEqual((await snap()).slice(3),before.slice(3))
+        if (value==='100') assert.ok(await input.evaluate(n=>n.scrollWidth<=n.clientWidth+1))
       }
       await input.press(key)
       assert.equal(await input.getAttribute('aria-invalid'),null)
