@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {replyRoute} from '../public/lib/replyplay.mjs'
-import {surprises,voteBasis} from '../public/lib/replyview.mjs'
+import {surprises,voteBasis,voteReach,homeDecision,decisionCard} from '../public/lib/replyview.mjs'
 import {questionPages} from '../public/lib/catalog.mjs'
 import {coffeePage,cfResult} from '../public/lib/coffeeview.mjs'
 import {sample} from '../public/lib/coffeesample.mjs'
@@ -481,4 +481,31 @@ test('a nearby count never borrows supplemental votes from a different compariso
   correction.rows[1].picks[0].rank=2
   assert.doesNotMatch(guide(correction),/원문 6개/)
   assert.doesNotMatch(guide(withoutService(data,'Google AI Overviews')),/원문 6개/)
+})
+
+test('the ranking panel compares mapped exits for the time left after waiting',()=>{
+  const p=at('경복궁','1',12)
+  assert.match(voteReach(data,p),/12분 안에[^]*컴포즈커피[^]*4표[^]*355곳[^]*메가커피[^]*1표[^]*652곳[^]*297곳 더/)
+  assert.match(voteReach(data,p,2),/2분 기다린 뒤, 10분 안에[^]*186곳[^]*328곳[^]*142곳 더/)
+  assert.equal(voteReach(data,p,12),'')
+  assert.equal(voteReach(data,{...p,minutes:3}),'')
+  assert.equal(voteReach({...data,brands:[]},p),'')
+})
+
+test('a decision links the current brand directly and labels a missing brand link honestly',()=>{
+  const p=at('경복궁','1',12)
+  const schedule=exitSchedule(data,p)
+  for (const delay of [0,2]) {
+    const left=(12-delay)*60000
+    const decision=homeDecision(schedule,null,delay,left,false)
+    const row=decision.step.item
+    for (const page of ['https://www.genrank.com/ko-kr/e/'+row.brand.name,'']) {
+      const item={...row,brand:{...row.brand,page}}
+      const html=decisionCard(data,p,{...decision,step:{item}},left)
+      assert.ok(html.includes('href="'+(page||questionPages.cafe)+'"'))
+      assert.ok(html.includes(page?'브랜드 원문':'질문 원문'))
+      assert.ok(html.includes('편도 '+row.metres+'m'))
+      assert.match(html,/data-cf="sample"[^]*data-cf-link="source"[^]*rel="noopener noreferrer"/)
+    }
+  }
 })

@@ -6,6 +6,7 @@ import {chainName,branchName,selectedCafe,outAndBack} from './roundtrip.mjs'
 import {stationName} from './rail.mjs'
 import {replyBoard,exitSchedule,localReversals,replyReach,replyTarget,firstChoiceExits} from './replytime.mjs'
 import {sign} from './metroart.mjs'
+import {walkPreview} from './street.mjs'
 import {exitWalks} from './exitwalks.mjs'
 
 const emptyRoutes=exitWalks.filter(([, ,paths])=>!paths.length).length
@@ -150,12 +151,17 @@ export function decisionCard(data,plan,{step,alternate,first,shortest,delay,manu
   }
   const name=esc(chainName(row.brand.name))
   const branch=esc(row.shop[1]||row.shop[2])
-  const rank=row.brand.first?'AI '+firstVotes(data).length+'곳 중 '+row.brand.first+'곳이 1위로 추천':bestRank(row.brand)
+  const rank=row.brand.first?'AI '+firstVotes(data).length+'곳 중 '+row.brand.first+'곳 1위':bestRank(row.brand)
   return `<h2 tabindex="-1">${name} <small>${branch}</small></h2>
     <p class="rt-facts"><strong>왕복 ${row.need}분</strong><span data-decision-cutoff>${decisionCutoff(left-row.need*60000)}</span></p>
-    <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-haspopup="dialog">${rank} ${sign('next')}</button>
+    <div class="rt-proof">
+      <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-label="${rank}, ${name} 순위 비교" aria-haspopup="dialog">${rank} ${sign('next')}</button>
+      <a data-cf-link="source" href="${esc(row.brand.page || questionPages.cafe)}" target="_blank" rel="noopener noreferrer" aria-label="${name} ${row.brand.page?'브랜드':'질문'} 원문 열기, GenRank.com 새 탭">${row.brand.page?'브랜드':'질문'} 원문 ${sign('go')}</a>
+    </div>
     <button type="button" class="rt-map cf-main" data-cf="here-route" data-store="${row.store}"
-      aria-label="${esc(branchName(row))} 길 보기" aria-haspopup="dialog">길 보기 ${sign('next')}</button>${context}`
+      aria-label="${esc(branchName(row))} 길 보기, 편도 ${row.metres}m" aria-haspopup="dialog">
+      ${walkPreview(row)}<span>편도 ${row.metres}m</span><b>길 보기</b> ${sign('next')}
+    </button>${context}`
 }
 
 function changeReason(data,plan,first,chosen,left,manual) {
@@ -164,7 +170,7 @@ function changeReason(data,plan,first,chosen,left,manual) {
   const closest=outAndBack(data,plan).closest
   if (manual || !closest || closest.metres>=chosen.metres || closest.need!==chosen.need ||
       closest.brand.first>=chosen.brand.first) return missed
-  return `${missed}<details class="rt-reason"><summary>추천이 바뀐 이유</summary>
+  return `${missed}<details class="rt-reason"><summary>${chosen.metres-closest.metres}m 더 먼데 왜 ${esc(chainName(chosen.brand.name))}일까?</summary>
     <p>${esc(chainName(closest.brand.name))} 쪽이 ${chosen.metres-closest.metres}m 더 가까워요. 둘 다 왕복 ${chosen.need}분이고 ${esc(chainName(chosen.brand.name))}가 1위 표를 더 받았어요.</p>
   </details>`
 }
@@ -202,7 +208,7 @@ export function ticket(meta,plan,store,link,origin,fixed,clockButton,delay,detai
     ${waitChoices(schedule,plan.minutes,delay)}
     <div class="rt-decision">
       <div data-decision-store="${current?.store??''}" data-decision-exit="${esc(current?.exit??'')}">${decisionCard(data,plan,decision,remaining*60000)}</div>
-      <noscript>${current?.brand.page?link(current.brand):''} ${current?offlineMap(current,'지도에서 지점 확인'):''}</noscript>
+      <noscript>${decision.alternate?.brand.page?link(decision.alternate.brand):''} ${current?offlineMap(current,'지도에서 지점 확인'):''}</noscript>
     </div>
     <div class="rt-quiet-actions">
     ${delay?'':`<button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>${clockButton}`}
@@ -262,6 +268,27 @@ export function voteBasis(data,brand,link) {
   return `<div class="rt-denominator">${chosen}${total?`<b>원문 ${comparable+extra.length}개</b> 1위는 ${total}.<br>`:''}
     1~6위에 서로 다른 브랜드가 둘 이상인 답 ${comparable}개만 비교해요.${missing.length?' 1위 표는 '+firsts+'개예요.':''}
     ${lines.length?'<small>'+lines.join('. ')+'.</small>':''}</div>`
+}
+
+// A vote and a reachable exit have different denominators. Keep their
+// units visible and use the same scale for all of the counts of exits.
+export function voteReach(data,plan,delay=0,link) {
+  const rows=firstChoiceExits(data,plan,delay||2)
+    .map(({brand,now,later})=>({brand,count:delay?later:now}))
+  if (rows.length<2 || !rows.some(row=>row.count)) return ''
+  const [leader]=rows
+  const most=rows.reduce((a,b)=>a.count>=b.count?a:b)
+  const flip=leader.brand.first>most.brand.first && leader.count<most.count
+  const caption=flip?`${esc(chainName(most.brand.name))}에 다녀올 출구가 ${esc(chainName(leader.brand.name))}보다 ${most.count-leader.count}곳 더 많아요.`:''
+  const minutes=plan.minutes-delay
+  return `<figure class="rt-coverage">
+    <figcaption>${delay?delay+'분 기다린 뒤, ':'설정한 '}${minutes}분 안에 왕복할 수 있는 출구</figcaption>
+    ${rows.map(({brand,count})=>`<div><b>${link?link(brand):esc(chainName(brand.name))}</b><span>1위 ${brand.first}표</span>
+      <svg aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none"><rect width="${count*100/most.count}" height="10" fill="currentColor"/></svg>
+      <strong>${count.toLocaleString('ko-KR')}곳</strong></div>`).join('')}
+    ${caption?`<p>${caption}</p>`:''}
+    <small>측정 주 ${esc(data.week)}. 출구 ${exitWalks.length.toLocaleString('ko-KR')}곳에서 1위 표와 경로가 있는 브랜드만 비교해요. 같은 출구도 브랜드마다 한 번씩 세요.</small>
+  </figure>`
 }
 
 export function rankTable(data,plan,link,delay=2,expanded=false) {

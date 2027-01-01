@@ -146,7 +146,7 @@ export function twoWays(row,alternative) {
     <path d="M21 12l-5 14 5-3 5 3Z" fill="#405f59"/><text x="21" y="39" font-size="12" text-anchor="middle" fill="#263a34">북</text>
   </svg>`
 }
-export function pathSketch(row) {
+function walkProjection(row) {
   const coords=[0,0,...row.shape]
   const xs=coords.filter((_,i)=>i%2===0),ys=coords.filter((_,i)=>i%2===1)
   const a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...ys),d=Math.max(...ys)
@@ -155,11 +155,26 @@ export function pathSketch(row) {
   const y=p=>Math.round(90+(p-(c+d)/2)*scale)
   const dots=xs.map((v,i)=>x(v)+','+y(ys[i]))
   const line=dots.join(' ')
+  return {line,x0:x(0),y0:y(0),x1:x(xs.at(-1)),y1:y(ys.at(-1))}
+}
+
+// Use the same north-up projection as the full map, even for a short walk.
+export function walkPreview(row) {
+  const {line,x0,y0,x1,y1}=walkProjection(row)
+  return `<svg viewBox="0 0 320 180" aria-hidden="true" class="rt-walk">
+    <polyline points="${line}" pathLength="1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="10" stroke-linejoin="round"/>
+    <circle cx="${x0}" cy="${y0}" r="15" stroke="currentColor" stroke-width="8" fill="#10604e"/>
+    <rect x="${x1-15}" y="${y1-15}" width="30" height="30" rx="4" fill="#ffc28b" stroke="#163733" stroke-width="4"/>
+  </svg>`
+}
+
+export function pathSketch(row) {
+  const {line,x0,y0,x1,y1}=walkProjection(row)
   return `<svg viewBox="0 0 320 180" aria-hidden="true" class="cf-trace">
     <polyline points="${line}" fill="none" stroke="#fff" stroke-width="12" stroke-linejoin="round"/>
     <polyline points="${line}" fill="none" stroke="#146457" stroke-width="5" stroke-linejoin="round"/>
-    <circle cx="${x(0)}" cy="${y(0)}" r="8" stroke="#164c41" stroke-width="4" fill="white"/>
-    <rect x="${x(xs.at(-1))-8}" y="${y(ys.at(-1))-8}" width="16" height="16" fill="#b84121" stroke="#fff" stroke-width="2"/>
+    <circle cx="${x0}" cy="${y0}" r="8" stroke="#164c41" stroke-width="4" fill="white"/>
+    <rect x="${x1-8}" y="${y1-8}" width="16" height="16" fill="#b84121" stroke="#fff" stroke-width="2"/>
     <path d="M21 12l-5 14 5-3 5 3Z" fill="#405f59"/><text x="21" y="39" font-size="12" text-anchor="middle" fill="#263a34">북</text>
   </svg>`
 }

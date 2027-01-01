@@ -931,6 +931,17 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 }
 #trip .coffee[data-coffee-home] .cf-location [data-cf=fixed-exit]{color:var(--dim);font-weight:550}
 #trip .coffee[data-coffee-home] .cf-adjust{background:#e9eee8}
+#trip .coffee[data-coffee-home] :is(.cf-time,.rt-tools,.rt-facts,.rt-map){font-variant-numeric:tabular-nums}
+#trip .coffee[data-coffee-home] ::selection{color:#102f29;background:#bde3cd}
+#trip .coffee[data-coffee-home] input{caret-color:var(--forest)}
+#trip .coffee[data-coffee-home] .rt-decision h2{font-size:clamp(1.75rem,6.4vw,2.125rem);font-weight:780}
+@media (min-height:740px){
+  #trip .coffee[data-coffee-home] .cf-time{margin-top:20px}
+  #trip .coffee[data-coffee-home] .rt-proof{margin-block:8px 10px}
+  #trip .coffee[data-coffee-home] .rt-quiet-actions{padding-block:6px 8px}
+}
+#trip .coffee[data-coffee-home] .rt-facts [data-decision-cutoff]{color:#9d3f1d}
+#trip .coffee[data-coffee-home] .rt-quiet-actions{margin-top:8px}
 #trip .coffee[data-coffee-home] .cf-presets button{color:var(--dim);font-weight:550}
 @container (width < 14.6rem){
   #trip .coffee[data-coffee-home] .cf-presets button:nth-child(n+3){display:none}
@@ -950,7 +961,34 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .rt-facts{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-block:8px 2px;font-size:1rem}
 .rt-facts strong{font-weight:570;color:var(--dim)}
 .rt-facts span{color:var(--forest);font-weight:650}
-#trip .coffee .rt-decision .rt-rank{display:flex;min-height:44px;color:var(--dim);font-size:.9375rem;font-weight:590}
+.rt-coverage{margin:16px 0 0;padding-block:16px;border-block:1px solid var(--line);container-type:inline-size}
+.rt-coverage figcaption{font-weight:720;line-height:1.4;margin-bottom:10px}
+.rt-coverage>div{display:grid;grid-template-columns:6.3em auto minmax(1em,1fr) 4em;align-items:center;gap:5px;min-height:36px;font-size:.9375rem;font-variant-numeric:tabular-nums}
+#trip .rt-coverage a{display:inline-flex;min-height:44px;align-items:center;gap:2px;color:var(--forest);text-underline-offset:3px}
+#trip .rt-coverage a svg{width:1em;height:1em}
+.rt-coverage span,.rt-coverage small{color:var(--dim)}
+.rt-coverage>div>svg{width:100%;height:10px;color:var(--forest)}
+.rt-coverage strong{text-align:right}
+.rt-coverage small{display:block;font-size:.875rem;line-height:1.5;margin-top:8px}
+@container (width < 20rem){
+  .rt-coverage>div{grid-template-columns:1fr auto;gap:0 12px;padding-block:5px}
+}
+.rt-proof{display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;justify-content:space-between}
+#trip .coffee .rt-proof :is(.rt-rank,a){
+  display:inline-flex;align-items:center;gap:3px;min-height:44px;
+  font-size:.9375rem;font-weight:570;line-height:1.4;text-underline-offset:4px
+}
+#trip .coffee .rt-proof .rt-rank{color:var(--dim)}
+#trip .coffee .rt-proof a{color:var(--forest);text-decoration:underline}
+#trip .coffee .rt-proof .me-icon{width:1em;height:1em}
+#trip .coffee .rt-decision .rt-map:has(.rt-walk){padding:4px 14px 4px 8px;flex-wrap:wrap;gap:2px 6px}
+.rt-map .rt-walk{width:76px;height:43px;flex-shrink:1}
+.rt-map .rt-walk+span{font-size:.9375rem;font-weight:520;white-space:nowrap}
+.rt-map .rt-walk~b{margin-left:auto;font-weight:700;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){
+  .rt-walk polyline{stroke-dasharray:1 1;animation:rt-trace .35s ease-out both}
+  @keyframes rt-trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+}
 #trip .coffee .rt-decision .rt-map{min-height:50px;padding:8px 16px;justify-content:center;width:100%;border-radius:10px;margin-top:8px;gap:8px;font-size:1.0625rem}
 #trip .coffee .rt-decision .rt-else{margin-top:12px;width:100%;line-height:1.35}
 #trip .coffee .rt-decision .rt-else small{color:inherit}
@@ -960,7 +998,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .rt-reason summary{display:flex;align-items:center;min-height:44px;cursor:pointer;width:fit-content;color:var(--forest)}
 .rt-reason[open]{flex-basis:100%}
 .rt-reason[open] p{margin-block:0 8px;color:var(--dim)}
-.rt-quiet-actions{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);align-items:start;gap:0 8px;margin-block:12px 4px}
+.rt-quiet-actions{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1.25fr) minmax(0,.8fr);align-items:start;gap:0 8px;margin-block:12px 4px}
 .is-later .rt-alternatives,.rt-alternatives[open]{grid-column:1/-1}
 #trip .coffee .rt-quiet-actions>button{
   color:var(--ink);text-align:center;flex-direction:column;align-items:center;gap:2px;

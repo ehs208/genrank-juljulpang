@@ -1,4 +1,4 @@
-import {surprises,questionSource,voteBasis,offerLabel,homeDecision,decisionCard,decisionCutoff,decisionShortage} from './replyview.mjs'
+import {surprises,questionSource,voteBasis,voteReach,offerLabel,homeDecision,decisionCard,decisionCutoff,decisionShortage} from './replyview.mjs'
 import {replyController,replyRoute,sentReply} from './replyplay.mjs'
 import {replyBoard,replyTarget,exitAtDelay,exitSchedule} from './replytime.mjs'
 import {esc} from './article.mjs'
@@ -278,7 +278,7 @@ export function mountCoffee() {
         decision.dataset.decisionExit=exit
         decision.innerHTML=decisionCard(data,plan,outcome,budget)
         if (focused) {
-          const action=focused.matches('.rt-map')?'.rt-map':'.rt-rank'
+          const action=focused.matches('.rt-map')?'.rt-map':focused.matches('a')?'[data-cf-link=source]':'.rt-rank'
           const target=decision.querySelector(action) || decision.querySelector('h2')
           target.focus({preventScroll:true})
         }
@@ -1579,7 +1579,8 @@ export function mountCoffee() {
       case 'sample': {
         const brand=data.brands.find(item=>item.id===b.dataset.brand)
         const source=questionSource(data), basis=voteBasis(data,brand,brandLink)
-        open('어떤 답을 비교했나요?',brand?basis+source:source+basis)
+        const chart=brand?voteReach(data,plan,previewDelay(),brandLink):''
+        open('어떤 답을 비교했나요?',brand?basis+chart+source:source+basis)
         break
       }
       case 'reversals':

@@ -409,7 +409,7 @@ export function coffeePage(meta,plan=meta.landing.kind==='home'?homeBreak():brea
       ${meta.landing.kind==='home'?`<button type="button" data-cf="usual" data-cf-general>${sign('save')} <span>${plan.minutes}분 저장</span></button>`:''}
       <button type="button" data-cf="saved" data-cf-general aria-haspopup="dialog" aria-label="내 출구와 단골 저장"><span>내 출구</span> ${sign('drop')}</button>
     </header>
-    <div class="cf-setup" data-cf-general>${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}<div class="cf-shift" role="status"></div><div id="cf-wait-controls"></div></div>
+    <div class="cf-setup" data-cf-general>${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}<div id="cf-wait-controls"></div><div class="cf-shift" role="status"></div></div>
     <div id="cf-notice" role="status" hidden></div>
     <div id="cf-result" data-cf-general>${markup}</div>
     <div id="cf-details" data-cf-general>${cfDetails(meta,plan,r,manual||r.pick)}</div>
