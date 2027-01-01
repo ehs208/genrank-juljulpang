@@ -1,4 +1,4 @@
-import {exitSchedule,localReversals} from './replytime.mjs'
+import {localReversals} from './replytime.mjs'
 import {ticket,rankTable,firstVotes,questionSource,voteBasis} from './replyview.mjs'
 import {esc} from './article.mjs'
 import {questionPages} from './catalog.mjs'
@@ -37,21 +37,10 @@ function placeButtons(plan,fixed=false,canLock=false) {
       <span aria-hidden="true">${sign('check')}</span>다른 출구도</button>`:''}
   </div>`
 }
-export function coffeeQuestion(data,plan,asking,store,delay=0) {
-  if (!asking) return '커피 사 올 시간 될까?'
-  const schedule=exitSchedule(data,plan,store)
-  const when=delay || schedule[1]?.from
-  if (!when) {
-    const first=schedule[0]
-    return first?.until?'지금 출발하면 '+chainName(first.item.brand.name):'커피 사려면 지금 출발하세요'
-  }
-  const step=schedule.find(s=>s.until>=when)
-  if (!step) return when+'분 뒤엔 '+plan.exit+'번에서 시간 부족'
-  return when+'분 뒤 '+plan.exit+'번에선 '+chainName(step.item.brand.name)
-}
-export function cfHead(meta,plan,asking=false,fixed=false,store=null) {
+export const coffeeQuestion='약속 전 커피 사 올 수 있을까?'
+export function cfHead(meta,plan,asking=false,fixed=false) {
   const focus=meta.current.brands.find(b=>b.id===meta.landing.focus)
-  const label=focus?esc(chainName(focus.name))+' 사 올 시간 될까?':meta.landing.kind==='home'?esc(coffeeQuestion(meta.current,plan,asking,store)):'커피 사려면 몇 번 출구?'
+  const label=focus?esc(chainName(focus.name))+' 사 올 시간 될까?':meta.landing.kind==='home'?coffeeQuestion:'커피 사려면 몇 번 출구?'
   const unavailable=focus && !outAndBack(meta.current,breakFor(meta.current,focus.id),focus.id).rows.length
   const lead=meta.landing.kind==='category'?
     `<nav class="cf-food" aria-label="먹거리와 커피"><strong>먹거리와 커피</strong>
@@ -66,7 +55,7 @@ export function cfHead(meta,plan,asking=false,fixed=false,store=null) {
     <div class="cf-time">
       <div class="cf-adjust">
         <button type="button" data-cf="less" aria-label="남은 시간 1분 줄이기">${sign('minus')}</button>
-        <label for="cf-minutes"><span id="cf-budget">약속까지</span><span class="cf-initial">처음 설정</span>
+        <label for="cf-minutes"><span id="cf-budget">약속까지</span><span class="cf-initial">대기 전</span>
           <span class="cf-value"><input type="text" readonly inputmode="numeric" role="spinbutton" autocomplete="off" enterkeyhint="done"
             id="cf-minutes" aria-valuemin="3" aria-valuemax="45" aria-valuenow="${plan.minutes}"
             value="${plan.minutes}" aria-label="약속까지 남은 시간" aria-valuetext="${plan.minutes}분">분</span>
@@ -74,7 +63,7 @@ export function cfHead(meta,plan,asking=false,fixed=false,store=null) {
         <button type="button" data-cf="more" aria-label="남은 시간 1분 늘리기">${sign('plus')}</button>
       </div>
       <div class="cf-presets" role="group" aria-label="남은 시간 바로 선택">
-        ${[10,15,20,30].map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}분</button>`).join('')}
+        ${(meta.landing.kind==='home'?[10,15]:[10,15,20,30]).map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}분</button>`).join('')}
       </div>
       <noscript>약속까지 ${plan.minutes}분</noscript>
     </div>`
@@ -188,7 +177,7 @@ function hasNone(d,plan,result,focus) {
   return `<strong>${placeName(plan)} 근처에선 3위 안에 든 지점을 확인하지 못했어요.</strong>`
 }
 export function clockAction(item,running=false,exit='') {
-  if (exit && !running) return `<span>시계 시작</span><small>${item.turn}분 뒤 가게 출발</small>`
+  if (exit && !running) return '시계 시작'
   return running?`<span>진행 중인 타이머 보기</span><small>${sign('time')} 자동 알림 없음</small>`:
     `<span>${item.turn}분 뒤 가게에서 출발</span><small>${sign('time')} 알림 없이 시간 재기</small>`
 }
@@ -240,12 +229,12 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
   const pair=switchExit?.same && pick && !focus && result.leader!==pick
   const cross=pair && crossing(d,plan,pick,result.leader,switchExit)
   const comparison=manual || pair?null:alternative(result)
-  const menu=!invite && !focus && fits && meta.landing.kind==='home'?
-    ticket(meta,plan,manual?.store,brandLink,source,fixed,`<button type="button" data-cf="go">${clockAction(chosen,false,plan.exit)}</button>`,delay):''
+  const menu=!invite && !focus && fits && chosen.brand.top && meta.landing.kind==='home'
   const fold=!!(menu && cross && switchExit)
+  const restore=manual?'<button type="button" data-cf="reset">처음 추천으로 돌아가기</button>':''
   const retry=detour && !manual && chosen.need<=45 && meta.landing.kind==='home' &&
     outAndBack(d,{...plan,minutes:chosen.need}).pick
-  return `${menu}<div class="cf-ticket" data-fit="${fits}">
+  const details=`<div class="cf-ticket" data-fit="${fits}">
       ${fold?`<details class="cf-journey"><summary><h2>${titleShop(chosen)}</h2><span>두 출구 비교 ${sign('drop')}</span></summary>`:''}
       <div class="cf-line">
         <div><div class="cf-outcome">${finding(d,plan,chosen,manual || focus,cross)}</div>
@@ -267,10 +256,13 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
       ${menu?'':'<div class="cf-note">'+source(d)+'</div>'}
       <noscript>${storeMap(chosen,'지도에서 지점 확인')}</noscript>
       ${focus?`<a href="${esc(meta.root)}" data-cf-link="all">같은 출구에서 AI 추천 3위까지 비교</a>`:''}
-      ${manual?'<button type="button" data-cf="reset">처음 추천으로 돌아가기</button>':''}
+      ${menu?'':restore}
       ${!manual && !pair && !detour && switchExit && choices.length>1?exitOffer(switchExit,plan,result.leader):''}
     </div>
     ${menu?'':`<div class="cf-visual${invite?' cf-proposal':''}">${invite?twoChoices(invite,plan):cross?shopSigns(plan,pick,switchExit):street(plan.exit,chosen.metres,fits?'ready':'late')}</div>`}`
+  if (!menu) return details
+  return ticket(meta,plan,manual?.store,brandLink,source,fixed,
+    `<button type="button" data-cf="go">${clockAction(chosen,false,plan.exit)}</button>`,delay,details)+(delay?'':restore)
   function links(){
     return `<div class="cf-links">
         <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} 길 보기</button>
@@ -357,13 +349,14 @@ export function cfDetails(meta,plan,r,selected) {
   const last=meta.previous
   const prior=last && !r.focus?outAndBack(last,plan).pick:null
   const changed=last && !r.focus && prior?.store!==r.pick?.store
+  const home=meta.landing.kind==='home'
   const note=(selected && selected.store!==r.pick?.store?'<p>처음 추천한 기준으로 두 주를 비교해요.</p>':'')+weekNote(meta,plan,r)
   const previousLabel=last && Date.parse(d.week)-Date.parse(last.week)===7*86400000?'지난주':'지난번'
   const heading=!last?'어느 출구에서 시간이 될까?':!changed?'이번 주, 어느 출구가 달라졌을까?':
     !prior?previousLabel+'엔 없던 '+plan.minutes+'분 내 추천':
     !r.pick?previousLabel+'엔 가능했던 '+plan.minutes+'분 내 추천':'어느 카페로 바뀌었을까?'
-  const week=r.focus?'':`<details class="cf-info cf-interactive" data-cf-panel="week"><summary>${heading} ${sign('drop')}</summary>
-    ${changed?`<p>${placeName(plan)}에서 ${plan.minutes}분 안에 다녀올 수 있는 곳을 각 답의 3위까지 찾았어요.</p>${note}`:''}
+  const week=r.focus?'':`<details class="cf-info cf-interactive" data-cf-panel="week"><summary>${home?'이번 주 변화':heading} ${sign('drop')}</summary>
+    ${changed?`${home?`<h3>${heading}</h3>`:''}<p>${placeName(plan)}에서 ${plan.minutes}분 안에 다녀올 수 있는 곳을 각 답의 3위까지 찾았어요.</p>${note}`:''}
     ${meta.archive?'<p>질문이나 측정 방식이 달라져 이번 주 결과만 보여 드려요.</p>':''}
     <div id="cf-survey" aria-live="polite"></div>${source(d)}
   </details>`
@@ -373,7 +366,7 @@ export function cfDetails(meta,plan,r,selected) {
     <p>${stationName(example.station)} ${example.exit}번 출구에서 ${plan.minutes}분이 남았다면, AI가 1위로 추천한 ${brandLink(example.before.brand)}도 다녀올 수 있어요.
     2분 뒤에는 ${plan.minutes-2}분만 남아요. 왕복 ${example.before.need}분인 이곳 대신 왕복 ${example.after.need}분인 ${brandLink(example.after.brand)}에 갈 수 있어요.</p>
     <p>같은 출구에서 주문과 여유를 포함해 계산했어요. 지금은 1위에 갈 수 있어도 2분 뒤엔 2위나 3위만 가능한 출구만 셌어요.</p></details>`:''
-  const choices=`<details class="cf-info" data-cf-panel="why"><summary>${r.focus?'이 브랜드의 추천 순위':'AI가 추천한 카페 비교'} ${sign('drop')}</summary>
+  const choices=`<details class="cf-info" data-cf-panel="why"><summary>${r.focus?'이 브랜드의 추천 순위':home?'AI 추천 비교':'AI가 추천한 카페 비교'} ${sign('drop')}</summary>
     ${questionSource(d)}
     ${r.focus?'':rankTable(d,plan,brandLink)}
     <p>${r.focus?'해당 브랜드의 순위와 지점만 봐요.':'각 답의 3위까지 살펴봐요. 제시간에 올 수 있는 곳 중 1위 표, 3위 안에 든 횟수, 최고 순위, 거리 순으로 골라요. 다 늦으면 4~6위도 따로 찾아요.'}</p>
@@ -388,22 +381,22 @@ export function cfDetails(meta,plan,r,selected) {
       ${r.focus?voteBasis(d):''}
     </details>
   </details>`
+  const tools=`<nav class="cf-nav" aria-label="행선지의 다른 도구">
+    <a href="${root}#trip/meet">두 사람이 만날 역 찾기</a>
+    ${meta.landing.local?'':`<a href="${root}question/cafe/" data-cf-link="branch" data-cf-keep>카페 질문</a><a href="${root}category/food/" data-cf-link="branch" data-cf-keep>먹거리와 커피</a>`}
+    ${meta.landing.path?`<a data-me-game href="${root}${esc(meta.landing.path)}?play">추천과 퍼즐 열기</a>`:''}
+    <a href="${root}#trip">섬 여행 투표</a><a href="${root}?play">줄줄팡 게임</a>
+    <noscript><p>역과 시간 변경, 타이머는 자바스크립트가 필요해요. 추천 순위와 지점은 여기에서 확인할 수 있어요.</p><a href="${home?'':root}#tape">첫 곡 문제 풀기</a></noscript>
+  </nav>`
   return `${changed?week+choices:choices+week}
-  <details class="cf-info" data-cf-panel="route"><summary>거리와 시간을 계산한 방법 ${sign('drop')}</summary>
+  <details class="cf-info" data-cf-panel="route"><summary>${home?'시간 계산':'거리와 시간을 계산한 방법'} ${sign('drop')}</summary>
     <p>약속 장소는 선택한 지하철 출구예요. 거기서 출발해 커피를 받고 같은 길로 돌아와요. 역 안 이동은 제외했어요.</p>
     <p>지금은 1분에 ${plan.speed}m로 걸어요. 갈 때와 올 때 각각 1분 단위로 올림한 뒤 주문과 수령 ${plan.order}분, 여유 ${plan.spare}분을 더해요.</p>
     <p>실시간 대기나 영업 정보는 없어요. 신호와 건물 출입구, 매장 상황에 따라 더 걸릴 수 있으니 먼저 확인하세요.</p>
     <p>서울 지하철 1~8호선 일부 240개 역, 확인한 1,511개 출구에서 직선 380m, 보행 경로 420m 이내에 있는 체인별 한 지점을 남겼어요. 자료 밖에 매장이 더 있을 수 있어요.</p>
     <p>2026년 9월 ${outside('https://www.data.go.kr/data/15083033/fileData.do','소상공인시장진흥공단 상가업소정보')}와 12월 ${outside('https://www.openstreetmap.org/copyright','© OpenStreetMap 기여자')}의 경로를 썼어요. ${outside('https://opendatacommons.org/licenses/odbl/1-0/','ODbL 1.0')}</p>
   </details>
-  <nav class="cf-nav" aria-label="행선지의 다른 도구">
-    <a href="${root}#trip/meet">두 사람이 만날 역 찾기</a>
-    ${meta.landing.local?'':`<a href="${root}question/cafe/" data-cf-link="branch" data-cf-keep>카페 질문</a><a href="${root}category/food/" data-cf-link="branch" data-cf-keep>먹거리와 커피</a>`}
-
-    ${meta.landing.path?`<a data-me-game href="${root}${esc(meta.landing.path)}?play">추천과 퍼즐 열기</a>`:''}
-    <a href="${root}#trip">섬 여행 투표</a><a href="${root}?play">줄줄팡 게임</a>
-    <noscript><p>역과 시간 변경, 타이머는 자바스크립트가 필요해요. 추천 순위와 지점은 여기에서 확인할 수 있어요.</p><a href="${meta.landing.kind==='home'?'':root}#tape">첫 곡 문제 풀기</a></noscript>
-  </nav>`
+  ${home?`<details class="cf-tools-menu"><summary>다른 도구 ${sign('drop')}</summary>${tools}</details>`:tools}`
 }
 export function coffeePage(meta,plan=meta.landing.kind==='home'?homeBreak():breakFor(meta.current,meta.landing.focus),r=outAndBack(meta.current,plan,meta.landing.focus),manual=null,invite=null,fixed=false) {
   const markup=cfResult(meta,plan,r,manual,invite,fixed)
@@ -414,7 +407,7 @@ export function coffeePage(meta,plan=meta.landing.kind==='home'?homeBreak():brea
       ${meta.landing.kind==='home'?`<button type="button" data-cf="usual">${sign('save')} <span>${plan.minutes}분 저장</span></button>`:''}
       <button type="button" data-cf="saved" aria-haspopup="dialog" aria-label="내 출구와 단골 저장"><span>내 출구</span> ${sign('drop')}</button>
     </header>
-    <div class="cf-setup">${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed,manual?.store)}<div class="cf-shift" role="status"></div></div>
+    <div class="cf-setup">${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}<div class="cf-shift" role="status"></div><div id="cf-wait-controls"></div></div>
     <div id="cf-notice" role="status" hidden></div>
     <div id="cf-result">${markup}</div>
     <div id="cf-details">${cfDetails(meta,plan,r,manual||r.pick)}</div>

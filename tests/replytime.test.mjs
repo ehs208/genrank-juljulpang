@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {replyRoute} from '../public/lib/replyplay.mjs'
-import {surprises} from '../public/lib/replyview.mjs'
+import {surprises,voteBasis} from '../public/lib/replyview.mjs'
 import {questionPages} from '../public/lib/catalog.mjs'
 import {coffeePage,cfResult} from '../public/lib/coffeeview.mjs'
 import {sample} from '../public/lib/coffeesample.mjs'
@@ -287,10 +287,12 @@ test('ties prefer the shorter walk and a stable shop number, even with reversed 
 
 test('each change of shop is a route with its own reply time in the first document',()=>{
   const html=coffeePage({current:data,landing:{kind:'home'},root:'/'},at('군자','4',15))
-  const button=html.match(/<button [^>]*data-cf="here-route"[^>]*>[^]*?<\/button>/g)
+  const rows=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
+  const button=rows.match(/<button [^>]*data-cf="here-route"[^>]*>[^]*?<\/button>/g)
   assert.equal(button.length,2)
   assert.match(button[0],/지금[^]*컴포즈커피/)
   assert.match(button[1],/답장 2분 초과, 답이 3분 뒤면[^]*빽다방[^]*중곡가구거리점/)
+  assert.match(html,/<h2>컴포즈커피 <small>군자점<\/small><\/h2>/)
   assert.match(html,/id="rt-delay"/)
   assert.doesNotMatch(html,/type="range"/)
 })
@@ -370,7 +372,7 @@ test('the dated question supplements the original vote count only for the verifi
 test('the initial page and exit counts share a question link beside the first figures',()=>{
   const home=coffeePage({current:data,landing:{kind:'home'},root:'/'},at('경복궁','1',12))
   assert.match(home,/data-cf="usual"[^]*>12분 저장[^]*data-cf="saved"[^]*>내 출구</)
-  assert.match(home,/<h1>2분 뒤 1번에선 메가커피<\/h1>[^]*data-cf="later" data-wait="2"[^]*메가커피/)
+  assert.match(home,/<h1>약속 전 커피 사 올 수 있을까\?<\/h1>[^]*data-cf="later" data-wait="2"[^]*메가커피/)
   const why=home.slice(home.indexOf('data-cf-panel="why"'))
   for (const [html,first] of [[why,'class="rt-votes"'],[surprises(data,plan,b=>b.name),'class="rt-reach-row"']]) {
     const top=html.slice(0,html.indexOf(first))
@@ -398,7 +400,7 @@ test('a single brand, an empty answer and an absent service cannot supply compar
   assert.doesNotMatch(html,/원문 6개|메가커피 2표/)
 })
 
-test('the home question names the actual invitations before opening it',()=>{
+test('the home question summarizes the scope and the comparison retains each original invitation',()=>{
   const meta={current:data,landing:{kind:'home'},root:'/'}
   for (const [name,exit,minutes,fixed,expected] of [
     ['경복궁','1',12,false,['1번 컴포즈커피','4번 빽다방']],
@@ -414,12 +416,27 @@ test('the home question names the actual invitations before opening it',()=>{
     const p=at(name,exit,minutes)
     const html=coffeePage(meta,p,undefined,null,null,fixed)
     const ask=html.match(/<button [^>]*data-cf="ask"[^]*?<\/button>/)?.[0]
-    const targets=Array.from(ask.matchAll(/<span data-offer="(\d+)">([^<]+)<\/span>/g))
-    assert.deepEqual(targets.map(m=>m[2]),expected,name)
     const link=readReply(data,replyHash(data,p,start,null,fixed),start)
-    assert.deepEqual(targets.map(m=>+m[1]),link.options.filter(o=>o.wait>0).map(o=>o.store))
-    assert.equal(ask.includes('고정'),fixed)
+    const open=link.options.filter(o=>o.wait>0)
+    assert.deepEqual(open.map(o=>o.exit+'번 '+o.brand.name),expected,name)
+    const routes=Array.from(html.matchAll(/data-cf="reply-route" data-store="(\d+)"/g),m=>+m[1])
+    assert.deepEqual(routes,link.options.map(o=>o.store))
+    const scope=fixed?exit+'번 출구만':open.some(o=>o.exit!==exit)?'다른 출구 포함':exit+'번 출구'
+    assert.match(ask,new RegExp('지금, '+scope))
+    for (const option of open) assert.ok(!ask.includes(option.brand.name))
   }
+})
+
+test('a selected brand shows its place and the comparison votes before the original vote totals',()=>{
+  const brand=(week,name)=>week.brands.find(item=>item.name===name)
+  const mega=voteBasis(data,brand(data,'메가커피'))
+  assert.match(mega,/메가커피<\/b> 1위 1표[^]*비교한 답 5개[^]*컴포즈커피 4표, 메가커피 1표[^]*원문 6개[^]*컴포즈커피 4표, 메가커피 2표/)
+  const lower=data.brands.find(item=>item.ranks[0].rank===3)
+  assert.match(voteBasis(data,lower),new RegExp(lower.name+'[^<]*<\\/b> [^<]*3위'))
+  const fewer=withoutService(data,'Google AI Overviews')
+  const revised=voteBasis(fewer,brand(fewer,'메가커피'))
+  assert.match(revised,/비교한 답 4개/)
+  assert.doesNotMatch(revised,/원문 6개/)
 })
 
 test('the one minute change at this exit follows the chosen times and the measured ranks',()=>{
@@ -430,25 +447,27 @@ test('the one minute change at this exit follows the chosen times and the measur
   ]) {
     const p=at(name,exit,minutes)
     const html=coffeePage(meta,p)
-    assert.match(html,new RegExp('<h1>'+after+'분 뒤 '+exit+'번에선 '+shop+'</h1>'))
+    assert.match(html,/<h1>약속 전 커피 사 올 수 있을까\?<\/h1>/)
     for (const time of [0,2,before,after]) assert.ok(html.includes('data-wait="'+time+'"'))
     const later=cfResult(meta,p,outAndBack(data,p),null,null,true,after)
-    assert.match(later,/1분 여유/)
+    assert.match(later,/1분 안에 출발/)
+    assert.match(later,new RegExp('data-decision-store="\\d+"><h2>'+shop))
     assert.match(later,/대기 줄과 신호 미반영/)
     assert.match(later,new RegExp((name==='강동'?'메가커피':'컴포즈커피')+' 1분 부족'))
     assert.match(later,/전체 출구/)
-    if (name==='경복궁') assert.match(later,/빽다방[^]*21m[^]*9분[^]*1위 표[^]*메가커피/)
+    if (name==='경복궁') assert.match(later,/빽다방[^]*21m[^]*9분[^]*메가커피[^]*1위 표/)
   }
   const late=at('경복궁','1',12)
   const expired=cfResult(meta,late,outAndBack(data,late),null,null,true,11)
-  assert.match(expired,/전체 출구[^]*11분 뒤 AI 1위를 놓치는 출구 794곳/)
+  assert.match(expired,/이 출구에선 시간이 부족해요[^]*전체 출구 집계/)
+  assert.match(surprises(data,late,()=>'',11),/출구 794곳에서 1위 카페를 놓쳐요/)
   assert.doesNotMatch(expired,/data-cf="here-route"/)
   const none=coffeePage(meta,at('합정','3',12))
   assert.match(none,/3번[^]*13분이면 컴포즈커피/)
   assert.match(none,/5번에서 비교/)
   assert.doesNotMatch(none,/data-wait=/)
   const same=coffeePage(meta,at('당산','4',10))
-  assert.doesNotMatch(same,/<h1>2분 뒤 1번에선 컴포즈커피/)
+  assert.match(same,/<h1>약속 전 커피 사 올 수 있을까\?<\/h1>/)
 })
 
 test('a nearby count never borrows supplemental votes from a different comparison',()=>{

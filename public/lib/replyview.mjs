@@ -104,9 +104,38 @@ function waitChoices(schedule,minutes,delay) {
 export function offerLabel(options,fixed,exit) {
   const open=options.filter(o=>o.wait>0)
   if (!open.length) return '지금 출발만 가능'
-  const scope=fixed?esc(exit)+'번 고정으로 묻기':'친구에게 물어보기'
-  const pair=open.map(o=>`<span data-offer="${o.store}">${esc(o.exit)}번 ${esc(chainName(o.brand.name))}</span>`).join(', ')
-  return `<span>${scope} ${sign('send')}</span><small>${pair}</small>`
+  const door=esc(exit)+'번 출구'
+  const scope=fixed?door+'만':open.some(o=>o.exit!==exit)?'다른 출구 포함':door
+  return `<span>친구에게 묻기</span><small>지금, ${scope}</small>`
+}
+
+export function decisionStep(schedule,delay,left,manual) {
+  const steps=schedule.filter(step=>step.until>=delay)
+  if (manual && !delay) return steps[0]
+  return steps.find(({item})=>left>=item.need*60000) || steps[0]
+}
+
+export function decisionCutoff(ms) {
+  if (ms<0) return '출발하기엔 늦어요'
+  if (!ms) return '바로 출발'
+  const seconds=Math.floor(ms/1000)
+  if (!seconds) return '출발까지 1초 미만'
+  const minutes=Math.floor(seconds/60)
+  const time=[minutes?minutes+'분':'',seconds%60?seconds%60+'초':''].filter(Boolean).join(' ')
+  return time+' 안에 출발'
+}
+
+export function decisionCard(data,plan,step,left,shortest) {
+  const row=step?.item
+  if (!row) return `<h2>이 출구에선 시간이 부족해요</h2>${shortest?`<p>${esc(plan.exit)}번에서 가장 짧은 길도 왕복 ${shortest.need}분이에요.</p>`:''}`
+  const name=esc(chainName(row.brand.name))
+  const branch=esc(row.shop[1]||row.shop[2])
+  const rank=row.brand.first?'AI '+firstVotes(data).length+'곳 중 '+row.brand.first+'곳이 1위로 추천':bestRank(row.brand)
+  return `<h2>${name} <small>${branch}</small></h2>
+    <p class="rt-facts"><strong>왕복 ${row.need}분</strong><span data-decision-cutoff>${decisionCutoff(left-row.need*60000)}</span></p>
+    <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-haspopup="dialog">${rank} ${sign('next')}</button>
+    <button type="button" class="rt-map cf-main" data-cf="here-route" data-store="${row.store}"
+      aria-label="${esc(branchName(row))} 길 보기" aria-haspopup="dialog">길 보기 ${sign('next')}</button>`
 }
 
 function changeReason(data,plan,schedule,step,delay,store) {
@@ -116,10 +145,12 @@ function changeReason(data,plan,schedule,step,delay,store) {
   const closest=outAndBack(data,plan).closest
   if (store!=null || !closest || closest.metres>=chosen.metres || closest.need!==chosen.need ||
       closest.brand.first>=chosen.brand.first) return missed
-  return `${missed}<small>${esc(chainName(closest.brand.name))} 쪽이 ${chosen.metres-closest.metres}m 더 가깝지만 둘 다 왕복 ${chosen.need}분. 1위 표가 더 많은 ${esc(chainName(chosen.brand.name))}</small>`
+  return `${missed}<details class="rt-reason"><summary>추천이 바뀐 이유</summary>
+    <p>${esc(chainName(closest.brand.name))} 쪽이 ${chosen.metres-closest.metres}m 더 가까워요. 둘 다 왕복 ${chosen.need}분이고 ${esc(chainName(chosen.brand.name))}가 1위 표를 더 받았어요.</p>
+  </details>`
 }
 
-export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
+export function ticket(meta,plan,store,link,origin,fixed,clockButton,delay,detail) {
   const data=meta.current
   const {options}=replyBoard(data,plan,store,fixed)
   if (!options.length) return ''
@@ -128,19 +159,6 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const different=!!other
   const newHere=meta.previous && Date.parse(data.week)-Date.parse(meta.previous.week)===7*86400000 &&
     !outAndBack(meta.previous,plan).pick
-  const wait=delay || 2
-  const sample=localReversals(data,plan,wait)[0]
-  const reach=replyReach(data,plan,wait)
-  const [leader,second]=firstChoiceExits(data,plan,wait)
-  const column=delay?'later':'now'
-  const split=second && leader.brand.first>second.brand.first && leader[column]<second[column]
-  const hint=split?
-    (delay?delay+'분 뒤, ':'')+'1위 표는 '+esc(chainName(leader.brand.name))+', 왕복 가능 출구는 '+esc(chainName(second.brand.name)):
-    sample?
-    esc(stationName(sample.station))+' '+esc(sample.exit)+'번, '+wait+'분 뒤엔 AI 1위 대신 '+sample.after.brand.ranks[0].rank+'위':
-    reach && reach.firstNow>reach.firstLater?
-    wait+'분 뒤 AI 1위를 놓치는 출구 '+(reach.firstNow-reach.firstLater)+'곳':
-    'AI 1위 카페까지 갈 수 있는 출구 보기'
   const remaining=plan.minutes-delay
   const route=replyTarget(options,delay)
   const signpost=item=>{
@@ -159,30 +177,35 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   }
   const take=route?`${route.exit}번 출발, ${esc(chainName(route.brand.name))} ${route.wait===delay?'바로 갈 길':'길 보기'}`:delay+'분 뒤엔 시간이 부족해요'
   const schedule=exitSchedule(data,plan,store)
-  const local=schedule.find(step=>step.until>=delay)
+  const local=decisionStep(schedule,delay,remaining*60000,store!=null)
   const elsewhere=delay && !local && route && different
   const reason=delay?changeReason(data,plan,schedule,local,delay,store):''
-  const spare=local?.until-delay
   return `<section class="rt-board${delay?' is-later':''}" data-delay="${delay}" aria-label="커피를 고를 수 있는 시간">
     ${waitChoices(schedule,plan.minutes,delay)}
-    ${delay?`<div class="rt-switch"><strong>${remaining}분 남음</strong>
-      ${spare>0?`<b>${spare}분 여유</b>`:''}${reason}</div>`:''}
-    ${departures(schedule,plan,link,delay,other,newHere,data)}
-    ${elsewhere?`<button type="button" data-cf="later-walk" class="rt-leave rt-else" aria-haspopup="dialog">
-      ${take}<small>${route.wait>delay?(route.wait-delay)+'분 여유, ':''}왕복 ${route.need}분, 출구 간 이동 제외</small>
-    </button>`:''}
-    ${delay?'':`<div class="cf-links">
-      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>
-      ${links}
-    </div>`}
-    <div class="cf-note">${origin(data)}</div>
-    <details class="rt-slip" ${delay?'open':''}>
-      <summary class="rt-pair-title">${delay?'처음 제안':different?'다른 출구와 비교':'친구에게 보낼 후보'}<span>${different?'출구 간 이동 제외':esc(plan.exit)+'번에서 왕복'} ${sign('drop')}</span></summary>
-      ${options.map(signpost).join('')}
-    ${delay && !elsewhere?`<button type="button" data-cf="later-walk" class="rt-ask" ${route?'aria-haspopup="dialog"':'disabled'}>${take} ${route?sign('map'):''}</button>`:''}
+    <div class="rt-decision">
+      <div data-decision-store="${local?.item.store??''}">${decisionCard(data,plan,local,remaining*60000,schedule.at(-1)?.item)}</div>
+      ${elsewhere?`<button type="button" data-cf="later-walk" class="rt-leave rt-else" aria-haspopup="dialog">
+        ${take}<small>${route.wait>delay?(route.wait-delay)+'분 여유, ':''}왕복 ${route.need}분, 출구 간 이동 제외</small>
+      </button>`:''}
+    </div>
+    ${delay?`<div class="rt-switch rt-decision-context"><strong data-decision-left>${remaining}분 남음</strong>${reason}</div>`:''}
+    <div class="rt-quiet-actions">
+    <details class="rt-alternatives">
+      <summary>다른 길 ${sign('drop')}</summary>
+      ${departures(schedule,plan,link,delay,other,newHere,data)}
+      <p class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인. 알림 없음</p>
+      <button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">전체 출구 집계 ${sign('next')}</button>
+      <details class="rt-slip">
+        <summary class="rt-pair-title">${delay?'처음 질문 후보':'친구에게 물을 후보'}<span>${different?'출구 간 이동 제외':esc(plan.exit)+'번에서 왕복'} ${sign('drop')}</span></summary>
+        ${options.map(signpost).join('')}
+        ${delay && !elsewhere?`<button type="button" data-cf="later-walk" class="rt-ask" ${route?'aria-haspopup="dialog"':'disabled'}>${take} ${route?sign('map'):''}</button>`:''}
+      </details>
+      ${delay?'':detail}
     </details>
-    <div class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인. 알림 없음</div>
-    ${reach && reach.firstNow?`<button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">전체 출구 집계 / ${hint} ${sign('next')}</button>`:''}
+    ${delay?'':`<button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>${clockButton}`}
+    </div>
+    ${delay?`<p class="rt-preview-note">이 주소를 다시 열면 지금 보기로 돌아와요.</p>`:''}
+    <div class="cf-note">${origin(data)}</div>
   </section>`
 }
 
@@ -195,7 +218,7 @@ export function questionSource(data,caption=data.question) {
 }
 
 // A service missing from the export is not necessarily an empty response.
-export function voteBasis(data) {
+export function voteBasis(data,brand) {
   const skipped=data.omitted || []
   const note=originalCoffeeVote(data)
   const known=note?[note]:data.excluded || []
@@ -216,8 +239,12 @@ export function voteBasis(data) {
     for (const b of data.brands) if (b.first) votes.set(b.name,b.first)
     for (const brand of extra) votes.set(brand,(votes.get(brand)||0)+1)
   }
-  const total=[...votes].map(([name,n])=>esc(chainName(name))+' '+n+'표').join(', ')
-  return `<div class="rt-denominator">${total?`<b>원문 ${comparable+extra.length}개</b> 1위는 ${total}.<br>`:''}
+  const voteText=(name,n)=>esc(chainName(name))+' '+n+'표'
+  const total=[...votes].map(([name,n])=>voteText(name,n)).join(', ')
+  const compared=data.brands.filter(b=>b.first).map(b=>voteText(b.name,b.first)).join(', ')
+  const chosen=brand?`<p><b>${esc(chainName(brand.name))}</b> ${brand.first?'1위 '+brand.first+'표':bestRank(brand)}</p>
+    <p><b>비교한 답 ${comparable}개</b> ${compared?'1위는 '+compared+'.':'확인된 1위 표 없음.'}</p>`:''
+  return `<div class="rt-denominator">${chosen}${total?`<b>원문 ${comparable+extra.length}개</b> 1위는 ${total}.<br>`:''}
     1~6위에 서로 다른 브랜드가 둘 이상인 답 ${comparable}개만 비교해요.${missing.length?' 1위 표는 '+firsts+'개예요.':''}
     ${lines.length?'<small>'+lines.join('. ')+'.</small>':''}</div>`
 }

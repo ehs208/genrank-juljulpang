@@ -44,10 +44,14 @@ const control=key=>'[data-cf="'+key+'"]'
 async function exercise(engine) {
   const browser=await engine.launch(engine===chromium?{executablePath:process.env.CHROMIUM_PATH}:{})
   try {
-    const context=await browser.newContext({viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block'})
+    const context=await browser.newContext({viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',
+      serviceWorkers:'block',extraHTTPHeaders:{DNT:'1'}})
     const p=await context.newPage()
     context.setDefaultTimeout(10000)
-    await context.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.lastCopy=text}}))
+    await context.addInitScript(()=>{
+      if (navigator.doNotTrack!=='1') Object.defineProperty(navigator,'doNotTrack',{value:'1'})
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.lastCopy=text}})
+    })
     await p.clock.setFixedTime(clock)
     const errors=[]
     context.on('weberror',e=>errors.push(e.error().message))

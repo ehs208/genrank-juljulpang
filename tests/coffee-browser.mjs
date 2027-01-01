@@ -21,8 +21,20 @@ const dangsan=()=>url+coffeeLink(initialBreak())
 const q=k=>'[data-cf="'+k+'"]'
 const panel=k=>'[data-cf-panel="'+k+'"]>summary'
 const touch=(p,sel)=>p.locator(sel).first().tap()
-const hit=(p,k)=>touch(p,q(k))
+async function showRoutes(p) {
+  const toggle=p.locator('.rt-alternatives:not([open])>summary')
+  if (!await toggle.count()) return false
+  await toggle.tap()
+  return true
+}
+async function hit(p,key) {
+  const target=p.locator(q(key)).first()
+  if (await p.locator('.rt-alternatives:not([open]) '+q(key)).count() &&
+      await target.evaluate(el=>!!el.closest('.rt-alternatives:not([open])'))) await showRoutes(p)
+  await target.tap()
+}
 const text=(p,sel)=>p.locator(sel).first().innerText()
+const resultName=async p=>(await text(p,'#cf-result :is(.rt-decision,.cf-ticket) h2')).replace(/\s+/g,' ')
 const ready=p=>p.waitForSelector('html[data-trip-ready] #cf-minutes')
 const board=p=>p.locator('#meet-data').evaluate(el=>JSON.parse(el.dataset.meet))
 const size=(p,[width,height])=>p.setViewportSize({width,height})
@@ -54,13 +66,19 @@ async function fit(p,opener=false,all=sizes) {
       const root=document.querySelector('#cf-dialog[open]') || document.querySelector('.coffee')
       const bottom=s=>root.querySelector(s)?.getBoundingClientRect().bottom
       const bad=[]
+      const disclosed=el=>{
+        for (let d=el.closest('details:not([open])');d;d=d.parentElement.closest('details:not([open])')) {
+          if (!d.querySelector(':scope > summary')?.contains(el)) return false
+        }
+        return true
+      }
       const light=rgb=>{
         const [r,g,b]=rgb.match(/[0-9.]+/g).map(Number).map(n=>n<=10?n/3294.6:((n/255+.055)/1.055)**2.4)
         return r*.2126+g*.7152+b*.0722
       }
       for (const el of root.querySelectorAll('a,button,select,input,h1,h2,summary,strong,label,time,.cf-line,.cf-source,.cf-outcome')) {
         const box=el.getBoundingClientRect()
-        if (!box.width || !box.height || el.closest('.sr')) continue
+        if (!box.width || !box.height || el.closest('.sr') || !disclosed(el)) continue
         if (el.matches('button,a') && !el.disabled && el.innerText.trim()) {
           let parent=el
           while (parent.parentElement && getComputedStyle(parent).backgroundColor==='rgba(0, 0, 0, 0)') parent=parent.parentElement
@@ -75,7 +93,7 @@ async function fit(p,opener=false,all=sizes) {
           bad.push([el.className,el.tagName,el.textContent.trim().slice(0,22)])
       }
       return {surplus:document.documentElement.scrollWidth-innerWidth,bad,
-        cta:bottom('[data-cf=go]'),source:bottom('.cf-note .cf-source'),end:bottom('.cf-visual')}
+        cta:bottom('.rt-map') ?? bottom('[data-cf=go]'),source:bottom('.cf-note .cf-source')}
     })
     const note=JSON.stringify({width,height,info})
     assert.ok(info.surplus<=1 && !info.bad.length,note)
@@ -100,6 +118,7 @@ async function firstDocument(data) {
         assert.match(await time.innerText(),new RegExp('약속까지 '+homeBreak().minutes+'분'))
       }
       if (data.week==='2026-12-27') {
+        await showRoutes(p)
         assert.match(await text(p,'.rt-local'),/컴포즈커피[^]*답장 1분 초과[^]*메가커피[^]*3분 넘으면[^]*출구 간 이동 제외/)
         assert.match(await text(p,'.rt-board .cf-note'),/2026-12-27[^]*GenRank.com/)
       }
@@ -123,14 +142,17 @@ async function usualExit(meta) {
     assert.match(await quick.innerText(),/12분.*저장/)
     assert.match(await text(p,q('saved')),/내 출구/)
     assert.match(await text(p,'.cf-value'),/분/)
-    assert.deepEqual(await p.locator('.cf-presets button:visible').allInnerTexts(),['10분','15분','20분'])
+    assert.deepEqual(await p.locator('.cf-presets button:visible').allInnerTexts(),['10분','15분'])
+    assert.match(await text(p,'.rt-decision'),/컴포즈커피[^]*왕복 11분[^]*1분 안에 출발/)
+    assert.equal(await p.locator(q('here-route')+':visible').count(),1)
+    await showRoutes(p)
     await p.locator('.rt-local [data-cf=here-route]').nth(1).tap()
     assert.ok(await p.locator('#cf-dialog').evaluate(d=>['.cf-route-start','.cf-down'].some(s=>{
       const b=d.querySelector(s)?.getBoundingClientRect()
       return b?.height && b.bottom<=d.getBoundingClientRect().bottom && b.top>=0
     })),'Show the start action or a visible cue on a small phone')
     await hit(p,'close')
-    assert.match(await text(p,'.cf-setup h1'),/2분 뒤 1번에선 메가커피/)
+    assert.match(await text(p,'.cf-setup h1'),/약속 전 커피 사 올 수 있을까/)
     assert.match(await text(p,q('later')),/2분 뒤/)
     assert.equal(await cache(),null)
     await touch(p,'[data-minutes="10"]')
@@ -139,16 +161,31 @@ async function usualExit(meta) {
     assert.equal(await cache(),null)
     await hit(p,'more')
     await hit(p,'more')
+    const peer=await p.context().newPage()
+    await peer.goto(url)
+    await ready(peer)
     await hit(p,'fixed-exit')
     await quick.tap()
     const original=await cache()
     assert.deepEqual(JSON.parse(original),['only:'+coffeeLink(homeBreak())])
+    assert.match(await text(p,'#cf-notice'),/저장했어요[^]*다음엔 남은 시간/)
+    assert.doesNotMatch(await text(p,'.cf-shift'),/불러왔어요/)
+    await peer.locator(q('usual')).filter({hasText:'평소 12분 복원'}).waitFor()
+    assert.equal(await peer.locator(q('fixed-exit')).getAttribute('aria-pressed'),'true')
+    await hit(peer,'more')
+    assert.equal(await peer.locator('#cf-minutes').inputValue(),'13')
+    assert.doesNotMatch(await text(peer,'.cf-shift'),/불러왔어요/)
+    await hit(peer,'usual')
+    assert.equal(await peer.locator('#cf-minutes').inputValue(),'12')
+    assert.equal(await peer.locator(q('fixed-exit')).getAttribute('aria-pressed'),'false')
+    await peer.close()
     assert.equal(await p.locator('dialog[open]').count(),0)
     await home()
-    assert.match(await text(p,'.cf-setup'),/평소 12분/)
+    assert.equal(await p.locator(q('fixed-exit')).getAttribute('aria-pressed'),'false')
+    assert.equal(await p.locator('#cf-minutes').inputValue(),'12')
     await touch(p,'[data-minutes="10"]')
     assert.match(await text(p,'.cf-setup'),/평소 12분[^]*컴포즈커피[^]*1분 부족/)
-    assert.match(await text(p,'.rt-stop'),/메가커피/)
+    assert.match(await resultName(p),/메가커피/)
     assert.equal(await cache(),original)
     await quick.press('Enter')
     assert.equal(await p.locator('#cf-minutes').inputValue(),'12')
@@ -171,7 +208,8 @@ async function usualExit(meta) {
     await quick.tap()
     await home()
     if (meta.previous?.week==='2026-12-20') {
-      assert.match(await text(p,'.rt-local'),/더리터[^]*9분/)
+      assert.match(await text(p,'.rt-decision'),/더리터[^]*9분/)
+      await showRoutes(p)
       assert.doesNotMatch(await text(p,'.rt-local'),/지난주엔 없던 추천/)
       assert.match(await text(p,'.cf-setup'),/지난주.*없음[^]*이번 주.*더리터/)
     }
@@ -186,7 +224,9 @@ async function usualExit(meta) {
     await home()
     await touch(p,'[data-minutes="10"]')
     assert.equal((await text(p,'.coffee')).match(/1분 부족/g)?.length,1)
-    assert.match(await text(p,'.cf-setup'),/평소 12분, 오늘은 10분/)
+    assert.match(await quick.innerText(),/평소 12분 복원/)
+    assert.equal(await p.locator('#cf-minutes').inputValue(),'10')
+    assert.match(await text(p,'#cf-budget'),/오늘 남은 시간/)
     const stored=await cache()
     await p.evaluate(()=>Object.defineProperty(Storage.prototype,'setItem',{value(){throw Error('blocked')}}))
     await at(p,'군자','4')
@@ -201,7 +241,7 @@ async function minuteTargets() {
   const failures=[]
   try {
     for (const [width,height,scale] of [[568,320,200],[550,320,200],[667,375,200],
-      [320,568,200],[390,844,200],[320,568,100],[568,320,100],[1440,900,100]]) {
+      [320,568,200],[390,844,200],[320,568,100],[568,320,100],[1366,768,100],[1440,900,100]]) {
       await size(p,[width,height])
       await p.goto('about:blank')
       await p.goto(url)
@@ -362,8 +402,9 @@ async function inputAndSearch(p,d) {
   await p.locator('#cf-dialog[open]').waitFor({state:'detached'})
   assert.equal(p.url(),before)
   await hit(p,'station')
-  await search.fill('군자역')
+  await search.fill('군자역 4번')
   assert.ok(await p.locator('#cf-found [data-cf=door][data-exit="4"]').isVisible(),'An exact search should offer the exits immediately')
+  assert.equal(await p.locator('#cf-found [data-cf=door]').first().getAttribute('data-exit'),'4')
   assert.match(await text(p,'#cf-found'),/군자역[^]*5, 7호선/)
   assert.equal(p.url(),before)
   await touch(p,'#cf-found [data-cf=door][data-exit="4"]')
@@ -373,6 +414,7 @@ async function inputAndSearch(p,d) {
   await touch(p,'.cf-time [data-minutes="15"]')
   assert.equal(await input.inputValue(),'15')
   if (d.week==='2026-12-27') {
+    await showRoutes(p)
     const second=p.locator('.rt-stop button').nth(1)
     assert.match(await second.innerText(),/답장 2분 초과[^]*빽다방/)
     await second.tap()
@@ -407,7 +449,7 @@ async function verify(p,d,plan,focus='') {
   const picked=r.pick || r.closest
   assert.equal(await p.locator('#cf-minutes').getAttribute('aria-valuetext'),plan.minutes+'분')
   if (picked) {
-    assert.equal(await text(p,'#cf-result h2'),branchName(picked))
+    assert.equal(await resultName(p),branchName(picked))
     assert.equal(await p.locator('.cf-total').textContent(),'약 '+picked.need+'분')
     assert.equal(await p.locator('.cf-ticket').getAttribute('data-fit'),String(picked.fits))
     assert.equal(await p.locator('.cf-ticket h2 a').getAttribute('href'),picked.brand.page||questionPages.cafe)
@@ -417,6 +459,7 @@ async function verify(p,d,plan,focus='') {
       assert.equal(await pickedExit.getAttribute('data-exit'),plan.exit)
       assert.equal(await pickedExit.locator('small').textContent(),'편도 '+picked.metres+'m')
     } else if (await p.locator('.rt-board').count()) {
+      const opened=await showRoutes(p)
       const closed=await p.locator('.rt-slip:not([open])').count()
       if (closed) await touch(p,'.rt-slip>summary')
       const first=p.locator('.rt-option button').first()
@@ -424,6 +467,7 @@ async function verify(p,d,plan,focus='') {
       assert.ok((await first.getAttribute('aria-label')).includes(plan.exit+'번 출구'))
       assert.ok((await text(p,'.rt-source')).includes('왕복 '+picked.need+'분'))
       if (closed) await touch(p,'.rt-slip>summary')
+      if (opened) await touch(p,'.rt-alternatives>summary')
     } else if (await p.locator('.cf-stores').count()) {
       const signs=p.locator(q('shop-sign'))
       assert.equal(await signs.count(),2)
@@ -439,14 +483,17 @@ async function verify(p,d,plan,focus='') {
 async function verifyTurn(p,minutes) {
   const turn=new RegExp(minutes+'분 뒤 가게에서 출발[^]*알림 없이')
   if (!await p.locator('.rt-board').count()) return assert.match(await text(p,q('go')),turn)
-  assert.ok((await text(p,q('go'))).includes(minutes+'분 뒤 가게 출발'))
+  assert.match(await text(p,q('go')),/시계 시작/)
+  const opened=await showRoutes(p)
   assert.match(await text(p,'.rt-basis'),/알림 없음/)
+  if (opened) await touch(p,'.rt-alternatives>summary')
   await hit(p,'here-route')
   assert.match(await text(p,q('route-start')),turn)
   await hit(p,'close')
 }
 
 async function expandJourney(p) {
+  await showRoutes(p)
   if (await p.locator('.cf-journey:not([open])').count()) {
     await touch(p,'.cf-journey summary')
     assert.ok(await p.locator('.cf-journey [data-cf=offer]').isVisible())
@@ -469,7 +516,9 @@ async function details(p,meta) {
   await touch(p,panel('why'))
   if (!meta.previous) return
   if (d.week==='2026-12-27' && meta.previous.week==='2026-12-20') {
-    assert.match(await text(p,panel('week')),/지난주엔 없던 10분 내 추천/)
+    await touch(p,panel('week'))
+    assert.match(await text(p,'[data-cf-panel=week] > h3'),/지난주엔 없던 10분 내 추천/)
+    await touch(p,panel('week'))
     await expandJourney(p)
     assert.match(await text(p,'.cf-dual'),/컴포즈커피[^]*4번 17분[^]*8번 7분[^]*같은 지점, 출구 간 이동 제외/)
     assert.match(await p.locator('.cf-dual [data-cf=compare]').getAttribute('aria-label'),/같은 지점까지 두 길 비교/)
@@ -529,6 +578,7 @@ async function twoDoors() {
   await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.pairText=s}}}))
   await at(p,'강동구청','1')
   const old=p.url()
+  await expandJourney(p)
   await touch(p,'.cf-pair-open')
   assert.match(await text(p,'#cf-dialog'),/강동구청점[^]*1번 출발, 편도 91m[^]*5번 출발, 편도 239m/)
   await hit(p,'copy-exits')
@@ -600,7 +650,7 @@ async function twoDoors() {
   await field('a').selectOption('5')
   await field('b').selectOption('2')
   await hit(p,'pick-pair')
-  assert.match(await text(p,'.cf-ticket h2'),/메가커피 강동구청점/)
+  assert.match(await resultName(p),/메가커피 강동구청점/)
   assert.equal(await text(p,'.cf-total'),'약 9분')
   assert.equal(p.url(),message.split('\n').at(-1))
   await p.context().close()
@@ -661,6 +711,7 @@ async function returnTrip() {
   assert.match(await text(guest,q('answer-exits')),/8번 제안 복사/)
   assert.match(await text(guest,'.cf-invite'),/8번[^]*7분[^]*4번[^]*17분/)
   await at(guest,'당산','9')
+  await showRoutes(guest)
   assert.match(await text(guest,'.cf-ticket'),/컴포즈커피 당산중앙점[^]*9분[^]*115m/)
   await guest.close()
   const regular=await phone()
@@ -690,7 +741,7 @@ async function returnTrip() {
   await ready(home)
   assert.match(await text(home,q('exit')),/4번 출구/)
   assert.equal(await home.locator('#cf-minutes').inputValue(),'10')
-  assert.match(await text(home,'.cf-ticket h2'),/더리터 당산역점/)
+  assert.match(await resultName(home),/더리터 당산역점/)
   await regular.context().close()
   const routine=await phone()
   await routine.goto(dangsan())
@@ -705,7 +756,7 @@ async function returnTrip() {
   await next.goto(url)
   await ready(next)
   assert.equal(await text(next,'#cf-budget'),'오늘 남은 시간')
-  assert.equal(await text(next,'.cf-ticket h2'),'컴포즈커피 구산역점')
+  assert.equal(await resultName(next),'컴포즈커피 구산역점')
   await next.setViewportSize({width:320,height:568})
   await next.evaluate(()=>document.fonts.ready)
   const less=await next.locator(q('less')).boundingBox()
@@ -723,18 +774,19 @@ async function returnTrip() {
   await hit(next,'close')
   await fit(next,false,[small,[568,320],normal])
   await hit(next,'today')
-  assert.equal(await text(next,'.cf-ticket h2'),'메가커피 구산역점')
+  assert.equal(await resultName(next),'메가커피 구산역점')
   assert.equal(await next.locator('#cf-minutes').inputValue(),'8')
   assert.match(await text(next,'#cf-notice'),/저장한 단골은 그대로/)
   const tomorrow=await routine.context().newPage()
   await tomorrow.goto(url)
   await ready(tomorrow)
-  assert.equal(await text(tomorrow,'.cf-ticket h2'),'컴포즈커피 구산역점')
+  assert.equal(await resultName(tomorrow),'컴포즈커피 구산역점')
   assert.equal(await tomorrow.locator('#cf-minutes').inputValue(),'10')
   await tomorrow.locator('#cf-minutes').fill('6')
   assert.equal(await tomorrow.locator(q('today')).count(),0)
   await routine.context().close()
   await at(p,'구산','3')
+  await showRoutes(p)
   assert.match(await text(p,'.cf-contrast'),/2분 더 빠른 메가커피/)
   const row=p.locator('.cf-contrast')
   await row.scrollIntoViewIfNeeded()
@@ -746,18 +798,18 @@ async function returnTrip() {
   })
   await p.touchscreen.tap(x,y)
   await touch(p,'#cf-dialog [data-cf=choose]')
-  assert.match(await text(p,'.cf-ticket h2'),/메가커피 구산역점/)
+  assert.match(await resultName(p),/메가커피 구산역점/)
   await hit(p,'exit')
   assert.match(await text(p,'[data-cf=door][aria-pressed=true]'),/메가커피[^]*7분/)
   await touch(p,'[data-cf=door][aria-pressed=true]')
-  assert.match(await text(p,'.cf-ticket h2'),/메가커피 구산역점/)
+  assert.match(await resultName(p),/메가커피 구산역점/)
   await at(p,'성수','2')
   await touch(p,panel('why'))
   await touch(p,'.cf-list li:has-text("빽다방") [data-cf=choose]')
   const address=p.url()
   const verifyChosen=async (t,running=false)=>{
     await ready(t)
-    assert.equal(await text(t,'.cf-ticket h2'),'빽다방 성수역점')
+    assert.equal(await resultName(t),'빽다방 성수역점')
     if (running) assert.match(await text(t,q('go')),/진행 중인 타이머 보기/)
     else await verifyTurn(t,6)
   }
@@ -775,12 +827,13 @@ async function returnTrip() {
   await hit(p,'stop')
   await hit(p,'less')
   await hit(p,'less')
-  assert.equal(await text(p,'.cf-ticket h2'),'빽다방 성수역점')
+  assert.equal(await resultName(p),'빽다방 성수역점')
   assert.match(await text(p,'.cf-outcome'),/1분 부족/)
   await p.locator('#cf-minutes').fill('10')
   await verifyChosen(p)
   if (built) {
     for (const name of ['먹거리와 커피','카페 질문']) {
+      if (await p.locator('.cf-tools-menu:not([open])').count()) await touch(p,'.cf-tools-menu>summary')
       await p.locator('.cf-nav').getByText(name,{exact:true}).tap()
       await verifyChosen(p)
       assert.equal(new URL(p.url()).hash,new URL(address).hash)
@@ -798,7 +851,7 @@ async function returnTrip() {
   await hit(first,'forget')
   await first.goto(url)
   await ready(first)
-  assert.equal(await text(first,'.cf-ticket h2'),'컴포즈커피 경복궁점')
+  assert.equal(await resultName(first),'컴포즈커피 경복궁점')
   await p.context().close()
 }
 
@@ -966,7 +1019,8 @@ async function landings(meta) {
     if (!path && d.week==='2026-12-27') {
       const first=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
       assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*1분까지 출발[^]*답장 1분 초과[^]*메가커피[^]*3분까지 출발[^]*1번 출발 마감[^]*4번 출발, 빽다방 5분까지/)
-      assert.ok(first.includes(d.week) && first.includes(questionPages.cafe))
+      assert.ok(html.includes(d.week) && html.includes(questionPages.cafe))
+      assert.match(html,/<h1>약속 전 커피 사 올 수 있을까\?<\/h1>/)
       for (const name of ['컴포즈커피','메가커피']) {
         const brand=d.brands.find(b=>b.name===name)
         assert.ok(first.includes(brand.page || questionPages.cafe))
@@ -1049,7 +1103,10 @@ try {
   }
   await details(p,meta)
   if (d.week==='2026-12-27') {
-    if (meta.previous?.week==='2026-12-20') assert.match(await text(p,'.rt-local'),/지난주엔 없던 추천/)
+    if (meta.previous?.week==='2026-12-20') {
+      await showRoutes(p)
+      assert.match(await text(p,'.rt-local'),/지난주엔 없던 추천/)
+    }
     assert.equal(pick.metres,91)
     await hit(p,'saved')
     await hit(p,'save')
@@ -1064,6 +1121,7 @@ try {
     await expandJourney(p)
     assert.match(await text(p,'.cf-outcome'),/4번은 AI 5곳 중 구글 3위만 가능/)
     assert.match(await text(p,'.cf-dual'),/AI 4곳의 1위/)
+    await showRoutes(p)
     await touch(p,'.rt-slip>summary')
     for (const [i,expected] of [['4번 더리터','9분','13분'],['8번 컴포즈커피','17분','7분']].entries()) {
       const sign=p.locator(q('reply-route')).nth(i)
@@ -1152,6 +1210,7 @@ try {
     const alt=await verify(p,d,{...plan,exit:'8'})
     assert.equal(alt.metres,59)
     assert.ok((await text(p,'#cf-notice')).includes('이동') || (await text(p,'#cf-notice')).includes('옮기는'))
+    await expandJourney(p)
     await touch(p,'.cf-pair-open')
     assert.match(await text(p,'#cf-dialog'),/8번 출발, 편도 59m[^]*4번 출발, 편도 412m/)
     await touch(p,'#cf-dialog [data-cf=other]')
@@ -1175,7 +1234,7 @@ try {
     await at(p,'둔촌동','1')
     assert.match(await text(p,'.cf-extra'),/5위까지 보면 우지커피[^]*9분 가능/)
     await hit(p,'expand')
-    assert.match(await text(p,'#cf-result h2'),/우지커피 둔촌동역점/)
+    assert.match(await resultName(p),/우지커피 둔촌동역점/)
     await hit(p,'go')
     assert.match(await text(p,'#cf-dialog'),/우지커피 둔촌동역점/)
     await hit(p,'stop')
@@ -1190,7 +1249,7 @@ try {
     await hit(p,'saved')
     await hit(p,'save')
     await p.locator('#cf-minutes').fill('16')
-    assert.match(await text(p,'.cf-ticket h2'),/컴포즈커피/)
+    assert.match(await resultName(p),/컴포즈커피/)
     await touch(p,panel('why'))
     await touch(p,'.cf-list [data-cf=choose][aria-pressed=false]')
     assert.ok(await p.locator(q('reset')).isVisible())
