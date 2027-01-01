@@ -782,7 +782,10 @@ export function mountCoffee() {
       <span>${line(s)}</span></button>`
     function search() {
       const typed=input.value.normalize('NFKC').trim()
-      const withExit=typed.match(/^(.+?)\s+(\d+(?:-\d+)?)\s*번(?:\s*출구)?$/)
+      const explicit=typed.match(/^(.+?)\s+(\d+(?:-\d+)?)\s*번(?:\s*출구)?$/)
+      const short=typed.match(/^(.+?역)(\d+(?:-\d+)?)\s*번(?:\s*출구)?$/) ||
+        typed.match(/^(.+?)\s+(\d+(?:-\d+)?)$/)
+      const withExit=stationIndex(typed)<0?(explicit || (short && stationIndex(short[1])>=0?short:null)):null
       const q=withExit?.[1]??typed
       const items=q?matches(q):quick
       const exact=stationIndex(q)
@@ -1443,6 +1446,21 @@ export function mountCoffee() {
       field.select()
     })
   }
+  function guardCalculation(event) {
+    const element=event.target
+    const area=element.closest?.('[data-cf-general]')
+    if (!area && !element.closest?.('[data-cf=recall]')) return
+    const question=views.classList.contains('rt-inbox') || $('.rt-sent')
+    const behindPreview=$('.rt-board.is-later') &&
+      (area?.id==='cf-details' || area?.id==='cf-result' && !element.closest('.rt-board'))
+    if (question || behindPreview) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }
+  for (const event of ['click','pointerdown','keydown','input','compositionend','change']) {
+    views.addEventListener(event,guardCalculation,true)
+  }
   // A touch may blur an invalid field and uncover an old action before
   // the click arrives. That same gesture must never start the old plan.
   let blockedTap=false
@@ -1495,7 +1513,6 @@ export function mountCoffee() {
     if (summary && summary.parentElement.dataset.cfPanel && !summary.parentElement.open) emit(summary.parentElement.dataset.cfPanel)
     const b=e.target.closest('button') || (!link && e.target.closest('.cf-contrast')?.querySelector('[data-cf=compare]'))
     if (!b || b.disabled) return
-    if (b.closest('#cf-details') && (views.classList.contains('rt-inbox') || $('.rt-sent,.is-later'))) return
     if (b.hasAttribute('data-tr-check')) {
       $('#tr-check').scrollIntoView({block:'center'})
       $('#tr-check :is(button,a)')?.focus()

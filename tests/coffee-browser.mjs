@@ -142,7 +142,7 @@ async function usualExit(meta) {
     assert.match(await quick.innerText(),/12분.*저장/)
     assert.match(await text(p,q('saved')),/내 출구/)
     assert.match(await text(p,'.cf-value'),/분/)
-    assert.deepEqual(await p.locator('.cf-presets button:visible').allInnerTexts(),['10분','15분'])
+    assert.deepEqual(await p.locator('.cf-presets button:visible').allInnerTexts(),['10분','15분','20분'])
     assert.match(await text(p,'.rt-decision'),/컴포즈커피[^]*왕복 11분[^]*1분 안에 출발/)
     assert.equal(await p.locator(q('here-route')+':visible').count(),1)
     await showRoutes(p)
@@ -241,7 +241,7 @@ async function minuteTargets() {
   const failures=[]
   try {
     for (const [width,height,scale] of [[568,320,200],[550,320,200],[667,375,200],
-      [320,568,200],[390,844,200],[320,568,100],[568,320,100],[1366,768,100],[1440,900,100]]) {
+      [320,568,200],[390,844,200],[320,568,100],[390,844,100],[568,320,100],[1366,768,100],[1440,900,100]]) {
       await size(p,[width,height])
       await p.goto('about:blank')
       await p.goto(url)
@@ -280,6 +280,23 @@ async function minuteTargets() {
         }
       }
       if (Number(await field.inputValue())!==first) failures.push({width,height,scale,first})
+      if (scale===100) {
+        const expected=width===568?[10,15]:width===320?[10,15,20]:[10,15,20,30]
+        const presets=p.locator('.cf-presets button:visible')
+        assert.deepEqual(await presets.allInnerTexts(),expected.map(n=>n+'분'))
+        const onRow=await presets.evaluateAll(buttons=>{
+          const row=buttons[0].closest('.cf-time').querySelector('.cf-adjust').getBoundingClientRect()
+          return buttons.every(button=>{
+            const box=button.getBoundingClientRect()
+            return box.width>=44 && box.height>=44 && Math.abs(box.top+box.height/2-row.top-row.height/2)<=1
+          })
+        })
+        assert.ok(onRow,'The shortcuts should fit in a single row at '+width+'px')
+        for (const n of expected.filter(value=>value>=20)) {
+          await p.locator('.cf-presets [data-minutes="'+n+'"]').press('Enter')
+          assert.equal(await field.inputValue(),String(n))
+        }
+      }
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
     }
     assert.deepEqual(failures,[])
@@ -402,11 +419,15 @@ async function inputAndSearch(p,d) {
   await p.locator('#cf-dialog[open]').waitFor({state:'detached'})
   assert.equal(p.url(),before)
   await hit(p,'station')
-  await search.fill('군자역 4번')
-  assert.ok(await p.locator('#cf-found [data-cf=door][data-exit="4"]').isVisible(),'An exact search should offer the exits immediately')
-  assert.equal(await p.locator('#cf-found [data-cf=door]').first().getAttribute('data-exit'),'4')
+  await search.fill('종로 3가')
+  assert.match(await text(p,'#cf-found .cf-match'),/종로3가역/)
+  for (const [query,name,exit] of [['경복궁 1','경복궁역','1'],['군자역4번','군자역','4'],['군자역 4번','군자역','4']]) {
+    await search.fill(query)
+    assert.match(await text(p,'#cf-found .cf-match'),new RegExp(name))
+    assert.equal(await p.locator('#cf-found [data-cf=door]').first().getAttribute('data-exit'),exit)
+    assert.equal(p.url(),before)
+  }
   assert.match(await text(p,'#cf-found'),/군자역[^]*5, 7호선/)
-  assert.equal(p.url(),before)
   await touch(p,'#cf-found [data-cf=door][data-exit="4"]')
   assert.equal(await input.inputValue(),String(homeBreak().minutes))
   assert.equal(await input.getAttribute('inputmode'),'numeric')
@@ -483,7 +504,7 @@ async function verify(p,d,plan,focus='') {
 async function verifyTurn(p,minutes) {
   const turn=new RegExp(minutes+'분 뒤 가게에서 출발[^]*알림 없이')
   if (!await p.locator('.rt-board').count()) return assert.match(await text(p,q('go')),turn)
-  assert.match(await text(p,q('go')),/시계 시작/)
+  assert.match(await text(p,q('go')),new RegExp('시계 시작[^]*'+minutes+'분 뒤 가게 출발'))
   const opened=await showRoutes(p)
   assert.match(await text(p,'.rt-basis'),/알림 없음/)
   if (opened) await touch(p,'.rt-alternatives>summary')

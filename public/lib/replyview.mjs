@@ -106,9 +106,10 @@ export function offerLabel(options,fixed,exit) {
   if (!open.length) return '지금 출발만 가능'
   const door=esc(exit)+'번 출구'
   const elsewhere=open.find(o=>o.exit!==exit)
-  const scope=fixed?door+'만':!elsewhere?door:
-    open.every(o=>o.exit===elsewhere.exit)?esc(elsewhere.exit)+'번 출구만 가능':'다른 출구 포함'
-  return `<span>친구에게 묻기</span><small>지금, ${scope}</small>`
+  const scope=!fixed && elsewhere && open.every(o=>o.exit===elsewhere.exit)?
+    '질문은 '+esc(elsewhere.exit)+'번 출구만 가능':
+    '지금, '+(fixed?door+'만':elsewhere?'다른 출구 포함':door)
+  return `<span>친구에게 묻기</span><small>${scope}</small>`
 }
 
 export function homeDecision(schedule,other,delay,left,manual) {
@@ -204,6 +205,7 @@ export function ticket(meta,plan,store,link,origin,fixed,clockButton,delay,detai
       <noscript>${current?.brand.page?link(current.brand):''} ${current?offlineMap(current,'지도에서 지점 확인'):''}</noscript>
     </div>
     <div class="rt-quiet-actions">
+    ${delay?'':`<button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>${clockButton}`}
     <details class="rt-alternatives">
       <summary>다른 길 ${sign('drop')}</summary>
       ${departures(schedule,plan,link,delay,other,newHere,data)}
@@ -216,7 +218,6 @@ export function ticket(meta,plan,store,link,origin,fixed,clockButton,delay,detai
       </details>
       ${delay?'':detail}
     </details>
-    ${delay?'':`<button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>${clockButton}`}
     </div>
     ${delay?`<p class="rt-preview-note">이 주소를 다시 열면 지금 보기로 돌아와요.</p>`:''}
     <div class="cf-note">${origin(data)}</div>

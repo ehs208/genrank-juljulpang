@@ -151,6 +151,39 @@ async function available(p,seconds,options){
   return p.locator(answer+':enabled').count()
 }
 
+async function alternativesTouchTargets(browser) {
+  const p=await device(browser,320,568)
+  try {
+    const plan={...homeBreak(),station:stationIndex('경복궁'),exit:'1',minutes:12}
+    const overlaps=[]
+    for (const [width,height,zoom] of [[320,568,100],[390,844,100],[568,320,100],[320,568,200]]) {
+      await p.setViewportSize({width,height})
+      await visit(p,url+coffeeLink(plan))
+      await p.evaluate(async zoom=>{
+        document.documentElement.style.fontSize=zoom+'%'
+        await document.fonts.ready
+      },zoom)
+      await showRoutes(p)
+      const routes=p.locator('.rt-alternatives[open]')
+      for (const [above,below] of [
+        ['.rt-slip:not([open]) > summary','.cf-outcome [data-cf=scope]'],
+        ['.cf-ticket > [data-cf=tune]','.cf-contrast [data-cf=compare]'],
+        ['.cf-contrast [data-cf=compare]','.cf-pair-open'],
+        ['.cf-contrast a[data-cf-link=source]','.cf-pair-open'],
+      ]) {
+        const [first,second]=await Promise.all([
+          routes.locator(above).boundingBox(),routes.locator(below).boundingBox()
+        ])
+        assert.ok(first && second,above+' and '+below+' must be visible')
+        if (first.y+first.height>second.y) overlaps.push([width,zoom,above,below])
+      }
+    }
+    assert.deepEqual(overlaps,[],'Touch targets inside other routes overlap')
+  } finally {
+    await p.context().close()
+  }
+}
+
 async function homeDecisions(browser) {
   const p=await device(browser,568,320)
   const inside=locator=>locator.evaluate(el=>{
@@ -212,7 +245,11 @@ async function homeDecisions(browser) {
     await p.setViewportSize({width:320,height:568})
     await p.evaluate(()=>document.fonts.ready)
     for (const key of ['ask','go']) assert.ok(await inside(p.locator('[data-cf='+key+']')))
-    await showRoutes(p)
+    const positions=()=>p.locator('.rt-quiet-actions>button').evaluateAll(nodes=>
+      nodes.map(n=>n.getBoundingClientRect().top+scrollY))
+    const firstPositions=await positions()
+    await showCandidates(p)
+    assert.deepEqual(await positions(),firstPositions)
     for (const rank of await p.locator('.rt-stop a').all()) await hitTarget(rank)
     await visit(p)
     await p.evaluate(()=>document.fonts.ready)
@@ -467,6 +504,7 @@ async function decisionCountdown(browser) {
     await tap(p,'apply-delay')
     assert.equal(await deadline(),start+720000)
     assert.match(await cutoff.innerText(),/바로 출발/)
+    assert.doesNotMatch(await p.locator('[data-cf=go]').innerText(),/분 뒤 가게 출발/)
     await map.focus()
     await advance(60.001)
     assert.match(await card.innerText(),/메가커피[^]*컴포즈커피 1분 부족/)
@@ -543,18 +581,37 @@ async function decisionCountdown(browser) {
   } finally {await p.context().close()}
 }
 
-async function lockedQuestionsHideComparison(browser) {
+async function questionsHideCalculation(browser) {
   const sender=await device(browser,320,568)
   const guest=await device(browser,568,320)
   const details=p=>p.locator('#cf-details')
-  const disabledComparison=async p=>{
-    assert.equal(await details(p).isVisible(),false)
-    assert.equal(await details(p).locator('[data-cf=choose]:visible').count(),0)
+  const disabledCalculation=async p=>{
     const address=p.url(), state=await p.evaluate(()=>history.state)
-    const hidden=details(p).locator('[data-cf=choose][aria-pressed=false]').first()
-    await hidden.evaluate(el=>el.click())
-    assert.equal(p.url(),address)
-    assert.deepEqual(await p.evaluate(()=>history.state),state)
+    for (const [width,height] of [[320,568],[549,320],[550,320],[568,320],[844,390],[859,480],[859,481],[860,320],[390,844]]) {
+      await p.setViewportSize({width,height})
+      for (const panel of ['.cf-setup','#cf-result','#cf-details']) {
+        assert.equal(await p.locator(panel).isVisible(),false,panel+' at '+width+'×'+height)
+        assert.equal(await p.locator(panel+' button:visible').count(),0)
+      }
+      for (const name of ['go','here-route','tune','choose','reset']) {
+        const button=p.locator('#cf-result [data-cf='+name+'],#cf-details [data-cf='+name+']').first()
+        if (!await button.count()) continue
+        assert.equal(await button.evaluate(el=>{
+          el.focus()
+          el.click()
+          return el===document.activeElement
+        }),false)
+      }
+      await p.locator('#cf-minutes').evaluate(field=>{
+        const before=field.value
+        field.value='20'
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+        field.value=before
+      })
+      assert.equal(await timer(p),null)
+      assert.equal(p.url(),address)
+      assert.deepEqual(await p.evaluate(()=>history.state),state)
+    }
   }
   try {
     await visit(sender)
@@ -567,19 +624,41 @@ async function lockedQuestionsHideComparison(browser) {
     await tap(sender,'close')
     await sender.locator('.rt-sent').waitFor()
     await setTime(sender,23)
-    await disabledComparison(sender)
+    await disabledCalculation(sender)
+    await setTime(sender,181)
     await sender.reload()
     await sender.locator('.rt-sent').waitFor()
     assert.match(await sender.locator('.rt-sent').innerText(),/00:10:30/)
+    assert.deepEqual(await sender.locator('.rt-sent output').allTextContents(),['마감','마감'])
+    await disabledCalculation(sender)
     await setTime(guest,181)
     await visit(guest,link)
     assert.equal(await guest.locator(answer+':enabled').count(),0)
     await tap(guest,'close')
-    await disabledComparison(guest)
+    await disabledCalculation(guest)
     await guest.reload()
     await guest.locator(dialog).waitFor()
     assert.equal(await guest.locator(answer+':enabled').count(),0)
     assert.match(await guest.locator(dialog).innerText(),/00:10:30/)
+    await setTime(guest,721)
+    await tap(guest,'close')
+    await disabledCalculation(guest)
+
+    await setTime(sender,0)
+    await visit(sender)
+    await tap(sender,'ask')
+    await copy(sender,sender.locator('[data-rt=copy]'))
+    await tap(sender,'close')
+    await sender.setViewportSize({width:568,height:320})
+    await setTime(sender,181)
+    await sender.reload()
+    await sender.locator('.rt-sent').waitFor()
+    await disabledCalculation(sender)
+    await sender.locator('.rt-sent [data-cf=sent-route]:enabled').tap()
+    assert.match(await sender.locator(dialog).innerText(),/4번 출구[^]*36m/)
+    await tap(sender,'route-start')
+    assert.equal((await timer(sender)).end,start+720000)
+    await tap(sender,'stop')
 
     await setTime(sender,0)
     await visit(sender)
@@ -2430,6 +2509,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await alternativesTouchTargets(browser)
       await confirmingMapTime(browser)
       await openMapWithClock(browser)
       await otherTabClock(browser)
@@ -2439,7 +2519,7 @@ try {
       await chosenBranch(browser)
       await homeDecisions(browser)
       await decisionCountdown(browser)
-      await lockedQuestionsHideComparison(browser)
+      await questionsHideCalculation(browser)
       await shortAnswer(browser)
       await preservedMeeting(browser)
       await scopeAndAnswer(browser)

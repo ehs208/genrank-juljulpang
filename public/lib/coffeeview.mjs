@@ -63,7 +63,7 @@ export function cfHead(meta,plan,asking=false,fixed=false) {
         <button type="button" data-cf="more" aria-label="남은 시간 1분 늘리기">${sign('plus')}</button>
       </div>
       <div class="cf-presets" role="group" aria-label="남은 시간 바로 선택">
-        ${(meta.landing.kind==='home'?[10,15]:[10,15,20,30]).map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}분</button>`).join('')}
+        ${[10,15,20,30].map(n=>`<button type="button" data-cf="preset" data-minutes="${n}" aria-label="${n}분" aria-pressed="${plan.minutes===n}">${n}분</button>`).join('')}
       </div>
       <noscript>약속까지 ${plan.minutes}분</noscript>
     </div>`
@@ -177,7 +177,7 @@ function hasNone(d,plan,result,focus) {
   return `<strong>${placeName(plan)} 근처에선 3위 안에 든 지점을 확인하지 못했어요.</strong>`
 }
 export function clockAction(item,running=false,exit='') {
-  if (exit && !running) return '시계 시작'
+  if (exit && !running) return `<span>시계 시작</span><small>${item.turn}분 뒤 가게 출발</small>`
   return running?`<span>진행 중인 타이머 보기</span><small>${sign('time')} 자동 알림 없음</small>`:
     `<span>${item.turn}분 뒤 가게에서 출발</span><small>${sign('time')} 알림 없이 시간 재기</small>`
 }
@@ -406,13 +406,13 @@ export function coffeePage(meta,plan=meta.landing.kind==='home'?homeBreak():brea
     <header class="cf-header">
       <a class="cf-brand" data-cf-link="home" data-cf-keep href="${esc(meta.root)}">${coffeeMark}행선지</a>
       <button type="button" data-tr-check class="tr-delay" hidden></button>
-      ${meta.landing.kind==='home'?`<button type="button" data-cf="usual">${sign('save')} <span>${plan.minutes}분 저장</span></button>`:''}
-      <button type="button" data-cf="saved" aria-haspopup="dialog" aria-label="내 출구와 단골 저장"><span>내 출구</span> ${sign('drop')}</button>
+      ${meta.landing.kind==='home'?`<button type="button" data-cf="usual" data-cf-general>${sign('save')} <span>${plan.minutes}분 저장</span></button>`:''}
+      <button type="button" data-cf="saved" data-cf-general aria-haspopup="dialog" aria-label="내 출구와 단골 저장"><span>내 출구</span> ${sign('drop')}</button>
     </header>
-    <div class="cf-setup">${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}<div class="cf-shift" role="status"></div><div id="cf-wait-controls"></div></div>
+    <div class="cf-setup" data-cf-general>${cfHead(meta,plan,markup.includes('class="rt-board"'),fixed)}<div class="cf-shift" role="status"></div><div id="cf-wait-controls"></div></div>
     <div id="cf-notice" role="status" hidden></div>
-    <div id="cf-result">${markup}</div>
-    <div id="cf-details">${cfDetails(meta,plan,r,manual||r.pick)}</div>
+    <div id="cf-result" data-cf-general>${markup}</div>
+    <div id="cf-details" data-cf-general>${cfDetails(meta,plan,r,manual||r.pick)}</div>
     <dialog id="cf-dialog" aria-labelledby="cf-dialog-name"></dialog>
   </div>`
 }

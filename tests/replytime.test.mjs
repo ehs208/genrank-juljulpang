@@ -330,7 +330,8 @@ test('one waiting interval uses one time origin and unchanged walking distance s
   assert.match(board,/추가 1분 초과, 추가 2분 뒤면/)
   const now={...p,minutes:9}
   const urgent=cfResult({current:data,landing:{kind:'home'},root:'/'},now,outAndBack(data,now),null,null,true)
-  assert.match(urgent,/1번 왕복 시간 부족[^]*disabled>지금 출발만 가능/)
+  assert.match(urgent,/1번 왕복 시간 부족/)
+  assert.match(urgent,/<button[^>]*data-cf="ask"[^>]*disabled>지금 출발만 가능<\/button>/)
   const reach=surprises(data,{...p,minutes:12},()=>'',1)
   assert.match(reach,/225m[^<]*같아요/)
   assert.doesNotMatch(reach,/225m에서 225m/)
@@ -403,16 +404,16 @@ test('a single brand, an empty answer and an absent service cannot supply compar
 test('the home question summarizes the scope and the comparison retains each original invitation',()=>{
   const meta={current:data,landing:{kind:'home'},root:'/'}
   for (const [name,exit,minutes,fixed,scope,expected] of [
-    ['경복궁','1',12,false,'다른 출구 포함',['1번 컴포즈커피','4번 빽다방']],
-    ['경복궁','1',12,true,'1번 출구만',['1번 컴포즈커피','1번 메가커피']],
-    ['군자','4',15,false,'다른 출구 포함',['4번 컴포즈커피','6번 메가커피']],
-    ['군자','4',15,true,'4번 출구만',['4번 컴포즈커피','4번 빽다방']],
-    ['구산','3',10,false,'3번 출구',['3번 컴포즈커피','3번 메가커피']],
-    ['지축','1',12,true,'1번 출구만',['1번 메가커피','1번 더리터']],
-    ['강남','3',12,true,'3번 출구만',['3번 메가커피']],
-    ['당산','4',10,true,'4번 출구만',['4번 더리터']],
-    ['당산','4',10,false,'다른 출구 포함',['4번 더리터','8번 컴포즈커피']],
-    ['당산','4',9,false,'8번 출구만 가능',['8번 컴포즈커피']]
+    ['경복궁','1',12,false,'지금, 다른 출구 포함',['1번 컴포즈커피','4번 빽다방']],
+    ['경복궁','1',12,true,'지금, 1번 출구만',['1번 컴포즈커피','1번 메가커피']],
+    ['군자','4',15,false,'지금, 다른 출구 포함',['4번 컴포즈커피','6번 메가커피']],
+    ['군자','4',15,true,'지금, 4번 출구만',['4번 컴포즈커피','4번 빽다방']],
+    ['구산','3',10,false,'지금, 3번 출구',['3번 컴포즈커피','3번 메가커피']],
+    ['지축','1',12,true,'지금, 1번 출구만',['1번 메가커피','1번 더리터']],
+    ['강남','3',12,true,'지금, 3번 출구만',['3번 메가커피']],
+    ['당산','4',10,true,'지금, 4번 출구만',['4번 더리터']],
+    ['당산','4',10,false,'지금, 다른 출구 포함',['4번 더리터','8번 컴포즈커피']],
+    ['당산','4',9,false,'질문은 8번 출구만 가능',['8번 컴포즈커피']]
   ]) {
     const p=at(name,exit,minutes)
     const html=coffeePage(meta,p,undefined,null,null,fixed)
@@ -422,7 +423,7 @@ test('the home question summarizes the scope and the comparison retains each ori
     assert.deepEqual(open.map(o=>o.exit+'번 '+o.brand.name),expected,name)
     const routes=Array.from(html.matchAll(/data-cf="reply-route" data-store="(\d+)"/g),m=>+m[1])
     assert.deepEqual(routes,link.options.map(o=>o.store))
-    assert.match(ask,new RegExp('지금, '+scope+'</small>'))
+    assert.match(ask,new RegExp('<small>'+scope+'</small>'))
     for (const option of open) assert.ok(!ask.includes(option.brand.name))
   }
 })

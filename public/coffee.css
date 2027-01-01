@@ -449,8 +449,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .cf-location [data-cf=fixed-exit][aria-pressed=true] span{background:var(--forest);border-color:var(--forest)}
 #trip .cf-location [data-cf=fixed-exit][aria-pressed=true] svg{color:#fff}
 .rt-board{order:-1;min-width:0}
-#trip .rt-board [hidden],#trip #cf-result:has(.is-later)>:not(.rt-board),
-#trip .coffee:has(.rt-board.is-later) #cf-details{display:none}
+#trip .rt-board [hidden]{display:none}
 #trip .coffee .rt-compare-later{width:100%;min-height:48px;border-top:1px solid var(--line);color:var(--forest);font-size:16px;gap:5px}
 .rt-basis{padding:5px 4px 8px;text-align:center;color:var(--dim);font-size:13px;line-height:1.4;letter-spacing:-.02em}
 .cf-down{display:none}
@@ -620,8 +619,6 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .rt-live :is([data-rt=preview],[data-rt=keep]){color:var(--forest);font-size:17px;font-weight:660;text-decoration:underline;text-underline-offset:.23em}
 #trip .rt-home{display:block;text-align:center;padding:8px}
 .rt-home,.coffee>[data-cf=read-reply]{grid-column:1/-1}
-#trip .rt-inbox .coffee>:is(.cf-setup,#cf-result,#cf-details),
-#trip .rt-inbox [data-cf=saved]{display:none}
 @media(max-height:480px) and (min-width:540px){
  #cf-dialog:has(.rt-live){width:min(630px,94vw);max-height:96dvh}
  #cf-dialog:has(.rt-live) .cf-modal-top{padding-block:0}
@@ -683,7 +680,6 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 }
 
 /* The sender and the recipient share a single, fixed departure cutoff. */
-#trip .coffee:has(.rt-sent)>:is(.cf-setup,#cf-result,#cf-details),
 #trip .rt-sent [hidden],#trip [data-rt=rescue][hidden]{display:none}
 #trip .coffee:has(.rt-sent){display:block;max-width:590px;margin-inline:auto}
 .rt-sent{padding-top:clamp(24px,7vh,70px);line-height:1.45;word-break:keep-all}
@@ -936,6 +932,9 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .coffee[data-coffee-home] .cf-location [data-cf=fixed-exit]{color:var(--dim);font-weight:550}
 #trip .coffee[data-coffee-home] .cf-adjust{background:#e9eee8}
 #trip .coffee[data-coffee-home] .cf-presets button{color:var(--dim);font-weight:550}
+@container (width < 14.6rem){
+  #trip .coffee[data-coffee-home] .cf-presets button:nth-child(n+3){display:none}
+}
 #trip #cf-wait-controls .rt-tools{display:flex;flex-wrap:wrap;align-items:center;margin-block:18px 12px;gap:2px 4px}
 #cf-wait-controls .rt-tools b{color:var(--dim);font-weight:650}
 #trip #cf-wait-controls .rt-tools button{min-width:44px;border:0;border-radius:8px;color:var(--ink);font-size:1rem;font-weight:590;flex:1 0 auto}
@@ -961,8 +960,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .rt-reason summary{display:flex;align-items:center;min-height:44px;cursor:pointer;width:fit-content;color:var(--forest)}
 .rt-reason[open]{flex-basis:100%}
 .rt-reason[open] p{margin-block:0 8px;color:var(--dim)}
-.rt-quiet-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);align-items:start;gap:0 8px;margin-block:12px 4px}
-.is-later .rt-quiet-actions,.rt-quiet-actions:has(.rt-alternatives[open]){grid-template-columns:1fr 1fr}
+.rt-quiet-actions{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);align-items:start;gap:0 8px;margin-block:12px 4px}
 .is-later .rt-alternatives,.rt-alternatives[open]{grid-column:1/-1}
 #trip .coffee .rt-quiet-actions>button{
   color:var(--ink);text-align:center;flex-direction:column;align-items:center;gap:2px;
@@ -981,6 +979,8 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .rt-board:has(.rt-decision) .rt-slip>summary{font-size:.9375rem;min-height:44px}
 #trip .rt-board .rt-alternatives .rt-find{width:auto;justify-content:flex-start;color:var(--dim);font-weight:590}
 #trip .rt-alternatives .rt-local{border-top:1px solid var(--line)}
+#trip .rt-alternatives>.cf-ticket .cf-outcome [data-cf=scope]{margin-top:0}
+#trip .coffee .rt-alternatives>.cf-ticket .cf-contrast :is([data-cf=compare],a[data-cf-link=source]){margin-block:0}
 html:not([data-trip-ready]) #trip .coffee :is(.rt-map,.rt-rank,.rt-quiet-actions>button){display:none}
 #trip :where(#tr-views:not(.rt-inbox)) .coffee:has(.rt-decision):not(:has(.rt-sent,.is-later)) #cf-details{
   display:flex;flex-wrap:wrap;align-items:baseline;gap:0 clamp(8px,2.5vw,18px);border-top:1px solid var(--line);margin-top:20px
@@ -1024,3 +1024,8 @@ html:not([data-trip-ready]) #trip .coffee :is(.rt-map,.rt-rank,.rt-quiet-actions
   .rt-facts{margin-block:4px 0}
   #trip .coffee:has(.rt-decision) #cf-details{grid-column:1/-1;grid-row:6}
 }
+
+/* Layout rules must not reveal calculations behind a question or preview. */
+#trip :is(.rt-inbox .coffee,.coffee:has(>.rt-sent)) [data-cf-general],
+#trip .coffee:has(.rt-board.is-later) #cf-details,
+#trip #cf-result:has(>.rt-board.is-later)>:not(.rt-board){display:none!important}
