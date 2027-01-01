@@ -637,13 +637,14 @@ export function mountCoffee() {
       `<button data-cf="route-start" type="button" class="cf-main cf-route-start">
         <span>${action}</span><small>${label}, 알림 없이 시간 재기</small>
       </button>`:''
-    previewWalk={row,next,request}
+    const route={row,next,request,deadline,at:estimatedAt,delay,check:!!lockedEnd}
+    previewWalk=route
     const hint='<span class="cf-down">아래에 약도<span data-route-hint>'+(button && !active?'와 시간 재기':'')+'</span> '+sign('drop')+'</span>'
     const controls=request?button:'<div data-route-action>'+button+'</div>'
     open(title,`<p><span data-route-info>${info}</span>${hint}</p>`+directions(next,row,data,!!routes,second,controls))
     // The map keeps its own deadline. A clock in another tab changes only
     // the available action, even when that clock starts after the map opens.
-    let running=false,live=!!lockedEnd
+    let running=false
     if (request) {requests.tick();emit('sent_route')}
     else watchDialog(deadline,(now,left)=>{
       if (running!==!!active) {
@@ -654,22 +655,23 @@ export function mountCoffee() {
         setText($('[data-route-hint]'),button && !running?'와 시간 재기':'')
         if (focused) (slot.firstElementChild || $('[data-cf=close]')).focus({preventScroll:true})
       }
-      const elapsed=now-(estimatedAt+delay*60000)
+      const elapsed=now-(route.at+delay*60000)
       const late=left<row.need*60000
-      if (!live && !running && now>=estimatedAt && elapsed<30000 && (elapsed<=0 || !late)) return
-      live=true
-      const wait=delay?Math.min(left,minutes*60000):left
-      const status=wait<=0?'약속이 끝났어요.':timeLeft(wait)+' 남음, 왕복 '+row.need+'분. '+(wait<row.need*60000?'시간이 부족해요.':'')
+      if (!route.check && !running && now>=route.at && elapsed<30000 && (elapsed<=0 || !late)) return
+      route.check=true
+      const status=left<=0?'약속이 끝났어요.':timeLeft(left)+' 남음, 왕복 '+row.need+'분.'+(late?' 시간이 부족해요.':'')
+      const assumption=delay && left>minutes*60000?' '+delay+'분 대기를 가정한 길이에요.':''
       setText($('#cf-dialog-name'),clock(deadline)+' 약속')
-      setText($('[data-route-info]'),status+alt)
+      setText($('[data-route-info]'),status+assumption+alt)
       setText($('.cf-route-start span'),'약속 시각 확인')
       setText($('.cf-route-start small'),'남은 시간 다시 확인, 알림 없이 시간 재기')
     })
     emit('walk')
   }
   function startRoute() {
-    if (!previewWalk || !modal.open) return
-    const {row,next,request}=previewWalk
+    const route=previewWalk
+    if (!route || !modal.open) return
+    const {row,next,request,deadline,at,delay}=route
     if (request) {
       const now=Date.now()
       if (requests.canLeave(request,row,now)) walkAfterReply(next,row,request.start,now,request.fixed)
@@ -678,22 +680,27 @@ export function mountCoffee() {
     }
     readExisting()
     if (active) {showClock(true);return}
+    if (!modal.open) return
     const pick=selectedCafe(data,next,row.store)
     if (!pick?.fits || !validBreak(next)) return
-    // Waiting in the preview and time already spent with the map open
-    // can overlap. Never reset the original deadline on a stale route.
+    refreshDialog?.()
     const now=Date.now()
-    const elapsed=(plan.minutes-next.minutes)*60000
-    const planned=meetingEnd()-next.minutes*60000
-    const anchor=elapsed?Math.max(estimatedAt,Math.min(planned,now)):estimatedAt
-    const end=elapsed?anchor+next.minutes*60000:meetingEnd()
-    const preserve=lockedEnd || elapsed || now>end-row.need*60000
+    const planned=deadline-next.minutes*60000
+    // The full budget can hold the displayed deadline before the projected wait has elapsed.
+    const original=route.check && delay && now<planned?{...next,minutes:next.minutes+delay}:next
+    const anchor=delay?Math.max(at,Math.min(deadline-original.minutes*60000,now)):at
+    const end=route.check || !delay?deadline:anchor+next.minutes*60000
+    const preserve=route.check || delay || now>end-row.need*60000
     const fromLink=sharedBudget
-    apply(next,'choose',row.store)
+    apply(original,'choose',row.store)
     if (preserve) estimate(anchor,end)
     sharedBudget=fromLink
     emit('route_go')
-    startClock(elapsed && now>planned && now-planned<30000?'original':'',now)
+    if (route.check && !fromLink) {
+      confirmMinutes(pick,{deadline},next.minutes)
+      return
+    }
+    startClock(delay && now>planned && now-planned<30000?'original':'',now)
   }
   // Back closes an uncommitted search. After confirmation it returns to
   // the previous calculation, including its exit restriction.
@@ -1143,15 +1150,15 @@ export function mountCoffee() {
     active=resume(raw)
     if (active) {syncScope();resumeClock(reopened)}
   }
-  function confirmMinutes(picked,{deadline}) {
+  function confirmMinutes(picked,{deadline},freshMinutes=plan.minutes) {
     const initial=clock(deadline)
     open('약속 시각이 맞나요?',`<p>처음 계산한 약속은 <b>${initial}</b>예요.</p>
       <p><span data-left></span><span data-trip-need> ${branchLink(picked)}까지 다녀오려면 ${picked.need}분이 필요해요.<span data-late></span></span></p>
-      <div data-keep="${picked.store}"></div>
-      ${buttons('fresh','지금부터 '+plan.minutes+'분 재기 (<span data-new-end></span> 복귀)','cf-new-time')}${source(data)}`)
+      <div data-keep="${picked.store}" data-fresh-minutes="${freshMinutes}"></div>
+      ${buttons('fresh','지금부터 '+freshMinutes+'분 재기 (<span data-new-end></span> 복귀)','cf-new-time')}${source(data)}`)
     const keep=$('[data-keep]')
     watchDialog(deadline,(now,left)=>{
-      setText($('[data-new-end]'),clock(now+plan.minutes*60000))
+      setText($('[data-new-end]'),clock(now+freshMinutes*60000))
       const minutes=Math.floor(left/60000)
       const fits=minutes>=picked.need
       setText($('[data-left]'),left<=0?'처음 잡은 약속 시각이 지났어요.':timeLeft(left)+' 남음.')
@@ -1199,6 +1206,7 @@ export function mountCoffee() {
   function startClock(mode='',now=Date.now()) {
     const confirmation=mode && $('#cf-dialog[open] [data-keep]')
     const picked=confirmation?selectedCafe(data,plan,Number(confirmation.dataset.keep),focus):clockTarget(now)
+    const freshMinutes=confirmation?Number(confirmation.dataset.freshMinutes):plan.minutes
     if (!picked?.fits) return
     if (reply && !changed && !active) {requests.receive(data,reply);return}
     if (sessionOnly && active) {showClock(true);return}
@@ -1219,8 +1227,8 @@ export function mountCoffee() {
     const {route,at}=meeting(now)
     const budget=revisitTime(route,at,now)
     if (mode==='recalculate') {
-      if (budget.minutes<3) {confirmMinutes(picked,budget);return}
-      if (now<estimatedAt) {confirmMinutes(picked,budget);return}
+      if (budget.minutes<3) {confirmMinutes(picked,budget,freshMinutes);return}
+      if (now<estimatedAt) {confirmMinutes(picked,budget,freshMinutes);return}
       apply({...plan,minutes:Math.min(45,budget.minutes)},'time')
       estimate(now,budget.deadline)
       return
@@ -1229,10 +1237,10 @@ export function mountCoffee() {
     const tooLate=budget.minutes<picked.need || now<estimatedAt
     const changedShop=picked.store!==chosen()?.store
     if (mode!=='fresh' && (tooLate || (!mode && (changedShop || now-estimatedAt>=30000)))) {
-      confirmMinutes(picked,budget)
+      confirmMinutes(picked,budget,freshMinutes)
       return
     }
-    const timed=original?route:plan
+    const timed=original?route:freshMinutes===plan.minutes?plan:{...plan,minutes:freshMinutes}
     const timer=beginWalk(data,timed,picked,now,picked.brand.top?focus:picked.brand.id,original?budget.deadline:undefined)
     if (!timer) return
     if (timed!==plan || changedShop) apply(timed,'choose',picked.store)

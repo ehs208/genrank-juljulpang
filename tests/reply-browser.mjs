@@ -741,6 +741,111 @@ async function openMapWithClock(browser) {
   }
 }
 
+async function confirmingMapTime(browser) {
+  const home=homeBreak()
+  const other={...home,station:stationIndex('군자'),exit:'4',minutes:15}
+  const p=await device(browser,320,568)
+  const depart=p.locator(dialog+' [data-cf=route-start]')
+  const advance=async time=>{
+    await setTime(p,time)
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  }
+  try {
+    let q
+    for (const [seconds,first,kind='now',choice='original'] of [
+      [4,'clock'],[29.999,'map'],[29.999,'clock'],[30,'clock'],[30.001,'map'],
+      [59.999,'clock'],[60,'clock'],[60.001,'clock','now','late'],
+      [29.999,'clock','later'],[121,'map','later'],[29.999,'map','later','fresh'],
+      [29.999,'entry','manual'],[121,'none','locked'],
+      [29.999,'none','now','direct'],[30,'none']
+    ]) {
+      const entered=first==='entry'?10:0
+      await p.setViewportSize(entered?{width:390,height:844}:{width:320,height:568})
+      await setTime(p,0)
+      await visit(p)
+      const data=await p.locator('#meet-data').evaluate(n=>JSON.parse(n.dataset.meet).current)
+      if (data.week!=='2026-12-27') return
+      assert.equal(await timer(p),null)
+      const [regular,alternative]=replyBoard(data,home,null,true).options
+      const pick=kind==='now'?regular:alternative
+      const deadline=start+(entered+720)*1000
+      const deadlineText=entered?'00:10:40':'00:10:30'
+      const show=()=>tap(p,kind==='later'?'later-walk':'here-route')
+      await tap(p,'fixed-exit')
+      if (kind==='later' || kind==='locked') await tap(p,'later')
+      if (kind==='locked') {
+        await advance(120)
+        await tap(p,'apply-delay')
+      }
+      if (first==='map' || first==='none') await show()
+      if (first!=='none') {
+        await advance(1)
+        q??=await p.context().newPage()
+        await visit(q,url+coffeeLink(other))
+        await tap(q,'go')
+        await q.locator('#cf-ticking').waitFor()
+        if (entered) {
+          await advance(entered)
+          await visit(p,url+coffeeLink(home,pick.store))
+          await tap(p,'fixed-exit')
+        }
+        await p.locator('#cf-resume').waitFor()
+        if (first!=='map') await show()
+        await p.locator(dialog+' [data-cf=resume]').waitFor()
+        await advance(entered?20:2)
+        await tap(q,'stop')
+        await p.locator('#cf-resume').waitFor({state:'detached'})
+      }
+      await advance(seconds)
+      const heading=p.locator('#cf-dialog-name')
+      assert.match(await p.locator(dialog).innerText(),new RegExp(branchName(pick)))
+      if (choice==='direct') {
+        assert.doesNotMatch(await heading.innerText(),/약속/)
+        assert.match(await depart.innerText(),/지금부터 12분/)
+      } else {
+        assert.equal(await heading.innerText(),deadlineText+' 약속')
+        assert.match(await depart.innerText(),/약속 시각 확인/)
+        if (kind==='later' && seconds<120) {
+          assert.match(await p.locator(dialog+' [data-route-info]').innerText(),/11:30 남음[^]*2분 대기를 가정/)
+        }
+      }
+      await depart.tap()
+      const now=start+seconds*1000
+      let end=choice==='direct'?now+720000:deadline
+      if (choice!=='direct') {
+        assert.equal(await timer(p),null,'The first tap only checks the displayed time')
+        assert.equal(await heading.innerText(),'약속 시각이 맞나요?')
+        assert.match(await p.locator(dialog).innerText(),new RegExp(deadlineText+'[^]*'+branchName(pick)))
+        if (choice==='late') {
+          assert.equal(await p.locator(dialog+' [data-cf=original]').count(),0)
+          assert.match(await p.locator(dialog).innerText(),/10:59 남음[^]*늦어요/)
+          continue
+        }
+        assert.match(await p.locator(dialog+' [data-cf=original]').innerText(),new RegExp(deadlineText))
+        if (choice==='fresh') {
+          assert.match(await p.locator(dialog+' [data-cf=fresh]').innerText(),/지금부터 10분 재기 \(\s*00:08:59\s+복귀\)/)
+          await layout(p,dialog)
+          end=now+600000
+        }
+        await tap(p,choice)
+      }
+      const trip=await timer(p)
+      const turn=end-(pick.walk+home.spare)*60000
+      assert.deepEqual([trip.start,trip.turn,trip.end,trip.store,trip.plan.exit],[now,turn,end,pick.store,home.exit])
+      if (first!=='none') assert.deepEqual(await timer(q),trip)
+      await p.reload()
+      await p.locator('#cf-resume').waitFor()
+      await tap(p,'resume')
+      assert.deepEqual(await timer(p),trip)
+      const displayed=ms=>new Date(ms+9*3600000).toISOString().slice(11,19)
+      assert.equal(await p.locator('#cf-leave').innerText(),displayed(turn)+'에 가게에서 나와요.')
+      assert.match(await p.locator('#cf-return').innerText(),new RegExp(displayed(end)))
+      assert.equal(await p.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'false')
+      await tap(p,'stop')
+    }
+  } finally {await p.context().close()}
+}
+
 async function otherTabClock(browser) {
   const home=homeBreak()
   const same={...home,minutes:10}
@@ -2071,6 +2176,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await confirmingMapTime(browser)
       await openMapWithClock(browser)
       await otherTabClock(browser)
       await waitingAlternative(browser)
