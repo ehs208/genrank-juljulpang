@@ -659,6 +659,88 @@ async function switchingBranch(browser) {
   } finally {await p.context().close()}
 }
 
+async function openMapWithClock(browser) {
+  for (const [seconds,first,locked,same] of [
+    [240,'clock',true,true],[180,'clock',true,false],[180.001,'map',true,false],
+    [780,'clock',true,false],[1381,'clock',false,false],[1381,'map',true,true]
+  ]) {
+    const p=await device(browser,320,568)
+    const here=p.locator(dialog+' [data-route-info]')
+    const resume=p.locator(dialog+' [data-cf=resume]')
+    const depart=p.locator(dialog+' [data-cf=route-start]')
+    const advance=async t=>{
+      await setTime(p,t)
+      await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    }
+    try {
+      await visit(p)
+      const data=await p.locator('#meet-data').evaluate(el=>JSON.parse(el.dataset.meet).current)
+      if (data.week!=='2026-12-27') return
+      await tap(p,'fixed-exit')
+      if (locked) {
+        await tap(p,'later')
+        await advance(179)
+        await tap(p,'apply-delay')
+        await p.reload()
+        await p.locator('html[data-trip-ready] .rt-board').waitFor()
+      } else await advance(179)
+      const q=await p.context().newPage()
+      const place=same?{...homeBreak(),minutes:10}:{...homeBreak(),station:stationIndex('군자'),exit:'4',minutes:15}
+      const run=async plan=>{
+        await visit(q,url+coffeeLink(plan))
+        await tap(q,'go')
+        await q.locator('#cf-ticking').waitFor()
+        await p.locator('#cf-resume').waitFor()
+      }
+      if (first==='map') {
+        await tap(p,'here-route')
+        await depart.focus()
+      }
+      await run(place)
+      if (first==='clock') await tap(p,'here-route')
+      else assert.ok(await resume.evaluate(n=>n===document.activeElement))
+      const branch=locked?'메가커피':'컴포즈커피'
+      assert.ok((await p.locator(dialog).innerText()).includes(branch))
+      assert.match(await here.innerText(),/09:01 남음/)
+      assert.equal(await resume.innerText(),'복귀 시계 보기')
+      await advance(seconds)
+      if (seconds<1381) {
+        assert.equal(await resume.innerText(),'복귀 시계 보기')
+        if (locked && seconds>180) assert.equal(await p.locator('.rt-when').first().innerText(),'마감')
+        await resume.focus()
+        await tap(q,'stop')
+      }
+      await p.locator('#cf-resume').waitFor({state:'detached'})
+      assert.equal(await resume.count(),0)
+      assert.equal(await timer(p),null)
+      if (seconds===240) {
+        // A new clock can take the same slot without taking over the map.
+        await run({...homeBreak(),station:stationIndex('군자'),exit:'4',minutes:15})
+        assert.equal(await resume.innerText(),'복귀 시계 보기')
+        assert.match(await here.innerText(),/08:00 남음[^]*시간이 부족/)
+        await tap(q,'stop')
+        await p.locator('#cf-resume').waitFor({state:'detached'})
+      }
+      assert.match(await here.innerText(),seconds===180?/09:00 남음/:seconds===180.001?/08:59 남음[^]*시간이 부족/:
+        seconds===240?/08:00 남음[^]*시간이 부족/:/약속이 끝났어요/)
+      assert.match(await depart.innerText(),/약속 시각 확인/)
+      assert.match(await p.locator('#cf-dialog-name').innerText(),/00:10:30/)
+      if (locked) assert.equal(await p.evaluate(()=>history.state.coffeeWait.end),start+720000)
+      await depart.tap()
+      assert.equal(await timer(p),null)
+      assert.equal(await here.count(),0)
+      assert.match(await p.locator(dialog).innerText(),/00:10:30/)
+      assert.equal(await p.locator('[data-cf=original]').count(),seconds===180?1:0)
+      if (seconds===180) {
+        await tap(p,'original')
+        const started=await timer(p)
+        assert.equal(started.end,start+720000)
+        assert.equal(started.store,replyBoard(data,{...homeBreak(),minutes:10}).options[0].store)
+      }
+    } finally {await p.context().close()}
+  }
+}
+
 async function otherTabClock(browser) {
   const home=homeBreak()
   const same={...home,minutes:10}
@@ -1989,6 +2071,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await openMapWithClock(browser)
       await otherTabClock(browser)
       await waitingAlternative(browser)
       await switchingBranch(browser)

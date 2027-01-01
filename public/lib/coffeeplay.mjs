@@ -239,7 +239,7 @@ export function mountCoffee() {
   let meetingTick,previousTick
   function refreshMeeting() {
     clearTimeout(meetingTick)
-    if (!lockedEnd || active || $('.rt-sent,.cf-running')) return
+    if (!lockedEnd || $('.rt-sent,.cf-running')) return
     const now=Date.now()
     const left=lockedEnd-now
     const delay=previewDelay()
@@ -250,7 +250,7 @@ export function mountCoffee() {
     setText($('.cf-setup h1'),left>0?'약속까지 '+timeLeft(left):'약속이 끝났어요')
     setText($('#cf-budget'),'설정 시간')
     const go=$('#cf-result [data-cf=go]')
-    if (go) {
+    if (go && !active) {
       const target=clockTarget(now)
       const check=spare(picked)<0 || now-estimatedAt>=30000
       setText(go,!check?'시계 시작':manual || target!==picked?chainName(target.brand.name)+' 시간 확인':'약속 시각 확인')
@@ -633,18 +633,31 @@ export function mountCoffee() {
     const title=request?.row?row.exit+'번에서 합의한 길':request?'채팅으로 답이 왔다면':delay?delay+'분 뒤 출발한다면':row.exit+'번에서 다녀오기'
     const label=request?'처음 약속 시각 유지':(delay?'지금 '+minutes+'분 남았다면':'지금부터 '+minutes+'분')
     const action=request?row.exit+'번 '+name+' 출발':(minutes-row.walk-next.spare)+'분 뒤 가게에서 출발'
-    const button=active && !request?buttons('resume','복귀 시계 보기','cf-main'):minutes>=row.need?
+    const button=minutes>=row.need?
       `<button data-cf="route-start" type="button" class="cf-main cf-route-start">
         <span>${action}</span><small>${label}, 알림 없이 시간 재기</small>
       </button>`:''
     previewWalk={row,next,request}
-    const hint='<span class="cf-down">아래에 약도'+(button && !active?'와 시간 재기':'')+' '+sign('drop')+'</span>'
-    open(title,`<p><span data-route-info>${info}</span>${hint}</p>`+directions(next,row,data,!!routes,second,button))
+    const hint='<span class="cf-down">아래에 약도<span data-route-hint>'+(button && !active?'와 시간 재기':'')+'</span> '+sign('drop')+'</span>'
+    const controls=request?button:'<div data-route-action>'+button+'</div>'
+    open(title,`<p><span data-route-info>${info}</span>${hint}</p>`+directions(next,row,data,!!routes,second,controls))
+    // The map keeps its own deadline. A clock in another tab changes only
+    // the available action, even when that clock starts after the map opens.
+    let running=false,live=!!lockedEnd
     if (request) {requests.tick();emit('sent_route')}
-    else if (!active) watchDialog(deadline,(now,left)=>{
+    else watchDialog(deadline,(now,left)=>{
+      if (running!==!!active) {
+        const slot=$('[data-route-action]')
+        const focused=slot.contains(document.activeElement)
+        running=!!active
+        slot.innerHTML=running?buttons('resume','복귀 시계 보기','cf-main'):button
+        setText($('[data-route-hint]'),button && !running?'와 시간 재기':'')
+        if (focused) (slot.firstElementChild || $('[data-cf=close]')).focus({preventScroll:true})
+      }
       const elapsed=now-(estimatedAt+delay*60000)
       const late=left<row.need*60000
-      if (!lockedEnd && now>=estimatedAt && elapsed<30000 && (elapsed<=0 || !late)) return
+      if (!live && !running && now>=estimatedAt && elapsed<30000 && (elapsed<=0 || !late)) return
+      live=true
       const wait=delay?Math.min(left,minutes*60000):left
       const status=wait<=0?'약속이 끝났어요.':timeLeft(wait)+' 남음, 왕복 '+row.need+'분. '+(wait<row.need*60000?'시간이 부족해요.':'')
       setText($('#cf-dialog-name'),clock(deadline)+' 약속')
@@ -963,7 +976,7 @@ export function mountCoffee() {
     placeStatus()
     return true
   }
-  // While a timer runs, only the live clock should say how much time is left.
+  // A confirmed meeting keeps counting down beside a different walk.
   function labelTimer() {
     if (!active && lockedEnd) return refreshMeeting()
     if (active) clearComparison()
@@ -979,6 +992,7 @@ export function mountCoffee() {
     if (button) button.innerHTML=sharedBudget && !active?
       '<span>남은 시간 확인</span><small>확인 후 시간 재기</small>':clockAction(chosen(),!!active,$('.rt-board')?plan.exit:'')
     labelBudget()
+    if (lockedEnd) refreshMeeting()
   }
   function labelBudget() {
     $('#cf-budget').textContent=active?(sameWalk()?'설정 시간':'비교 시간'):lockedEnd?'설정 시간':reply && !changed?'처음 정한 시간':sharedBudget?'제안 기준':!invite && listSaved().some(x=>sameDoor(x.plan,plan))?'오늘 남은 시간':'약속까지'
@@ -1006,6 +1020,7 @@ export function mountCoffee() {
     active=null
     displayed=null
     sessionOnly=false
+    refreshDialog?.()
     if ($('#cf-resume')) {
       $('#cf-resume').remove()
       if ($('.cf-ended')) return
@@ -1050,7 +1065,8 @@ export function mountCoffee() {
       if (resume && resume.textContent!=='복귀 시계 보기') resume.textContent='복귀 시계 보기'
     }
     if (now>=timer.end+300000) {
-      if (!lockedEnd) estimate(now)
+      // A map or confirmation may have opened before this clock started.
+      if (!lockedEnd && !refreshDialog) estimate(now)
       forgetClock()
       if (modal.open && $('#cf-ticking')) modal.close()
       clearClock(true)
@@ -1104,6 +1120,7 @@ export function mountCoffee() {
       $('.cf-header').after(banner)
     }
     labelTimer()
+    refreshDialog?.()
     tickId=setInterval(updateClock,250)
     updateClock()
     if (openNow && active) showClock()
@@ -1660,7 +1677,10 @@ export function mountCoffee() {
         break
       case 'go':startClock();break
       case 'original':case 'fresh':case 'recalculate':startClock(cf);break
-      case 'resume':showClock();emit('resume');break
+      case 'resume':
+        readExisting()
+        if (active) {showClock();emit('resume')}
+        break
       case 'stop':stop();break
       case 'close':dismiss();break
     }
