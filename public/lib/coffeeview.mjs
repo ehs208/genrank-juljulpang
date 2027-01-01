@@ -232,6 +232,7 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
   const menu=!invite && !focus && fits && chosen.brand.top && meta.landing.kind==='home'
   const fold=!!(menu && cross && switchExit)
   const restore=manual?'<button type="button" data-cf="reset">처음 추천으로 돌아가기</button>':''
+  const map=storeMap(chosen,'지도에서 지점 확인')
   const retry=detour && !manual && chosen.need<=45 && meta.landing.kind==='home' &&
     outAndBack(d,{...plan,minutes:chosen.need}).pick
   const details=`<div class="cf-ticket" data-fit="${fits}">
@@ -254,7 +255,7 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
       ${fold?'</details>':''}
       ${menu?'':links()}
       ${menu?'':'<div class="cf-note">'+source(d)+'</div>'}
-      <noscript>${storeMap(chosen,'지도에서 지점 확인')}</noscript>
+      ${menu?'':`<noscript>${map}</noscript>`}
       ${focus?`<a href="${esc(meta.root)}" data-cf-link="all">같은 출구에서 AI 추천 3위까지 비교</a>`:''}
       ${menu?'':restore}
       ${!manual && !pair && !detour && switchExit && choices.length>1?exitOffer(switchExit,plan,result.leader):''}
@@ -262,7 +263,7 @@ export function cfResult(meta,plan,result,manual=null,invite=null,fixed=false,de
     ${menu?'':`<div class="cf-visual${invite?' cf-proposal':''}">${invite?twoChoices(invite,plan):cross?shopSigns(plan,pick,switchExit):street(plan.exit,chosen.metres,fits?'ready':'late')}</div>`}`
   if (!menu) return details
   return ticket(meta,plan,manual?.store,brandLink,source,fixed,
-    `<button type="button" data-cf="go">${clockAction(chosen,false,plan.exit)}</button>`,delay,details)+(delay?'':restore)
+    `<button type="button" data-cf="go">${clockAction(chosen,false,plan.exit)}</button>`,delay,details,storeMap)+(delay?'':restore)
   function links(){
     return `<div class="cf-links">
         <button type="button" data-cf="walk" aria-haspopup="dialog">${sign('map')} 길 보기</button>
@@ -323,24 +324,24 @@ function serviceAnswers(data,plan) {
   const rows=byService(data,plan)
   const count=rows.filter(r=>r.pick).length
   const options=rows.map((r,i)=>`<option value="${i}">${esc(r.name)} ${r.pick?r.pick.need+'분':'후보 없음'}</option>`).join('')
-  const cases=rows.map(({name,ranks,pick},i)=>`<div class="cf-answer" data-cf-answer="${i}"${i?' hidden':''}>
-    <p>${pick?storeText(pick)+' 약 '+pick.need+'분':'다녀올 수 있는 추천 매장이 없어요.'}</p>
+  const cases=rows.map(({name,ranks,pick},i)=>`<div class="cf-answer" data-cf-answer="${i}"${i?' hidden':''}${pick?` data-cf-timed="${pick.need}"`:''}>
+    <p>${pick?storeText(pick)+' 약 '+pick.need+'분 <span data-cf-timed-state tabindex="-1"></span>':'다녀올 수 있는 추천 매장이 없어요.'}</p>
     <ol>${ranks.map(({brand,item,rank})=>`<li><span>${rank}위 ${brandLink(brand)}</span>
-      <span>${item?item.need+'분'+(item.fits?'':' ('+(-item.spare)+'분 부족)'):'경로 없음'}</span></li>`).join('')}</ol>
+      ${item?`<span data-cf-timed="${item.need}">${item.need}분 <span data-cf-timed-state>${item.fits?'':'('+(-item.spare)+'분 부족)'}</span></span>`:'<span>경로 없음</span>'}</li>`).join('')}</ol>
     ${pick?`<button type="button" data-cf="choose" data-store="${pick.store}">이 매장으로 가기 ${sign('next')}</button>`:''}
     ${source(data)}
   </div>`).join('')
   return `<details class="cf-services" data-cf-panel="reply">
       <summary>AI별 추천 순서로 보기 ${sign('drop')}</summary>
-      <p>AI ${rows.length}곳 중 ${count}곳의 추천이 가능해요. 3위 안에서 시간에 맞는 가장 높은 순위를 골라요.</p>
+      <p>설정한 ${plan.minutes}분 기준으로 AI ${rows.length}곳 중 ${count}곳의 추천이 가능해요. 3위 안에서 시간에 맞는 가장 높은 순위를 골라요.</p>
       <label for="cf-service">AI 선택</label><select id="cf-service">${options}</select>
       <div aria-live="polite">${cases}</div>
     </details>`
 }
-function walkRow(item,plan,selected) {
+function walkRow(item,selected) {
   const note=item.fits?'가능':(-item.spare)+'분 부족'
-  return `<li><div class="cf-line"><b>${storeText(item)}</b><strong>${item.need}분</strong></div>
-    <div class="cf-line"><span>편도 ${item.metres}m, ${note}</span>${storeMap(item)}</div>
+  return `<li data-cf-timed="${item.need}"><div class="cf-line"><b>${storeText(item)}</b><strong>${item.need}분</strong></div>
+    <div class="cf-line"><span>편도 ${item.metres}m, <span data-cf-timed-state tabindex="-1">${note}</span></span>${storeMap(item)}</div>
     ${item.fits?`<button type="button" data-cf="choose" data-store="${item.store}" aria-pressed="${selected?.store===item.store}">${selected?.store===item.store?'선택됨':'이곳으로 바꾸기'} ${sign(selected?.store===item.store?'check':'next')}</button>`:''}</li>`
 }
 export function cfDetails(meta,plan,r,selected) {
@@ -368,11 +369,12 @@ export function cfDetails(meta,plan,r,selected) {
     <p>같은 출구에서 주문과 여유를 포함해 계산했어요. 지금은 1위에 갈 수 있어도 2분 뒤엔 2위나 3위만 가능한 출구만 셌어요.</p></details>`:''
   const choices=`<details class="cf-info" data-cf-panel="why"><summary>${r.focus?'이 브랜드의 추천 순위':home?'AI 추천 비교':'AI가 추천한 카페 비교'} ${sign('drop')}</summary>
     ${questionSource(d)}
+    <p data-cf-timed-basis hidden></p>
     ${r.focus?'':rankTable(d,plan,brandLink)}
     <p>${r.focus?'해당 브랜드의 순위와 지점만 봐요.':'각 답의 3위까지 살펴봐요. 제시간에 올 수 있는 곳 중 1위 표, 3위 안에 든 횟수, 최고 순위, 거리 순으로 골라요. 다 늦으면 4~6위도 따로 찾아요.'}</p>
     ${discovery}
     ${r.focus?'':serviceAnswers(d,plan)}
-    <ol class="cf-list">${r.rows.map(row=>walkRow(row,plan,selected)).join('')}</ol>
+    <ol class="cf-list">${r.rows.map(row=>walkRow(row,selected)).join('')}</ol>
     ${!r.focus && selected && !selected.brand.top?`<p>직접 범위를 넓혀 고른 매장, ${storeText(selected)} (${high(selected.brand,d)})</p>`:''}
     ${changed?'':note}
     <details><summary>${d.rows.length}개 답의 실제 순위 ${sign('drop')}</summary>

@@ -1,4 +1,4 @@
-import {surprises,questionSource,voteBasis,offerLabel,decisionStep,decisionCard,decisionCutoff} from './replyview.mjs'
+import {surprises,questionSource,voteBasis,offerLabel,homeDecision,decisionCard,decisionCutoff,decisionShortage} from './replyview.mjs'
 import {replyController,replyRoute,sentReply} from './replyplay.mjs'
 import {replyBoard,replyTarget,exitAtDelay,exitSchedule} from './replytime.mjs'
 import {esc} from './article.mjs'
@@ -266,16 +266,27 @@ export function mountCoffee() {
       const schedule=exitSchedule(data,plan,manual?.store)
       const rows=schedule.map(s=>s.item)
       const best=rows.find(row=>spare(row)>=0)
-      const step=decisionStep(schedule,delay,budget,!!manual)
+      const {options}=replyBoard(data,plan,manual?.store,fixed)
+      const other=options.find(o=>o.exit!==plan.exit)
+      const outcome=homeDecision(schedule,other,delay,budget,!!manual)
+      const current=outcome.step?.item || outcome.alternate
       const decision=board.querySelector('[data-decision-store]')
-      const store=String(step?.item.store??'')
-      if (decision.dataset.decisionStore!==store) {
-        const focused=decision.contains(document.activeElement)
+      const store=String(current?.store??''), exit=current?.exit??''
+      if (decision.dataset.decisionStore!==store || decision.dataset.decisionExit!==exit) {
+        const focused=decision.contains(document.activeElement)?document.activeElement:null
         decision.dataset.decisionStore=store
-        decision.innerHTML=decisionCard(data,plan,step,budget,schedule.at(-1)?.item)
-        if (focused) decision.querySelector('button')?.focus({preventScroll:true})
+        decision.dataset.decisionExit=exit
+        decision.innerHTML=decisionCard(data,plan,outcome,budget)
+        if (focused) {
+          const action=focused.matches('.rt-map')?'.rt-map':'.rt-rank'
+          const target=decision.querySelector(action) || decision.querySelector('h2')
+          target.focus({preventScroll:true})
+        }
       }
-      if (step) setText(decision.querySelector('[data-decision-cutoff]'),decisionCutoff(spare(step.item)))
+      if (current) setText(decision.querySelector('[data-decision-cutoff]'),
+        decisionCutoff(spare(current))+(outcome.alternate?', ':''))
+      const shortage=decision.querySelector('[data-decision-shortage]')
+      if (shortage) setText(shortage,decisionShortage(outcome.first,budget))
       for (const button of board.querySelectorAll('.rt-stop [data-cf=here-route]')) {
         const row=rows.find(item=>item.store===Number(button.dataset.store))
         const when=spare(row)<0?'마감':row===best?(delay?'이때':'지금'):'다음'
@@ -289,9 +300,7 @@ export function mountCoffee() {
         const first=rows.find(o=>o.wait>=n && left>=o.need*60000)
         button.setAttribute('aria-label','답장 '+(n?n+'분 뒤':'지금')+', '+(first?branchName(first):'이 출구에서 시간 부족'))
       }
-      const {options}=replyBoard(data,plan,manual?.store,fixed)
-      const other=options.find(o=>o.exit!==plan.exit)
-      const alternate=board.querySelector('[data-cf=other-route]')
+      const alternate=board.querySelector('.rt-local [data-cf=other-route]')
       if (alternate) {
         setText(board.querySelector('.rt-last b'),'다른 출구')
         const text=alternate.querySelector('span').firstChild
@@ -305,10 +314,14 @@ export function mountCoffee() {
         setText(option.querySelector('.rt-wait'),departure(spare(row)))
       }
       if (delay && left<(plan.minutes-delay)*60000) {
-        setText(board.querySelector('[data-decision-left]'),left>0?timeLeft(left)+' 남음':'약속이 끝났어요')
-        const walk=board.querySelector('[data-cf=later-walk]')
+        setText(board.querySelector('[data-decision-left]'),left>0?timeLeft(left)+' 남음':'')
+        const walk=board.querySelector('.rt-slip [data-cf=later-walk]')
         const route=replyTarget(options,delay)
-        if (walk && route) setText(walk,route.exit+'번 '+chainName(route.brand.name)+' 길 보기, '+departure(spare(route)))
+        if (walk) {
+          walk.hidden=!!outcome.alternate
+          walk.disabled=!route || spare(route)<0
+          if (route) setText(walk,route.exit+'번 '+chainName(route.brand.name)+' 길 보기, '+departure(spare(route)))
+        }
         setText(board.querySelector('[data-cf=apply-delay]'),(plan.minutes-delay)+'분 기준 AI 추천 비교')
       }
       const button=board.querySelector('[data-cf=ask]')
@@ -322,8 +335,35 @@ export function mountCoffee() {
         button.disabled=!candidates.some(o=>o.wait>0)
       }
     }
+    refreshComparison(left)
     if (left>0) meetingTick=setTimeout(refreshMeeting,previousTick===now?250:nextTick(left))
     previousTick=now
+  }
+  function refreshComparison(left) {
+    const basis=$('[data-cf-timed-basis]')
+    if (!basis) return
+    basis.hidden=false
+    setText(basis,'설정한 '+plan.minutes+'분으로 순위와 출구 수를 비교해요. '+(left>0?'실제로는 '+timeLeft(left)+' 남았어요.':'약속 시각이 지났어요.'))
+    const card=$('[data-decision-store]')
+    const selected=card?(card.dataset.decisionExit===plan.exit?Number(card.dataset.decisionStore):null):chosen()?.store
+    for (const row of views.querySelectorAll('#cf-details [data-cf-timed]')) {
+      const need=Number(row.dataset.cfTimed)
+      const fits=left>=need*60000
+      const status=row.querySelector('[data-cf-timed-state]')
+      const short=left>0 && need>plan.minutes?Math.ceil((need*60000-left)/60000)+'분 부족':'출발 마감'
+      setText(status,fits?'지금 가능':short)
+      const button=row.querySelector(':scope > [data-cf=choose]')
+      if (!button) continue
+      const focused=button===document.activeElement
+      button.hidden=button.disabled=!fits
+      if (focused && !fits) status.focus({preventScroll:true})
+      const pressed=button.getAttribute('aria-pressed')
+      const matches=fits && Number(button.dataset.store)===selected
+      if (pressed!==null && pressed!==String(matches)) {
+        button.setAttribute('aria-pressed',String(matches))
+        button.innerHTML=(matches?'선택됨':'이곳으로 바꾸기')+' '+sign(matches?'check':'next')
+      }
+    }
   }
   // Compare a first edit with this visit's starting budget. A stored choice
   // always takes precedence as the baseline, never as today's input.
@@ -378,8 +418,10 @@ export function mountCoffee() {
       requests.stop()
       const clockClosed=!!$('#cf-ticking')
       modal.replaceChildren()
+      const focused=document.activeElement
       if (clockClosed && active) $('#cf-resume')?.focus()
       else if ($('.rt-sent') && !origin?.closest('.rt-sent')) $('#rt-heading').focus({preventScroll:true})
+      else if (!clockClosed && focused && focused!==document.body && focused!==origin) return
       else if (origin?.isConnected && origin!==document.body) origin.focus({preventScroll:true})
       else if (clockClosed) ($('[data-cf=go]') || $('[data-cf=finish-plan]') || $('#cf-minutes')).focus({preventScroll:true})
     })
@@ -479,6 +521,7 @@ export function mountCoffee() {
       const area=list.querySelector('[data-cf-panel="'+name+'"]')
       if (area) area.open=true
     }
+    if (lockedEnd) refreshComparison(lockedEnd-Date.now())
     updateLinks()
   }
   function announceChoice() {
@@ -541,8 +584,7 @@ export function mountCoffee() {
   }
   function announceDelay() {
     const result=$('.rt-decision,.rt-short')
-    const left=$('[data-decision-left]')?.innerText
-    if (result) announce((previewDelay()?'답장이 '+previewDelay()+'분 뒤라면, ':'지금, ')+(left?left+', ':'')+result.innerText)
+    if (result) announce((previewDelay()?'답장이 '+previewDelay()+'분 뒤라면, ':'지금, ')+result.innerText)
   }
   function currentWeek() {
     if (data!==earlier) return
@@ -596,7 +638,9 @@ export function mountCoffee() {
     const delay=['time','tune','exit','station'].includes(kind)?wait:0
     const comparing=!!$('.rt-slip[open]') && !changedPlace && !previewDelay()
     const expanded=!!$('.cf-journey[open]') && !changedPlace
+    const paths=!!$('.rt-alternatives[open]') && (kind==='tune' || comparing || expanded)
     showDelay(delay)
+    if (paths && $('.rt-alternatives')) $('.rt-alternatives').open=true
     if (comparing && $('.rt-slip')) $('.rt-slip').open=true
     if (expanded && $('.cf-journey')) $('.cf-journey').open=true
     const board=!!$('#cf-result .rt-board:not(.rt-short)')
@@ -619,7 +663,8 @@ export function mountCoffee() {
     if (kind==='swap_exit') $('[data-cf=swap-exit][aria-pressed=true]')?.focus({preventScroll:true})
     const target={station:'exit',exit:'exit',save_use:'station',jump:'exit',other:'exit',pair_use:'go',flip:'go',choose:'go',expand:'go',tune:'tune',time:'more'}[kind]
     if (target && !document.activeElement?.matches('#cf-minutes,[data-cf=less],[data-cf=more],[data-cf=preset]')) {
-      const button=$('[data-cf='+target+']:not(:disabled)') || $('#cf-minutes')
+      const matching=views.querySelectorAll('[data-cf='+target+']:not(:disabled)')
+      const button=[...matching].find(el=>!el.closest('details:not([open])')) || $('#cf-minutes')
       button.focus({preventScroll:true})
     }
     if (['jump','choose','flip','exit','other','station','save_use','reset','expand'].includes(kind)) window.scrollTo(0,0)
@@ -873,8 +918,10 @@ export function mountCoffee() {
   }
 
   function tune() {
-    const row=$('.rt-local') && previewDelay()?exitSchedule(data,plan,manual?.store).find(s=>s.until>=previewDelay())?.item:chosen()
-    const detail=row?`<p>${plan.exit}번 걷기 ${2*row.walk}분 + 주문 ${plan.order}분 + 여유 ${plan.spare}분 = ${row.need}분</p>`:''
+    const shown=$('[data-decision-store]')
+    const exit=shown?.dataset.decisionExit || plan.exit
+    const row=shown?shown.dataset.decisionStore && selectedCafe(data,{...plan,exit},Number(shown.dataset.decisionStore)):chosen()
+    const detail=row?`<p>${esc(exit)}번 걷기 ${2*row.walk}분 + 주문 ${plan.order}분 + 여유 ${plan.spare}분 = ${row.need}분</p>`:''
     open('시간을 어떻게 잡을까요?',`${detail}${select(plan,'order','주문하고 받기',minutes(1,20))}
       ${select(plan,'spare','여유 시간',minutes(0,10))}
       ${select(plan,'speed','걷는 속도',[[60,'분당 60m'],[75,'분당 75m'],[90,'분당 90m']])}
@@ -1448,6 +1495,7 @@ export function mountCoffee() {
     if (summary && summary.parentElement.dataset.cfPanel && !summary.parentElement.open) emit(summary.parentElement.dataset.cfPanel)
     const b=e.target.closest('button') || (!link && e.target.closest('.cf-contrast')?.querySelector('[data-cf=compare]'))
     if (!b || b.disabled) return
+    if (b.closest('#cf-details') && (views.classList.contains('rt-inbox') || $('.rt-sent,.is-later'))) return
     if (b.hasAttribute('data-tr-check')) {
       $('#tr-check').scrollIntoView({block:'center'})
       $('#tr-check :is(button,a)')?.focus()
@@ -1483,7 +1531,7 @@ export function mountCoffee() {
       }
       case 'later-walk': {
         const rows=replyBoard(data,plan,manual?.store??null,fixed).options
-        const row=replyTarget(rows,previewDelay())
+        const row=store?rows.find(item=>item.store===Number(store)):replyTarget(rows,previewDelay())
         if (!row) break
         openRoute(row,previewDelay())
         break
@@ -1513,7 +1561,7 @@ export function mountCoffee() {
       case 'read-reply':requests.receive(data,reply);break
       case 'sample': {
         const brand=data.brands.find(item=>item.id===b.dataset.brand)
-        const source=questionSource(data), basis=voteBasis(data,brand)
+        const source=questionSource(data), basis=voteBasis(data,brand,brandLink)
         open('어떤 답을 비교했나요?',brand?basis+source:source+basis)
         break
       }
@@ -1639,7 +1687,15 @@ export function mountCoffee() {
         emit('today')
         break
       }
-      case 'choose':apply(plan,'choose',Number(store));break
+      case 'choose': {
+        const pick=Number(store)
+        if (lockedEnd && b.closest('#cf-details')) {
+          const row=selectedCafe(data,plan,pick,focus)
+          if (!row || lockedEnd-Date.now()<row.need*60000) {refreshMeeting();break}
+        }
+        apply(plan,'choose',pick)
+        break
+      }
       case 'expand':apply(plan,'expand');break
       case 'reset':apply(plan,'reset');break
       case 'saved':savedPlaces();break

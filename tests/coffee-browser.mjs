@@ -1019,7 +1019,10 @@ async function landings(meta) {
     if (!path && d.week==='2026-12-27') {
       const first=html.slice(html.indexOf('class="rt-local"'),html.indexOf('class="rt-slip"'))
       assert.match(first,/1번 출구에서 왕복[^]*컴포즈커피[^]*1분까지 출발[^]*답장 1분 초과[^]*메가커피[^]*3분까지 출발[^]*1번 출발 마감[^]*4번 출발, 빽다방 5분까지/)
-      assert.ok(html.includes(d.week) && html.includes(questionPages.cafe))
+      const source=p.locator('#cf-result .rt-board>.cf-note .cf-source')
+      assert.ok(await source.isVisible())
+      assert.equal(await source.locator('time').getAttribute('datetime'),d.week)
+      assert.equal(await source.locator('a').getAttribute('href'),questionPages.cafe)
       assert.match(html,/<h1>약속 전 커피 사 올 수 있을까\?<\/h1>/)
       for (const name of ['컴포즈커피','메가커피']) {
         const brand=d.brands.find(b=>b.name===name)

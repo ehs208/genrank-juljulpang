@@ -24,7 +24,7 @@ const text=(p,s)=>p.locator(s).first().innerText()
 const savedClick=p=>hit(p,'#me-options [data-me=near]')
 async function phone(extra={}) {
   const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},
-    locale:'ko-KR',reducedMotion:'reduce',...extra})
+    locale:'ko-KR',reducedMotion:'reduce',extraHTTPHeaders:{DNT:'1'},...extra})
   p.setDefaultTimeout(TAPE_SITE?18000:6200)
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
   await p.route('**/*',route=>{
@@ -145,10 +145,16 @@ try {
     assert.ok(!/noindex/i.test(raw))
     const d=homeBreak(),pick=outAndBack(me,d).pick
     assert.ok((await text(plain,'#cf-location')).includes(placeName(d)))
-    if (pick) assert.equal(await text(plain,'#cf-result h2'),branchName(pick))
+    if (pick) {
+      assert.equal((await text(plain,'#cf-result h2')).replace(/\s+/g,' '),branchName(pick))
+      const map=plain.locator('#cf-result [data-cf-link=map]:visible')
+      assert.ok(decodeURIComponent(await map.getAttribute('href')).includes(pick.shop[2]))
+    }
     assert.equal(await plain.locator('#trip button:visible').count(),0)
     await hit(plain,'[data-cf-panel=why]>summary')
     assert.ok((await text(plain,'[data-cf-panel=why]')).includes(me.question))
+    await hit(plain,'#cf-details .cf-tools-menu>summary')
+    assert.ok(await plain.locator('#trip a[href="#tape"]').isVisible())
     await hit(plain,'#trip a[href="#tape"]')
     await plain.locator('#tape .tp-static').waitFor()
     await plain.close()
