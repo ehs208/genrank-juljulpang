@@ -94,7 +94,7 @@ async function exercise(engine) {
     response=r=>r.fulfill({status:503,body:'unavailable'})
     await open(breakHash(picked))
     assert.match(await status('failed'),/2026-12-27 측정 자료[^]*계산은 그대로/)
-    assert.ok(await p.locator('.rt-board .cf-note + #tr-check').isVisible())
+    assert.ok(await p.locator('.rt-board .cf-note + .rt-quiet-actions + #tr-check').isVisible())
     await press('fixed-exit')
     await press('more')
     response=r=>r.fulfill({status:204,body:''})
@@ -111,7 +111,7 @@ async function exercise(engine) {
     await open(breakHash({...picked,minutes:12}))
     const positions=()=>p.evaluate(async()=>{
       await document.fonts.ready
-      return ['#cf-minutes','[data-cf=ask]'].map(key=>Math.round(document.querySelector(key).getBoundingClientRect().top+scrollY))
+      return ['#cf-minutes','.rt-board .cf-note','[data-cf=ask]','.rt-alternatives>summary'].map(key=>Math.round(document.querySelector(key).getBoundingClientRect().top+scrollY))
     })
     const before=await positions()
     await status('delayed')

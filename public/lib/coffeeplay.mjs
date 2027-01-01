@@ -385,8 +385,9 @@ export function mountCoffee() {
     const tools=$('#cf-result .rt-tools')
     if (tools) controls.replaceChildren(tools)
     else if (!$('.rt-decision')) controls.replaceChildren()
-    const source=!reply && $('.rt-board .cf-note')
-    if (source) source.after(updateBlock)
+    // Keep the retry and recovery messages below the buttons as the feed changes.
+    const actions=!reply && $('.rt-board .rt-quiet-actions')
+    if (actions) actions.after(updateBlock)
     else $('#cf-details').before(updateBlock)
   }
   function dismiss() {
