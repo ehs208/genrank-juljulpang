@@ -230,6 +230,7 @@ async function homeDecisions(browser) {
     await tap(p,'later')
     assert.ok(await inside(p.locator('.rt-decision .rt-map')))
     assert.match(await p.locator('.rt-decision h2').innerText(),/메가커피/)
+    assert.match(await p.locator('.rt-rank').innerText(),/AI 1위 1\/5, 원문 2\/6/)
     const direct=p.locator('.rt-decision [data-cf-link=source]')
     const megaPage=data.brands.find(brand=>brand.name==='메가커피').page
     if (megaPage) assert.equal(await direct.getAttribute('href'),megaPage)
@@ -254,8 +255,12 @@ async function homeDecisions(browser) {
     const positions=()=>p.locator('.rt-quiet-actions>button').evaluateAll(nodes=>
       nodes.map(n=>n.getBoundingClientRect().top+scrollY))
     const firstPositions=await positions()
+    const week=p.locator('.rt-board>.cf-note time')
+    const weekY=()=>week.evaluate(el=>el.getBoundingClientRect().top+scrollY)
+    const firstWeek=await weekY()
     await showCandidates(p)
     assert.deepEqual(await positions(),firstPositions)
+    assert.equal(await weekY(),firstWeek)
     for (const rank of await p.locator('.rt-stop a').all()) await hitTarget(rank)
     await visit(p)
     await p.evaluate(()=>document.fonts.ready)
@@ -382,13 +387,34 @@ async function boundaries(p,friend,data,place) {
   assert.equal((await timer(p)).end,start+14*60000)
   assert.equal((await timer(p)).turn,start+10*60000)
   await tap(p,'stop')
+  for (const elapsed of [0,119.999,120]) {
+    await stamp(0)
+    await visit(p,palace)
+    await tap(p,'later')
+    await tap(p,'here-route')
+    await stamp(elapsed)
+    await tap(p,'route-start')
+    if (elapsed<120) {
+      assert.equal(await timer(p),null)
+      assert.match(await p.locator(dialog).innerText(),/00:10:30[^]*메가커피[^]*지금부터 10분 재기/)
+      await tap(p,'original')
+    }
+    const walk=await timer(p)
+    assert.equal(walk.end,start+12*60000)
+    assert.equal(walk.turn,start+8*60000)
+    await tap(p,'stop')
+  }
   await stamp(0)
   await visit(p,palace)
   await tap(p,'later')
   await p.locator('#rt-delay').selectOption('3')
   await tap(p,'here-route')
-  // Time spent rendering the new choice is not a second departure attempt.
-  await p.locator('[data-cf=route-start]').evaluate(button=>{
+  // The simulated wait has not elapsed. Only an explicit new budget can
+  // bring the return time forward. Time spent rendering is not a second tap.
+  await tap(p,'route-start')
+  assert.equal(await timer(p),null)
+  assert.match(await p.locator(dialog).innerText(),/약속 시각이 맞나요[^]*00:10:30[^]*지금부터 9분 재기/)
+  await p.locator('[data-cf=fresh]').evaluate(button=>{
     const original=Date.now
     let tick=original()
     Date.now=()=>tick++
@@ -1874,6 +1900,8 @@ async function atExit(browser) {
     assert.equal(await friend.locator('[data-rt=local-walk]').count(),0)
     await copy(friend,friend.locator(answer+':enabled').first())
     assert.match(await friend.locator(dialog+' [data-local] strong').innerText(),/사 올 사람이 1번/)
+    const offers=await active(friend).locator('[data-rt=local-copy]').allTextContents()
+    assert.deepEqual(offers,['빽다방 새 제안 복사','메가커피 새 제안 복사'])
     const counter=await copy(friend,active(friend).last().locator('[data-rt=local-copy]'))
     assert.doesNotMatch(await friend.locator(dialog).innerText(),/답장 복사됨/)
     assert.match(counter.msg,/1번[^]*메가커피 경복궁역점/)
@@ -2088,6 +2116,9 @@ async function exercise(browser,engine,width,height) {
       assert.match(await routeStart.innerText(),/5분 뒤 가게에서 출발[^]*알림 없이/)
       await hitTarget(routeStart)
       await routeStart.tap()
+      assert.equal(await timer(sender),null)
+      assert.match(await sender.locator(dialog).innerText(),/약속 시각이 맞나요[^]*지금부터 8분 재기/)
+      await tap(sender,'fresh')
       await sender.locator('#cf-ticking').waitFor()
       const projected=await timer(sender)
       assert.equal(projected.plan.exit,'8')

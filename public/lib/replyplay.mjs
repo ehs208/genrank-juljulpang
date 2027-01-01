@@ -97,7 +97,7 @@ function updateLocal(area,s,now,busy) {
         <div>${brandLink(row.brand)} ${esc(row.shop[1]||row.shop[2])} / 왕복 ${row.need}분, 편도 ${row.metres}m</div>
         <div class="rt-agree">
         ${s.mode==='choose'?'':`<button type="button" data-rt="local-walk" aria-label="${exit} ${label}로 합의했다면 길 보기">합의했다면 길 보기</button>`}
-        <button type="button" data-rt="local-copy" aria-label="${exit} ${label} ${s.mode==='choose'?'새 제안':'새 질문'} 복사">${s.mode==='choose'?'새 제안 복사':'새 질문 복사'}</button>
+        <button type="button" data-rt="local-copy" aria-label="${exit} ${label} ${s.mode==='choose'?'새 제안':'새 질문'} 복사">${s.mode==='choose'?esc(chainName(row.brand.name))+' 새 제안 복사':'새 질문 복사'}</button>
         </div>${extra}</div>`
     }).join('')+'<small>만날 출구와 매장을 먼저 확인하세요.</small>':
       `<small>${exit}에서 다녀올 시간이 부족해요.</small>`)

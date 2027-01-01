@@ -941,15 +941,19 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
   #trip .coffee[data-coffee-home] .rt-quiet-actions{padding-block:6px 8px}
 }
 #trip .coffee[data-coffee-home] .rt-facts [data-decision-cutoff]{color:#9d3f1d}
-#trip .coffee[data-coffee-home] .rt-quiet-actions{margin-top:8px}
+#trip .coffee[data-coffee-home] .rt-quiet-actions{margin-top:3px;border-top:1px solid var(--line)}
 #trip .coffee[data-coffee-home] .cf-presets button{color:var(--dim);font-weight:550}
 @container (width < 14.6rem){
   #trip .coffee[data-coffee-home] .cf-presets button:nth-child(n+3){display:none}
 }
 #trip #cf-wait-controls .rt-tools{display:flex;flex-wrap:wrap;align-items:center;margin-block:18px 12px;gap:2px 4px}
-#cf-wait-controls .rt-tools b{color:var(--dim);font-weight:650}
-#trip #cf-wait-controls .rt-tools button{min-width:44px;border:0;border-radius:8px;color:var(--ink);font-size:1rem;font-weight:590;flex:1 0 auto}
+#cf-wait-controls .rt-tools b{color:var(--dim);font-weight:600;line-height:1.25;text-wrap:balance;word-break:keep-all}
+@media (max-width:359px),(max-height:480px){
+  #trip #cf-wait-controls .rt-tools b{width:2.2em;text-align:center;margin-right:0}
+}
+#trip #cf-wait-controls .rt-tools button{min-width:44px;flex-direction:column;gap:0;line-height:1.25;border:0;border-radius:8px;color:var(--ink);font-size:1rem;font-weight:590;flex:1 0 auto}
 #trip #cf-wait-controls .rt-tools [aria-pressed=true]{background:#e2ebe2;color:var(--forest);font-weight:740}
+#trip #cf-wait-controls [data-wait-shop]{font-size:.8125rem;color:var(--forest);font-weight:620;margin:0}
 #trip #cf-wait-controls .rt-select{position:relative;display:inline-flex;align-items:center}
 #trip #cf-wait-controls #rt-delay{appearance:none;border:0;color:var(--dim);background:transparent;min-height:44px;padding:0 1.25em 0 0;font:inherit;font-size:.9375rem;font-weight:590}
 .rt-decision{
@@ -961,7 +965,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .rt-facts{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-block:8px 2px;font-size:1rem}
 .rt-facts strong{font-weight:570;color:var(--dim)}
 .rt-facts span{color:var(--forest);font-weight:650}
-.rt-coverage{margin:16px 0 0;padding-block:16px;border-block:1px solid var(--line);container-type:inline-size}
+.rt-coverage{margin:12px 0 0;padding-block:12px;border-block:1px solid var(--line);container-type:inline-size}
 .rt-coverage figcaption{font-weight:720;line-height:1.4;margin-bottom:10px}
 .rt-coverage>div{display:grid;grid-template-columns:6.3em auto minmax(1em,1fr) 4em;align-items:center;gap:5px;min-height:36px;font-size:.9375rem;font-variant-numeric:tabular-nums}
 #trip .rt-coverage a{display:inline-flex;min-height:44px;align-items:center;gap:2px;color:var(--forest);text-underline-offset:3px}
@@ -1067,3 +1071,9 @@ html:not([data-trip-ready]) #trip .coffee :is(.rt-map,.rt-rank,.rt-quiet-actions
 #trip :is(.rt-inbox .coffee,.coffee:has(>.rt-sent)) [data-cf-general],
 #trip .coffee:has(.rt-board.is-later) #cf-details,
 #trip #cf-result:has(>.rt-board.is-later)>:not(.rt-board){display:none!important}
+
+@media (max-height:480px) and (min-width:550px) and (max-width:859px){
+  #trip .coffee[data-coffee-home] .rt-decision:has(.rt-walk){padding-top:8px}
+  #trip .coffee[data-coffee-home] .rt-decision h2{font-size:1.5rem}
+  #trip .coffee .rt-decision .rt-map:has(.rt-walk){margin-top:4px}
+}

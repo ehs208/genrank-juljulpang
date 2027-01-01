@@ -89,12 +89,14 @@ function waitChoices(schedule,minutes,delay) {
     const action=n===(delay?0:2)?'later':'wait'
     const label=n?n+'분 뒤':'지금'
     const outcome=step?esc(branchName(step.item)):'이 출구에서 시간 부족'
-    return `<button type="button" data-cf="${action}" data-wait="${n}" aria-label="답장 ${label}, ${outcome}" aria-pressed="${n===delay}"><span>${label}</span></button>`
+    const change=n===changes && step && step.item.brand.id!==schedule[0].item.brand.id
+    const hint=change?`<small data-wait-shop>${esc(chainName(step.item.brand.name))}</small>`:''
+    return `<button type="button" data-cf="${action}" data-wait="${n}" aria-label="친구 답장 ${label}, ${outcome}" aria-pressed="${n===delay}"><span>${label}</span>${hint}</button>`
   }).join('')
   return `<div class="rt-tools" role="group" aria-label="친구 답장이 올 때">
-    <b>답장</b>${controls}
+    <b>친구 답장</b>${controls}
     <span class="rt-select"><select id="rt-delay" aria-label="답장이 올 때까지 걸리는 시간">
-      <option value="" disabled ${custom?'':'selected'}>다른 시간</option>
+      <option value="" disabled ${custom?'':'selected'}>더 보기</option>
       <option value="0">지금</option>
       ${Array.from({length:minutes-1},(_,i)=>
         `<option value="${i+1}" ${custom===i+1?'selected':''}>${i+1}분 뒤</option>`).join('')}</select>${sign('drop')}</span>
@@ -151,11 +153,15 @@ export function decisionCard(data,plan,{step,alternate,first,shortest,delay,manu
   }
   const name=esc(chainName(row.brand.name))
   const branch=esc(row.shop[1]||row.shop[2])
-  const rank=row.brand.first?'AI '+firstVotes(data).length+'곳 중 '+row.brand.first+'곳 1위':bestRank(row.brand)
+  const rank=row.brand.first?'AI '+firstVotes(data).length+'곳 중 '+row.brand.first+'곳의 1위':bestRank(row.brand)
+  const omitted=originalCoffeeVote(data)
+  const raw=omitted && row.brand.first?row.brand.first+Number(omitted.first===row.brand.name):0
+  const votes=raw?`AI 1위 ${row.brand.first}/${data.rows.length}, 원문 ${raw}/${data.rows.length+1}`:rank
+  const spoken=raw?rank+', 원문 '+(data.rows.length+1)+'곳 중 '+raw+'곳의 1위':rank
   return `<h2 tabindex="-1">${name} <small>${branch}</small></h2>
-    <p class="rt-facts"><strong>왕복 ${row.need}분</strong><span data-decision-cutoff>${decisionCutoff(left-row.need*60000)}</span></p>
+    <p class="rt-facts"><strong>${esc(plan.exit)}번 왕복 ${row.need}분</strong><span data-decision-cutoff>${decisionCutoff(left-row.need*60000)}</span></p>
     <div class="rt-proof">
-      <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-label="${rank}, ${name} 순위 비교" aria-haspopup="dialog">${rank} ${sign('next')}</button>
+      <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-label="${spoken}, ${name} 순위 비교" aria-haspopup="dialog">${votes} ${sign('next')}</button>
       <a data-cf-link="source" href="${esc(row.brand.page || questionPages.cafe)}" target="_blank" rel="noopener noreferrer" aria-label="${name} ${row.brand.page?'브랜드':'질문'} 원문 열기, GenRank.com 새 탭">${row.brand.page?'브랜드':'질문'} 원문 ${sign('go')}</a>
     </div>
     <button type="button" class="rt-map cf-main" data-cf="here-route" data-store="${row.store}"
@@ -210,6 +216,7 @@ export function ticket(meta,plan,store,link,origin,fixed,clockButton,delay,detai
       <div data-decision-store="${current?.store??''}" data-decision-exit="${esc(current?.exit??'')}">${decisionCard(data,plan,decision,remaining*60000)}</div>
       <noscript>${decision.alternate?.brand.page?link(decision.alternate.brand):''} ${current?offlineMap(current,'지도에서 지점 확인'):''}</noscript>
     </div>
+    <div class="cf-note">${origin(data)}</div>
     <div class="rt-quiet-actions">
     ${delay?'':`<button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>${clockButton}`}
     <details class="rt-alternatives">
@@ -226,7 +233,6 @@ export function ticket(meta,plan,store,link,origin,fixed,clockButton,delay,detai
     </details>
     </div>
     ${delay?`<p class="rt-preview-note">이 주소를 다시 열면 지금 보기로 돌아와요.</p>`:''}
-    <div class="cf-note">${origin(data)}</div>
   </section>`
 }
 
@@ -287,7 +293,7 @@ export function voteReach(data,plan,delay=0,link) {
       <svg aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none"><rect width="${count*100/most.count}" height="10" fill="currentColor"/></svg>
       <strong>${count.toLocaleString('ko-KR')}곳</strong></div>`).join('')}
     ${caption?`<p>${caption}</p>`:''}
-    <small>측정 주 ${esc(data.week)}. 출구 ${exitWalks.length.toLocaleString('ko-KR')}곳에서 1위 표와 경로가 있는 브랜드만 비교해요. 같은 출구도 브랜드마다 한 번씩 세요.</small>
+    <small>출구 ${exitWalks.length.toLocaleString('ko-KR')}곳 기준. 같은 출구도 브랜드별로 세요.</small>
   </figure>`
 }
 

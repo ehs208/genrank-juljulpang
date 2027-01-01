@@ -456,7 +456,7 @@ export function pairEditor(data,p,groups,pair,focus='') {
     <div class="cf-two-doors">${side('a',a)}${side('b',b)}</div>
     <p class="cf-verdict" role="status">${text}</p>
     ${best?`<div class="cf-compare-actions">
-      <button type="button" data-cf="pick-pair" class="cf-main">${best.exit}번에서 출발</button>
+      <button type="button" data-cf="pick-pair" class="cf-main">${best.exit}번 출구 선택</button>
       <button type="button" data-cf="copy-exits"><span>${sign('copy')} 비교 복사</span><small>출구 간 이동 별도</small></button>
     </div><div id="cf-copy-note" role="status"></div>`:''}
     ${!focus?alternateButton(data,p,pair):''}

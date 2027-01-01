@@ -298,7 +298,9 @@ export function mountCoffee() {
       for (const button of views.querySelectorAll('#cf-wait-controls [data-wait]')) {
         const n=Number(button.dataset.wait)
         const first=rows.find(o=>o.wait>=n && left>=o.need*60000)
-        button.setAttribute('aria-label','답장 '+(n?n+'분 뒤':'지금')+', '+(first?branchName(first):'이 출구에서 시간 부족'))
+        const hint=button.querySelector('[data-wait-shop]')
+        if (hint) hint.hidden=!first || first.brand.id===best?.brand.id
+        button.setAttribute('aria-label','친구 답장 '+(n?n+'분 뒤':'지금')+', '+(first?branchName(first):'이 출구에서 시간 부족'))
       }
       const alternate=board.querySelector('.rt-local [data-cf=other-route]')
       if (alternate) {
@@ -691,7 +693,7 @@ export function mountCoffee() {
     const other=routes && replyBoard(data,plan,manual?.store??null,fixed).options.find(item=>item.exit!==plan.exit)
     const second=routes && routes.some(x=>x.exit===other?.exit)?other.exit:null
     const title=request?.row?row.exit+'번에서 합의한 길':request?'채팅으로 답이 왔다면':delay?delay+'분 뒤 출발한다면':row.exit+'번에서 다녀오기'
-    const label=request?'처음 약속 시각 유지':(delay?'지금 '+minutes+'분 남았다면':'지금부터 '+minutes+'분')
+    const label=request?'처음 약속 시각 유지':(delay?minutes+'분 남을 때 기준':'지금부터 '+minutes+'분')
     const action=request?row.exit+'번 '+name+' 출발':(minutes-row.walk-next.spare)+'분 뒤 가게에서 출발'
     const button=minutes>=row.need?
       `<button data-cf="route-start" type="button" class="cf-main cf-route-start">
@@ -746,17 +748,21 @@ export function mountCoffee() {
     refreshDialog?.()
     const now=Date.now()
     const planned=deadline-next.minutes*60000
-    // The full budget can hold the displayed deadline before the projected wait has elapsed.
-    const original=route.check && delay && now<planned?{...next,minutes:next.minutes+delay}:next
-    const anchor=delay?Math.max(at,Math.min(deadline-original.minutes*60000,now)):at
-    const end=route.check || !delay?deadline:anchor+next.minutes*60000
-    const preserve=route.check || delay || now>end-row.need*60000
+    // A preview is not elapsed time. Starting early would otherwise subtract
+    // the projected wait from the meeting itself. A duration-only invitation
+    // already has a separate step to confirm how many minutes are left.
     const fromLink=sharedBudget
+    const early=delay>0 && now<planned
+    const confirm=route.check || (early && !fromLink)
+    const original=confirm && early?{...next,minutes:next.minutes+delay}:next
+    const anchor=delay?Math.max(at,Math.min(deadline-original.minutes*60000,now)):at
+    const end=confirm || !delay?deadline:anchor+next.minutes*60000
+    const preserve=confirm || delay || now>end-row.need*60000
     apply(original,'choose',row.store)
     if (preserve) estimate(anchor,end)
     sharedBudget=fromLink
     emit('route_go')
-    if (route.check && !fromLink) {
+    if (confirm && !fromLink) {
       confirmMinutes(pick,{deadline},next.minutes)
       return
     }
