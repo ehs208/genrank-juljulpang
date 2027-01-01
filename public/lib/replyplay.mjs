@@ -288,7 +288,8 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
       <button type="button" data-rt="scope" data-fixed="true" aria-pressed="${session.fixed}">${esc(plan.exit)}번에서만</button>
       <button type="button" data-rt="scope" data-fixed="false" aria-pressed="${!session.fixed}">다른 출구도</button>
     </div>`:''
-    const linkNote='주소창 링크에는 출구 고정과 마감이 빠져요. 공유 기본 그림은 예시예요.'
+    const fromExit=adjustable?'둘째는 다른 브랜드 중 왕복이 가장 짧아요.':'각 출구에서 왕복,'
+    const linkNote='주소창은 계산용이라 출구 고정과 마감은 질문 링크에만 담겨요. 공유 기본 그림은 예시예요.'
     const post=(label,key,index='')=>{
       const direct=canShare && key!=='go'
       const attr=index===''?'':` data-item="${index}"`
@@ -315,7 +316,7 @@ export function replyController({open,$,root,emit,startWalk,savedPlaces,openRout
         </div>
         ${sender?'':'<b data-rt="available" role="status"></b>'}
         ${answer && !single?'<span data-rt="departures"></span>':''}
-        ${different?'<div class="rt-depart">각 출구에서 왕복, 출구 간 이동 제외</div>':
+        ${different?`<div class="rt-depart">${fromExit} 출구 간 이동 제외</div>`:
           !adjustable && session.fixed?`<div class="rt-depart">${esc(plan.exit)}번 출구 고정</div>`:''}
         ${rows}
         <div data-local hidden></div>

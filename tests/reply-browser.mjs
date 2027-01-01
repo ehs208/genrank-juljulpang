@@ -119,6 +119,107 @@ async function available(p,seconds,options){
   return p.locator(answer+':enabled').count()
 }
 
+async function homeDecisions(browser) {
+  const p=await device(browser,568,320)
+  const inside=locator=>locator.evaluate(el=>{
+    const box=el.getBoundingClientRect(),dialog=el.closest('dialog')
+    const title=dialog?.querySelector('.cf-modal-top').getBoundingClientRect()
+    return box.top>=(title?.bottom??0)-1 && box.bottom<=(dialog?.getBoundingClientRect().bottom??innerHeight)+1
+  })
+  try {
+    await visit(p)
+    const data=await p.locator('#meet-data').evaluate(el=>JSON.parse(el.dataset.meet).current)
+    if (data.week!=='2026-12-27') return
+    await p.locator('.cf-time [data-minutes="10"]').click()
+    await tap(p,'ask')
+    assert.match(await p.locator(dialog+' .rt-depart').innerText(),/다른 브랜드 중 왕복이 가장 짧아요[^]*출구 간 이동 제외/)
+    const copyButton=p.locator('[data-rt=copy]')
+    const sent=await copy(p,copyButton)
+    await p.locator('[data-rt=status]').filter({hasText:'복사했어요'}).waitFor()
+    assert.ok(await inside(p.locator('.rt-deadline')),'Copying must leave the station and meeting time below the heading')
+    assert.ok(await inside(p.locator('[data-rt=status]')))
+    assert.ok(await inside(copyButton))
+    await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
+    await copyButton.click()
+    const field=p.locator('[data-rt=status] textarea')
+    assert.ok((await field.inputValue()).includes(sent.link))
+    assert.ok(await field.evaluate(el=>el.readOnly && el.selectionEnd-el.selectionStart===el.value.length && el===document.activeElement))
+    assert.ok(await inside(field))
+    await visit(p)
+    await tap(p,'here-route')
+    const cue=p.locator(dialog+' .cf-down')
+    assert.match(await cue.innerText(),/약도[^]*시간 재기/)
+    assert.ok(await inside(cue))
+    assert.equal(await timer(p),null)
+    await tap(p,'close')
+    await visit(p,url+coffeeLink({...homeBreak(),station:stationIndex('지축')}))
+    assert.equal(await p.locator('.rt-stop').count(),3)
+    assert.ok(await inside(p.locator('[data-cf=ask]')))
+    assert.ok(await inside(p.locator('[data-cf=go]')))
+    assert.deepEqual(await p.locator('[data-cf=ask] [data-offer]').allInnerTexts(),['1번 메가커피','1번 더리터'])
+    await visit(p)
+    await p.setViewportSize({width:390,height:844})
+    await tap(p,'reversals')
+    const how=p.locator(dialog+' summary').filter({hasText:'어떻게 셌나요'})
+    await how.scrollIntoViewIfNeeded()
+    await how.tap()
+    const first=how.locator('+ p')
+    await p.waitForFunction(()=> {
+      const block=document.querySelector('.rt-method[open] p')
+      return block && block.getBoundingClientRect().bottom<=block.closest('dialog').getBoundingClientRect().bottom
+    })
+    assert.ok(await inside(first),'Opening the counting method should reveal its first sentence')
+    assert.ok(await inside(how))
+    await how.press('Enter')
+    assert.equal(await first.isVisible(),false)
+    await tap(p,'close')
+    const basis=p.locator('[data-cf=sample]')
+    assert.match(await basis.innerText(),/원문 6개 중 5개 비교/)
+    await basis.press('Enter')
+    assert.match(await p.locator(dialog).innerText(),/6개[^]*메가커피 2표[^]*5개[^]*네이버 AI탭/)
+    assert.match(await p.locator(dialog+' .cf-question').innerText(),/2026-12-27/)
+    await p.keyboard.press('Escape')
+    await p.locator(dialog).waitFor({state:'detached'})
+    await visit(p,url+coffeeLink({...homeBreak(),station:stationIndex('합정'),exit:'3'}))
+    assert.match(await p.locator('[data-cf=detour]').innerText(),/5번에서 비교/)
+    await p.locator('.cf-extra-time').tap()
+    assert.equal(await p.locator('#cf-minutes').inputValue(),'13')
+    assert.match(await p.locator('.rt-local').innerText(),/3번[^]*컴포즈커피[^]*바로 출발/)
+    assert.equal(await timer(p),null)
+    for (const [name,exit,minutes,after,shop,partner] of [
+      ['경복궁','1',12,2,'메가커피','4번 빽다방'],['군자','4',15,3,'빽다방','6번 메가커피']
+    ]) {
+      const plan={...homeBreak(),station:stationIndex(name),exit,minutes}
+      await visit(p,url+coffeeLink(plan))
+      const current=p.url()
+      const preview=p.locator('[data-cf=ask]')
+      assert.ok((await preview.innerText()).includes(partner))
+      const choice=n=>p.locator('.rt-tools [data-wait="'+n+'"]')
+      for (const wait of [after,after-1,after]) {
+        await choice(wait).press('Enter')
+        assert.ok(await choice(wait).evaluate(el=>el===document.activeElement && el.getAttribute('aria-pressed')==='true'))
+        assert.equal(await p.locator('.rt-board').getAttribute('data-delay'),String(wait))
+        assert.match(await p.locator('.rt-stop').first().innerText(),wait===after?new RegExp(shop):/컴포즈커피[^]*바로 출발/)
+        assert.equal(await p.locator('#rt-delay').inputValue(),'')
+        assert.equal(p.url(),current)
+        assert.equal(await timer(p),null)
+      }
+      await tap(p,'fixed-exit')
+      assert.match(await p.locator('[data-cf=reversals]').innerText(),/전체 출구/)
+      await p.locator('[data-cf=here-route]').first().click()
+      assert.match(await p.locator(dialog).innerText(),new RegExp(exit+'번 출구[^]*'+shop))
+      assert.equal(await timer(p),null)
+      await tap(p,'close')
+      await choice(0).click()
+      assert.ok(await choice(0).evaluate(el=>el===document.activeElement && el.getAttribute('aria-pressed')==='true'))
+      assert.ok((await preview.innerText()).includes(exit+'번 '+shop))
+      assert.match(await preview.innerText(),/고정/)
+      await tap(p,'fixed-exit')
+      assert.ok((await preview.innerText()).includes(partner))
+    }
+  } finally {await p.context().close()}
+}
+
 async function boundaries(p,friend,data,place) {
   const stamp=async sec=>{
     await setTime(p,sec)
@@ -472,6 +573,22 @@ async function preservedMeeting(browser) {
       assert.equal((await timer(peer)).end,start+720000)
       await tap(peer,'stop')
     }
+    // A confirmed meeting can lose one proposal while the home page stays open.
+    await setTime(p,0)
+    await visit(p,url+coffeeLink(homeBreak()))
+    await wait(179)
+    const names=p.locator('[data-cf=ask] [data-offer]')
+    assert.deepEqual(await names.allInnerTexts(),['1번 메가커피','4번 빽다방'])
+    await setTime(p,180)
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+    assert.deepEqual(await names.allInnerTexts(),['4번 빽다방'])
+    await tap(p,'ask')
+    const late=await copy(p,p.locator('[data-rt=copy]'))
+    assert.doesNotMatch(late.msg,/메가커피/)
+    assert.match(late.msg,/4번 빽다방[^]*약속 00:10:30/)
+    await tap(p,'close')
+    await tap(p,'new-plan')
+    assert.deepEqual(await names.allInnerTexts(),['1번 메가커피','4번 빽다방'])
     for (const t of [119,179,180,180.001]) {
       await reset()
       if (t===119) {
@@ -581,6 +698,8 @@ async function scopeAndAnswer(browser) {
       await scope(true).tap()
       await tap(host,'close')
       assert.equal(await host.locator('[data-cf=fixed-exit]').getAttribute('aria-pressed'),'false')
+      assert.deepEqual(await host.locator('[data-cf=ask] [data-offer]').allInnerTexts(),
+        [exit+'번 컴포즈커피',exit+'번 '+shop])
       await tap(host,'ask')
       const sent=await copy(host,host.locator('[data-rt=copy]'))
       assert.equal(sent.link,url+replyHash(data,plan,start,null,true))
@@ -659,7 +778,7 @@ async function scopeAndAnswer(browser) {
     }
     const here={...initialBreak(),station:stationIndex('구산'),exit:'3',minutes:10}
     await visit(host,url+coffeeLink(here))
-    assert.match(await host.locator('[data-cf=ask]').innerText(),/3번 후보/)
+    assert.match(await host.locator('[data-cf=ask]').innerText(),/친구에게 물어보기[^]*3번 컴포즈커피[^]*3번 메가커피/)
     await tap(host,'ask')
     assert.equal(await scope(false).getAttribute('aria-pressed'),'true')
     const ordinary=await copy(host,host.locator('[data-rt=copy]'))
@@ -855,7 +974,7 @@ async function atExit(browser) {
       await sender.setViewportSize({width,height})
       await preview.press('Enter')
       await preview.press('Enter')
-      assert.ok(await preview.evaluate(n=>{
+      assert.ok(await sender.locator('.rt-tools [data-wait="0"][aria-pressed=true]').evaluate(n=>{
         const rect=n.getBoundingClientRect()
         return n===document.activeElement && rect.top>=5 && rect.bottom<=innerHeight-5
       }),width+'px must include the full focus outline after returning from the preview')
@@ -1037,7 +1156,7 @@ async function exercise(browser,engine,width,height) {
       assert.match(await here.innerText(),/컴포즈커피[^]*1분까지 출발[^]*답장 1분 초과[^]*메가커피[^]*3분까지 출발[^]*3분 넘으면/)
       assert.match(await here.innerText(),/4번[^]*빽다방[^]*5분/)
       assert.match(await here.locator('.rt-stop button').nth(1).getAttribute('aria-label'),/답이 2분 뒤면/)
-      assert.match(await sender.locator('[data-cf=ask]').innerText(),/1번과 4번 후보/)
+      assert.match(await sender.locator('[data-cf=ask]').innerText(),/1번 컴포즈커피[^]*4번 빽다방/)
       assert.match(await here.innerText(),/AI 5곳 중 4곳 1위[^]*AI 5곳 중 1곳 1위/)
       await tap(sender,'other-route')
       assert.match(await sender.locator(dialog).innerText(),/4번[^]*같은 매장까지 1번은 9분[^]*출구 간 이동은 별도/)
@@ -1184,7 +1303,8 @@ async function exercise(browser,engine,width,height) {
         await door(4).tap()
       }
       await tap(sender,'fixed-exit')
-      assert.equal(await sender.locator('[data-cf=later]').getAttribute('aria-pressed'),'true')
+      assert.equal(await sender.locator('[data-wait="2"]').getAttribute('aria-pressed'),'true')
+      assert.equal(await sender.locator('[data-cf=later]').getAttribute('data-wait'),'0')
       await sender.locator('#cf-minutes').fill('11')
       assert.deepEqual(await sender.locator('.rt-wait:visible strong').allTextContents(),['바로 출발','2분'])
       await sender.locator('#cf-minutes').fill('10')
@@ -1519,6 +1639,7 @@ try {
     const browser=await modes[engine].launch({args:['--mute-audio'],
       ...(engine==='chromium'?{executablePath:CHROMIUM_PATH}:{})})
     try {
+      await homeDecisions(browser)
       await shortAnswer(browser)
       await preservedMeeting(browser)
       await scopeAndAnswer(browser)

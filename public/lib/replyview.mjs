@@ -25,7 +25,10 @@ function bestRank(brand) {
   return name+' '+best[0].rank+'위'
 }
 
-function departures(schedule,plan,link,delay,other,newHere,total) {
+function departures(schedule,plan,link,delay,other,newHere,data) {
+  const total=firstVotes(data).length
+  const measured=originalCoffeeVote(data)
+  const count=(measured?'원문 '+(data.rows.length+1)+'개 중 ':'AI 답 ')+data.rows.length+'개 비교'
   const steps=schedule.filter(s=>s.until>=delay)
   const end=schedule.at(-1).until-delay
   const exit=esc(plan.exit)+'번'
@@ -62,11 +65,58 @@ function departures(schedule,plan,link,delay,other,newHere,total) {
     </li>`
   }).join('')
   return `<section class="rt-local" aria-label="${exit}에서 출발해 돌아올 수 있는 카페">
-    <div class="rt-guide"><strong>${exit} 출구에서 왕복</strong>
-      <button type="button" data-cf="tune" aria-haspopup="dialog">주문 ${plan.order}분 + 여유 ${plan.spare}분 ${sign('drop')}</button>
+    <div class="rt-guide">
+      <button type="button" data-cf="sample" aria-haspopup="dialog">
+        <strong>${exit} 출구에서 왕복</strong><small>${count} ${sign('next')}</small>
+      </button>
+      <button type="button" data-cf="tune" aria-haspopup="dialog">
+        <span>주문 ${plan.order}분 + 여유 ${plan.spare}분 ${sign('drop')}</span><small>대기 줄과 신호 미반영</small>
+      </button>
+      <noscript>${exit} 출구에서 왕복, 주문 ${plan.order}분과 여유 ${plan.spare}분 포함. ${count}</noscript>
     </div>
     <ol>${rows}${final}</ol>
   </section>`
+}
+
+// Times on this strip are measured from the initial plan, including after a preview.
+function waitChoices(schedule,minutes,delay) {
+  const changes=schedule[1]?.from
+  const times=[...new Set([0,2,...(changes?[changes-1,changes]:[])])].sort((a,b)=>a-b)
+  const custom=times.includes(delay)?0:delay
+  const controls=times.map(n=>{
+    const step=schedule.find(s=>s.until>=n)
+    const action=n===(delay?0:2)?'later':'wait'
+    const label=n?n+'분 뒤':'지금'
+    const outcome=step?esc(branchName(step.item)):'이 출구에서 시간 부족'
+    return `<button type="button" data-cf="${action}" data-wait="${n}" aria-label="답장 ${label}, ${outcome}" aria-pressed="${n===delay}"><span>${label}</span></button>`
+  }).join('')
+  return `<div class="rt-tools" role="group" aria-label="친구 답장이 올 때">
+    <b>답장</b>${controls}
+    <span class="rt-select"><select id="rt-delay" aria-label="답장이 올 때까지 걸리는 시간">
+      <option value="" disabled ${custom?'':'selected'}>다른 시간</option>
+      <option value="0">지금</option>
+      ${Array.from({length:minutes-1},(_,i)=>
+        `<option value="${i+1}" ${custom===i+1?'selected':''}>${i+1}분 뒤</option>`).join('')}</select>${sign('drop')}</span>
+  </div>`
+}
+
+// The copied message only includes shops where a reply is still possible.
+export function offerLabel(options,fixed,exit) {
+  const open=options.filter(o=>o.wait>0)
+  if (!open.length) return '지금 출발만 가능'
+  const scope=fixed?esc(exit)+'번 고정으로 묻기':'친구에게 물어보기'
+  const pair=open.map(o=>`<span data-offer="${o.store}">${esc(o.exit)}번 ${esc(chainName(o.brand.name))}</span>`).join(', ')
+  return `<span>${scope} ${sign('send')}</span><small>${pair}</small>`
+}
+
+function changeReason(data,plan,schedule,step,delay,store) {
+  if (!step || step===schedule[0]) return ''
+  const first=schedule[0].item, chosen=step.item
+  const missed=`<span>${esc(chainName(first.brand.name))} ${delay-first.wait}분 부족</span>`
+  const closest=outAndBack(data,plan).closest
+  if (store!=null || !closest || closest.metres>=chosen.metres || closest.need!==chosen.need ||
+      closest.brand.first>=chosen.brand.first) return missed
+  return `${missed}<small>${esc(chainName(closest.brand.name))} 쪽이 ${chosen.metres-closest.metres}m 더 가깝지만 둘 다 왕복 ${chosen.need}분. 1위 표가 더 많은 ${esc(chainName(chosen.brand.name))}</small>`
 }
 
 export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
@@ -84,9 +134,8 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const [leader,second]=firstChoiceExits(data,plan,wait)
   const column=delay?'later':'now'
   const split=second && leader.brand.first>second.brand.first && leader[column]<second[column]
-  const total=firstVotes(data).length
   const hint=split?
-    '1위 표는 '+esc(chainName(leader.brand.name))+', '+(delay?delay+'분 뒤 ':'')+'출구는 '+esc(chainName(second.brand.name)):
+    (delay?delay+'분 뒤, ':'')+'1위 표는 '+esc(chainName(leader.brand.name))+', 왕복 가능 출구는 '+esc(chainName(second.brand.name)):
     sample?
     esc(stationName(sample.station))+' '+esc(sample.exit)+'번, '+wait+'분 뒤엔 AI 1위 대신 '+sample.after.brand.ranks[0].rank+'위':
     reach && reach.firstNow>reach.firstLater?
@@ -112,26 +161,19 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
   const schedule=exitSchedule(data,plan,store)
   const local=schedule.find(step=>step.until>=delay)
   const elsewhere=delay && !local && route && different
-  const afterTwo=schedule.find(step=>step.until>=2)?.item
-  const outcome=afterTwo && afterTwo.store!==schedule[0].item.store?'2분 뒤엔 '+esc(chainName(afterTwo.brand.name)):'2분 뒤 비교'
-  const delayMenu=`<span class="rt-select"><select id="rt-delay" aria-label="답장이 올 때까지 걸리는 시간">
-    <option value="0">${delay?'지금':'다른 시간'}</option>
-    ${Array.from({length:plan.minutes-1},(_,i)=>
-      `<option value="${i+1}" ${delay===i+1?'selected':''}>${i+1}분 뒤</option>`).join('')}</select>${sign('drop')}</span>`
+  const reason=delay?changeReason(data,plan,schedule,local,delay,store):''
+  const spare=local?.until-delay
   return `<section class="rt-board${delay?' is-later':''}" data-delay="${delay}" aria-label="커피를 고를 수 있는 시간">
-    ${delay?`<div class="rt-switch"><label>${delayMenu} <strong>${remaining}분 남음</strong></label>
-      <button type="button" data-cf="later" aria-pressed="true"><span>지금 보기</span></button></div>`:''}
-    ${departures(schedule,plan,link,delay,other,newHere,total)}
+    ${waitChoices(schedule,plan.minutes,delay)}
+    ${delay?`<div class="rt-switch"><strong>${remaining}분 남음</strong>
+      ${spare>0?`<b>${spare}분 여유</b>`:''}${reason}</div>`:''}
+    ${departures(schedule,plan,link,delay,other,newHere,data)}
     ${elsewhere?`<button type="button" data-cf="later-walk" class="rt-leave rt-else" aria-haspopup="dialog">
       ${take}<small>${route.wait>delay?(route.wait-delay)+'분 여유, ':''}왕복 ${route.need}분, 출구 간 이동 제외</small>
     </button>`:''}
     ${delay?'':`<div class="cf-links">
-      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${canAsk?`<span>친구에게 물어보기 ${sign('send')}</span><small>${different?esc(plan.exit)+'번과 '+esc(other.exit)+'번 후보':esc(plan.exit)+(fixed?'번 고정':'번 후보')}</small>`:'지금 출발만 가능'}</button>
+      <button type="button" data-cf="ask" aria-haspopup="dialog" ${canAsk?'':'disabled'}>${offerLabel(options,fixed,plan.exit)}</button>
       ${links}
-    </div>
-    <div class="rt-tools">
-      <button type="button" data-cf="later" aria-pressed="false">${sign('time')} <span>${outcome}</span></button>
-      ${delayMenu}
     </div>`}
     <div class="cf-note">${origin(data)}</div>
     <details class="rt-slip" ${delay?'open':''}>
@@ -140,7 +182,7 @@ export function ticket(meta,plan,store,link,origin,fixed,links,delay=0) {
     ${delay && !elsewhere?`<button type="button" data-cf="later-walk" class="rt-ask" ${route?'aria-haspopup="dialog"':'disabled'}>${take} ${route?sign('map'):''}</button>`:''}
     </details>
     <div class="rt-basis">주문 ${plan.order}분 기준, 영업과 대기 줄은 따로 확인. 알림 없음</div>
-    ${reach && reach.firstNow?`<button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">${hint} ${sign('next')}</button>`:''}
+    ${reach && reach.firstNow?`<button type="button" class="rt-find" data-cf="reversals" aria-haspopup="dialog">전체 출구 집계 / ${hint} ${sign('next')}</button>`:''}
   </section>`
 }
 
@@ -211,7 +253,7 @@ function stationReach(data,plan,link,delay) {
     ${bar('지금 출발',firstNow)}${bar(delay+'분 뒤 출발',firstLater)}
     ${rankTable(data,plan,link,delay,true)}
     <p>갈 수 있는 거리는 편도 ${radius(0)}m${radius(0)===radius(delay)?'로 같아요.':'에서 '+radius(delay)+'m로 줄어요.'}${firstNow>firstLater?' 출구 '+(firstNow-firstLater)+'곳에서 1위 카페를 놓쳐요.':''}</p>
-    <details><summary>어떻게 셌나요?</summary>
+    <details class="rt-method"><summary>어떻게 셌나요? ${sign('drop')}</summary>
       <p>약속까지 ${plan.minutes}분에서 주문 ${plan.order}분과 여유 ${plan.spare}분을 빼요. 분당 ${plan.speed}m로 걷고 편도마다 분 단위로 올려요.</p>
       <p>출구 ${total.toLocaleString('ko-KR')}곳 중 ${emptyRoutes}곳은 등록 경로가 없어요. 같은 출구로 돌아오는 경로만 계산했어요. 답 ${firstVotes(data).length}개 중 하나라도 1위로 꼽은 브랜드면 1위로 셌어요.</p>
       <p>${delay}분 뒤 3위까지 넓히면 ${topLater}곳이에요. 2위나 3위만 가능한 ${topLater-firstLater}곳 중 ${neverFirst}곳은 처음부터 1위에 갈 수 없었고, ${switched}곳은 기다리는 사이 1위를 놓쳤어요.</p>

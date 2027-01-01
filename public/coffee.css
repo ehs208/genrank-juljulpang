@@ -40,12 +40,12 @@
 .cf-adjust,.cf-presets{display:flex;align-items:center}
 .cf-adjust{background:#e1eee7;border-radius:7px;min-width:0}
 #trip .cf-adjust button{width:44px;min-height:46px;flex:none;font-size:19px;color:var(--forest)}
-.cf-time label{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:.8125rem;color:var(--dim);line-height:1.2;font-weight:640;padding:2px 0;width:3.9em;min-width:3.9em}
+.cf-time label{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:.8125rem;color:var(--dim);line-height:1.2;font-weight:640;padding:2px 0;width:3.9em;min-width:min-content}
 .cf-value{font-size:1rem;font-weight:750;color:var(--forest);white-space:nowrap}
 #trip #cf-minutes{appearance:none;width:2.1ch;font:inherit;font-size:1.4rem;font-weight:820;background:transparent;border:none;padding:0;margin:0;text-align:center;color:inherit;caret-color:var(--forest);border-radius:0}
-#trip :is(#cf-minutes,[data-cf=later],#rt-delay){scroll-margin-block:10px}
+#trip :is(#cf-minutes,[data-cf=later],[data-wait],#rt-delay){scroll-margin-block:10px}
 #trip .cf-time label:has(#cf-minutes:focus-visible){outline-offset:0;border-radius:3px}
-#trip .cf-time #cf-minutes:focus-visible,#trip .rt-switch label:has(#rt-delay:focus-visible){outline:none}
+#trip .cf-time #cf-minutes:focus-visible{outline:none}
 .cf-presets{flex:1 0 max-content;max-width:100%;flex-wrap:wrap}
 #trip .cf-presets button{flex:1 0 auto;min-width:44px;min-height:46px;color:var(--forest);font-size:1.0625rem;font-weight:640}
 #trip .cf-presets button[aria-pressed=true]{text-decoration:underline;text-underline-offset:5px;font-weight:840}
@@ -326,7 +326,7 @@ html:has(#cf-dialog[open]){overflow:hidden}
  #cf-details{margin-top:24px;width:100%}
  .cf-location{margin-top:36px;gap:32px}
  .cf-time{margin-top:28px}
- .cf-time label{font-size:16px}
+ .cf-time label{font-size:1rem}
  .cf-ticket{padding-top:20px}
  .cf-links{margin-top:18px}
  #trip .cf-links button{min-height:57px;font-size:18px}
@@ -380,7 +380,6 @@ html:has(#cf-dialog[open]){overflow:hidden}
  .cf-location{margin-top:5px}
  .cf-location{gap:8px}
  #trip .cf-location button{font-size:17px}
- #trip .cf-time label{font-size:13px}
  .cf-ticket{padding-top:2px}
  .cf-total{font-size:30px}
  #trip .cf-ticket h2{font-size:18px}
@@ -469,7 +468,15 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .rt-local{container-type:inline-size;border-top:2px solid var(--ink);min-width:0;--stamp:6.4rem}
 .rt-guide,.rt-pair-title{display:flex;justify-content:space-between;align-items:center;gap:0 6px;flex-wrap:wrap}
 .rt-guide{font-size:1rem;line-height:1.35}
-#trip .coffee .rt-guide button{font-size:.9rem;color:var(--dim);gap:3px;letter-spacing:-.02em}
+#trip .coffee .rt-guide button{font-size:.9rem;color:var(--dim);gap:2px;letter-spacing:-.02em;flex-direction:column;align-items:end;padding-block:6px}
+#trip .coffee .rt-guide [data-cf=sample]{align-items:start;color:var(--rail)}
+.rt-guide strong{font-size:1rem;color:var(--ink)}
+.rt-guide small{font-size:.875rem;font-weight:530}
+.rt-guide [data-cf=sample] small{text-decoration:underline;text-underline-offset:3px}
+#trip .coffee .cf-extra-time{font-size:1rem;color:var(--rail);font-weight:690;text-align:left}
+#trip .coffee .rt-switch>span{color:var(--signal);font-weight:670}
+.rt-switch small{flex-basis:100%;word-break:keep-all;color:var(--dim);font-size:.9rem;line-height:1.5;font-weight:520}
+#trip .rt-board .rt-switch{padding-block:8px;gap:4px 8px}
 .rt-guide .me-icon{width:1em}
 #trip .rt-local ol{padding:0 0 10px}
 .rt-stop,.rt-last{position:relative;isolation:isolate}
@@ -493,13 +500,21 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .rt-board .cf-links{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);margin:0;gap:8px}
 #trip .rt-board .cf-links button{font-size:1rem;letter-spacing:-.02em;min-height:54px}
 #trip .rt-board .cf-links [data-cf=ask]{background:var(--rail);color:white;border:0;font-size:1.05rem;gap:2px;flex-direction:column}
-#trip .rt-board .cf-links [data-cf=ask] span{display:flex;align-items:center;gap:6px}
-#trip .rt-board .cf-links [data-cf=ask] small{color:inherit;font-weight:530}
+#trip .rt-board .cf-links [data-cf=ask]>span{display:flex;align-items:center;gap:6px}
+#trip .rt-board .cf-links [data-cf=ask] small{color:inherit;font-weight:530;font-size:.875rem;line-height:1.3;max-width:100%;text-wrap:balance}
+#trip .rt-board [data-offer]{display:inline-block;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}
 #trip .rt-board .cf-links [data-cf=ask]:disabled{background:var(--line);color:var(--ink)}
 #trip .rt-board .cf-links [data-cf=go]{flex-direction:column;gap:2px;background:transparent;color:var(--rail);border:1px solid #799c8c}
 #trip .rt-board .cf-links small{color:var(--dim)}
-#trip .rt-board .rt-tools{display:flex;justify-content:space-between;align-items:center;gap:0 8px;flex-wrap:wrap}
-#trip .rt-board .rt-tools button{color:var(--rail);font-size:1rem;letter-spacing:-.03em;min-height:50px}
+#trip .rt-board .rt-tools{display:flex;align-items:center;gap:0 4px;flex-wrap:wrap;margin:0 0 6px}
+.rt-tools b{font-size:.9375rem;letter-spacing:-.02em;margin-right:4px}
+#trip .rt-board .rt-tools button{color:var(--rail);font-size:1rem;letter-spacing:-.025em;min-height:44px;min-width:44px;flex:1 0 auto;padding-inline:4px;font-weight:650;border-bottom:2px solid var(--line)}
+#trip .rt-board .rt-tools button[aria-pressed=true]{background:#e1eee7;border-color:var(--rail);font-weight:820}
+#trip .rt-board .rt-tools .rt-select{margin-left:auto}
+#trip .coffee .rt-tools #rt-delay{font-size:.9375rem}
+@media(hover:hover){
+ #trip .rt-tools button:hover,#trip .rt-guide button:hover,#trip .cf-extra-time:hover{text-decoration:underline;text-underline-offset:4px}
+}
 .rt-pair-title{border-top:1px solid var(--ink);padding:14px 0 8px;font-weight:725}
 .rt-pair-title span{font-size:.875rem;color:var(--dim);font-weight:545}
 .rt-option{position:relative;isolation:isolate;display:flex;align-items:center;gap:4px;justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0}
@@ -545,7 +560,11 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
  #trip .rt-board .rt-tools button{min-height:44px;font-size:.9375rem}
  .rt-local{--stamp:5.65rem}
  .rt-guide{font-size:.94rem}
- #trip .coffee .rt-guide button{font-size:.875rem}
+ #trip .coffee .rt-guide button{font-size:.875rem;padding-block:4px}
+ .rt-guide small,#trip .rt-board .cf-links [data-cf=ask] small{font-size:.8125rem}
+ .rt-guide strong{font-size:.9375rem}
+ #trip .coffee .rt-tools{gap:0 2px;margin-bottom:2px}
+ #trip .coffee .rt-tools button{padding-inline:2px}
  .rt-stop:first-child :is(.rt-name,.rt-when){font-size:1.3125rem}
  .rt-name{font-size:1.125rem}
  .rt-when,.rt-path{font-size:.94rem}
@@ -691,6 +710,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .rt-live [data-rt=rescue] output{font-size:26px}
 
 #trip .rt-reach .rt-votes,#trip .rt-reach details{margin:0;padding:0;border:0}
+#trip .rt-method[open]>summary .me-icon{transform:rotate(180deg)}
 #trip .rt-reach summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0}
 #trip .rt-votes table{table-layout:fixed;width:100%;margin:7px 0 12px;border-collapse:collapse;font-size:15px;line-height:1.38}
 #trip .rt-votes :is(td,th){border-bottom:1px solid var(--line);padding:7px 0;text-align:right;font-variant-numeric:tabular-nums}
@@ -729,7 +749,7 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 .cf-initial,#trip .coffee:has(.is-later) #cf-budget{display:none}
 #trip .coffee:has(.is-later) .cf-initial{display:inline}
 #trip .rt-board.is-later .rt-switch strong{color:var(--forest);font-size:clamp(20px,5.8vw,26px);letter-spacing:-.045em}
-#trip .rt-board.is-later .rt-switch>span{white-space:nowrap}
+#trip .rt-board.is-later .rt-switch>span{word-break:keep-all;overflow-wrap:anywhere}
 #trip .rt-board .rt-basis{padding:6px 0 3px}
 #trip .coffee .rt-votes .rt-denominator{margin:6px 0}
 @media(max-height:480px) and (min-width:550px) and (max-width:859px){
@@ -752,7 +772,6 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 #trip .coffee .cf-location[data-long] [data-cf=station]{flex:1 0 100%;min-width:0}
 #trip .coffee .cf-location[data-long] [data-cf=exit]{flex:1}
 #trip .coffee .rt-source a{position:relative;z-index:2;min-height:44px;font-weight:650}
-#trip .rt-switch label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #trip .rt-board .rt-select{display:inline-flex;position:relative;align-items:center}
 #trip .rt-select .me-icon{position:absolute;right:3px;pointer-events:none;color:var(--rail)}
 #trip .rt-board #rt-delay{appearance:none;-webkit-appearance:none;border-radius:0;box-shadow:none;height:44px;background:transparent;padding:0 1.4rem 0 0;border:none;border-bottom:2px solid var(--forest);min-height:44px;color:var(--forest);font:inherit;font-size:1rem;font-weight:720;cursor:pointer}
@@ -761,11 +780,14 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
  #trip .coffee[data-coffee-home] .cf-time label{flex:none;max-width:none}
  #trip .coffee .rt-board{display:contents}
  #trip .coffee:has(.rt-board) .cf-setup{grid-column:1;grid-row:2;align-self:start}
- #trip .coffee:has(.rt-board) .rt-local{grid-column:2;grid-row:2/5;align-self:start}
- #trip .coffee:has(.rt-board) .rt-switch{grid-column:1;grid-row:3}
+ #trip .coffee:has(.rt-board) .rt-local{grid-column:2;grid-row:2/6;align-self:start}
+ #trip .coffee:has(.rt-board) .rt-switch{grid-column:1;grid-row:4}
  #trip .coffee:has(.rt-board) .rt-board :is(.cf-links,.rt-else){grid-column:1;grid-row:3;align-self:start}
- #trip .coffee:has(.rt-board) .rt-board .rt-else{grid-row:4}
- #trip .coffee:has(.rt-board) .rt-tools{grid-row:4;grid-column:1}
+ #trip .coffee:has(.rt-board) .rt-board .rt-else{grid-row:5}
+ #trip .coffee:has(.rt-board) .rt-tools{grid-row:3;grid-column:1}
+ #trip .coffee:has(.rt-board) .rt-tools b{display:none}
+ #trip .coffee:has(.rt-board) .rt-board .cf-links{grid-row:4}
+ #trip .coffee:has(.rt-board .rt-else) .rt-board .cf-note{grid-row:6}
  #trip .coffee:has(.rt-board) .rt-board>:is(.rt-pair-title,.rt-slip,.rt-basis,.rt-ask,.rt-find,.rt-compare-later){grid-column:2}
  #trip .coffee:has(.rt-board) .rt-board .cf-note{grid-column:1;grid-row:5}
  #trip .coffee .rt-board #tr-check{grid-column:1/-1}
@@ -880,7 +902,10 @@ html:not([data-trip-ready]) .coffee .cf-adjust button{display:none}
 }
 @media(max-height:480px) and (min-width:540px){
  #trip .coffee #cf-details{grid-column:1/-1;width:100%}
- #trip .rt-actions:has([data-rt=preview]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 10px}
+ #cf-dialog[open]:has(.rt-live[data-mode=make]){display:flex;flex-direction:column;overflow:hidden}
+ #cf-dialog:has(.rt-live[data-mode=make]) .cf-box{overflow:auto;overscroll-behavior:contain}
+ #cf-dialog:has(.rt-live[data-mode=make]) .cf-modal-top{flex:none}
+ #trip .rt-live[data-mode=make] .rt-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 10px}
  #trip .rt-actions .rt-post{flex:1.4 1 12rem}
  #trip .rt-live[data-mode=make] .rt-choice output{font-size:1.75rem}
  #trip .rt-live .rt-deadline{line-height:1.3}

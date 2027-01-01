@@ -1,4 +1,4 @@
-import {surprises} from './replyview.mjs'
+import {surprises,questionSource,voteBasis,offerLabel} from './replyview.mjs'
 import {replyController,replyRoute,sentReply} from './replyplay.mjs'
 import {replyBoard,replyTarget,exitAtDelay,exitSchedule} from './replytime.mjs'
 import {esc} from './article.mjs'
@@ -187,6 +187,7 @@ export function mountCoffee() {
     estimatedAt=at
     lockedEnd=end
     saveEstimate()
+    refreshOffer(true)
   }
   // A rounded-down display can leave a fraction of a minute unshown.
   // Keep the exact end without putting a future start in a link or timer.
@@ -194,6 +195,27 @@ export function mountCoffee() {
     if (!lockedEnd) return {route:plan,at:estimatedAt}
     const minutes=plan.minutes+Number(now>=estimatedAt && lockedEnd>now+plan.minutes*60000)
     return {route:minutes===plan.minutes?plan:{...plan,minutes},at:lockedEnd-minutes*60000}
+  }
+  function questionPlan(now) {
+    const {route,at}=meeting(now)
+    const store=route===plan?manual?.store:chosen()?.store
+    return {route,at,store:store??null}
+  }
+  // Only a previously confirmed meeting can lose an offer before the first copy.
+  let offerTimeout
+  function refreshOffer(reset=false) {
+    clearTimeout(offerTimeout)
+    const button=$('.rt-board [data-cf=ask]')
+    if ((!lockedEnd && !reset) || !button || active) return
+    const now=Date.now()
+    const {route,at,store}=questionPlan(now)
+    const start=lockedEnd?Math.floor(at/1000)*1000:now
+    const {options}=replyBoard(data,route,store,fixed)
+    const cutoff=o=>start+o.wait*60000
+    const available=options.filter(o=>now>=start && now<cutoff(o))
+    button.disabled=!options.some(o=>o.wait>0)
+    button.innerHTML=available.length || button.disabled?offerLabel(available,fixed,route.exit):'질문 마감 확인'
+    if (lockedEnd && available.length) offerTimeout=setTimeout(refreshOffer,Math.min(...available.map(cutoff))-now)
   }
   // Compare a first edit with this visit's starting budget. A stored choice
   // always takes precedence as the baseline, never as today's input.
@@ -222,6 +244,15 @@ export function mountCoffee() {
     views.innerHTML=coffeePage(meta,plan,result,manual,invite,fixed)
     modal=$('#cf-dialog')
     placeStatus()
+    modal.addEventListener('toggle',event=>{
+      const panel=event.target
+      if (!panel.open || !panel.matches('.rt-method')) return
+      const summary=panel.querySelector('summary')
+      const bottom=panel.querySelector('p').getBoundingClientRect().bottom
+      const below=bottom-modal.getBoundingClientRect().bottom+12
+      const above=summary.getBoundingClientRect().top-modal.querySelector('.cf-modal-top').getBoundingClientRect().bottom
+      if (below>0) modal.scrollTop+=Math.min(below,above)
+    },true)
     modal.addEventListener('cancel',event=>{
       if (!picker) return
       event.preventDefault()
@@ -396,6 +427,7 @@ export function mountCoffee() {
       currentWeek()
       estimate()
     }
+    $('.cf-time').style.paddingTop=''
     picker=null
     requests.reset()
     if (modal.open) modal.close()
@@ -437,7 +469,7 @@ export function mountCoffee() {
     if (comparing && $('.rt-slip')) $('.rt-slip').open=true
     if (expanded && $('.cf-journey')) $('.cf-journey').open=true
     const board=!!$('#cf-result .rt-board:not(.rt-short)')
-    if (kind==='flip' && board) $('[data-cf=later] span').textContent='2분 더 기다린다면?'
+    if (kind==='flip' && board) $('[data-cf=later] span').textContent='2분 더'
     if (kind==='save_use' || kind==='flip' || changedPlace || !!$('[data-cf=fixed-exit]')!==(board||fixed))
       $('#cf-location').innerHTML=placeButtons(plan,fixed,board || fixed)
     savedLabel()
@@ -496,7 +528,7 @@ export function mountCoffee() {
         <span>${action}</span><small>${label}, 알림 없이 시간 재기</small>
       </button>`:''
     previewWalk={row,next,request}
-    const hint=button && !active?'<span class="cf-down">아래에서 시간 재기 ↓</span>':''
+    const hint='<span class="cf-down">아래에 약도'+(button && !active?'와 시간 재기':'')+' '+sign('drop')+'</span>'
     open(title,`<p>${info}${hint}</p>`+directions(next,row,data,!!routes,second,button))
     if (request) {requests.tick();emit('sent_route')}
     emit('walk')
@@ -713,15 +745,16 @@ export function mountCoffee() {
     button.setAttribute('aria-label',label+', 출구와 단골 저장')
     const quick=$('[data-cf=usual]')
     if (!quick) return
+    refreshOffer()
     const saved=entries.find(entry=>sameDoor(entry.plan,plan))
     quick.hidden=!!invite || !!saved && snapshotKey(saved)===snapshotKey({plan,store:storeToSave(),fixed})
-    quick.querySelector('span').textContent=saved?'평소 '+saved.plan.minutes+'분 복원':'평소 '+plan.minutes+'분 저장'
+    quick.querySelector('span').textContent=saved?'평소 '+saved.plan.minutes+'분 복원':plan.minutes+'분 저장'
     quick.setAttribute('aria-label',placeName(plan)+' '+quick.querySelector('span').textContent)
     clearComparison()
     if (active || $('.cf-running')) return
     const comparison=$('.cf-shift')
     const heading=$('.cf-setup h1')
-    heading.textContent=coffeeQuestion(!!$('.rt-board:not(.rt-short)'))
+    heading.textContent=coffeeQuestion(data,plan,!!$('.rt-board:not(.rt-short)'),manual?.store,previewDelay())
     const weekly=$('.rt-new')
     if (weekly) weekly.hidden=false
     const short=$('.cf-ticket[data-fit=false] .cf-outcome')
@@ -1096,7 +1129,7 @@ export function mountCoffee() {
   if (reply) requests.receive(data,reply)
   if (active) emit('resume')
   else if (last) emit('revisit')
-  const boardChanged=()=>{if (active) updateClock();requests.refresh()}
+  const boardChanged=()=>{if (active) updateClock();refreshOffer();requests.refresh()}
   window.addEventListener('pageshow',readExisting)
   document.addEventListener('visibilitychange',boardChanged)
   window.addEventListener('storage',event=>{
@@ -1154,6 +1187,7 @@ export function mountCoffee() {
         }
         if (old.delay!==previewDelay()) previewReply(old.delay)
         ;({estimatedAt,lockedEnd,sharedBudget,changed}=old)
+        refreshOffer()
         notify(old.notice)
         try {
           history.replaceState(old.state,'',old.href)
@@ -1243,16 +1277,16 @@ export function mountCoffee() {
     const {cf,station,exit,minutes,store,plan:encoded}=b.dataset
     if (b.dataset.rt) {requests.press(b);return}
     switch(cf) {
-      case 'later': {
-        const later=b.getAttribute('aria-pressed')!=='true'
-        previewReply(later?2:0)
-        const target=$('[data-cf=later]') || $('#cf-minutes')
+      case 'wait':case 'later': {
+        const wait=Number(b.dataset.wait || 0)
+        previewReply(wait)
+        const target=$('.rt-tools [data-wait="'+wait+'"]') || $('[data-cf=later]') || $('#cf-minutes')
         window.scrollTo(0,0)
         target.focus({preventScroll:true})
         target.scrollIntoView({block:'nearest'})
         if ($('.rt-board')) announceDelay()
         else announceChoice()
-        if (later) emit('ask_preview')
+        if (wait) emit('ask_preview')
         break
       }
       case 'apply-delay': {
@@ -1292,12 +1326,14 @@ export function mountCoffee() {
         if (active) {showClock(true);break}
         if (reply && !changed) requests.receive(data,reply)
         else {
-          const {route,at}=meeting(Date.now())
-          const store=route===plan?manual?.store:chosen()?.store
-          requests.ask(data,route,store??null,fixed,at,!!lockedEnd)
+          const {route,at,store}=questionPlan(Date.now())
+          requests.ask(data,route,store,fixed,at,!!lockedEnd)
         }
         break
       case 'read-reply':requests.receive(data,reply);break
+      case 'sample':
+        open('어떤 답을 비교했나요?',questionSource(data)+voteBasis(data))
+        break
       case 'reversals':
         open('답장을 '+(previewDelay()||2)+'분 기다리면',surprises(data,plan,brandLink,previewDelay()||2))
         emit('reversals')
@@ -1349,7 +1385,16 @@ export function mountCoffee() {
         break
       }
       case 'other':apply({...plan,exit},'other');break
-      case 'less': case 'more':apply({...plan,minutes:plan.minutes+(cf==='less'?-1:1)},'time');break
+      case 'less': case 'more': {
+        // A shorter heading or one fewer exit control must not put a
+        // preset under a finger that's still adjusting the minutes.
+        const top=b.getBoundingClientRect().top
+        apply({...plan,minutes:plan.minutes+(cf==='less'?-1:1)},'time')
+        const moved=b.getBoundingClientRect().top-top
+        if (moved<0) $('.cf-time').style.paddingTop=-moved+'px'
+        else if (moved>0) window.scrollBy(0,moved)
+        break
+      }
       case 'preset': case 'set':apply({...plan,minutes:Number(minutes)},'time');break
       case 'tune':tune();break
       case 'apply':apply({...plan,order:Number($('#cf-order').value),spare:Number($('#cf-spare').value),speed:Number($('#cf-speed').value)},'tune');break

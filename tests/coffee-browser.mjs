@@ -130,7 +130,8 @@ async function usualExit(meta) {
       return b?.height && b.bottom<=d.getBoundingClientRect().bottom && b.top>=0
     })),'Show the start action or a visible cue on a small phone')
     await hit(p,'close')
-    assert.match(await text(p,q('later')),/2분 뒤[^]*메가커피/)
+    assert.match(await text(p,'.cf-setup h1'),/답장이 2분 뒤면 메가커피/)
+    assert.match(await text(p,q('later')),/2분 뒤/)
     assert.equal(await cache(),null)
     await touch(p,'[data-minutes="10"]')
     assert.match(await text(p,'.cf-setup'),/12분[^]*컴포즈커피[^]*1분 부족/)
@@ -192,6 +193,56 @@ async function usualExit(meta) {
     await quick.tap()
     assert.match(await text(p,'#cf-notice'),/저장 공간/)
     assert.equal(await cache(),stored)
+  } finally {await p.context().close()}
+}
+
+async function minuteTargets() {
+  const p=await phone()
+  const failures=[]
+  try {
+    for (const [width,height,scale] of [[568,320,200],[550,320,200],[667,375,200],
+      [320,568,200],[390,844,200],[320,568,100],[568,320,100],[1440,900,100]]) {
+      await size(p,[width,height])
+      await p.goto('about:blank')
+      await p.goto(url)
+      await ready(p)
+      await p.evaluate(async n=>{
+        document.documentElement.style.fontSize=n+'%'
+        await document.fonts.ready
+        document.querySelector('.cf-adjust').scrollIntoView({block:'center'})
+      },scale)
+      const field=p.locator('#cf-minutes')
+      const first=Number(await field.inputValue())
+      for (const [key,delta] of [['less',-1],['more',1]]) {
+        const control=p.locator(q(key))
+        const bounds=await control.boundingBox()
+        const y=bounds.y+bounds.height/2
+        const info={width,height,scale,key}
+        for (const target of [control,field]) {
+          const hits=await target.evaluate(el=>{
+            const r=el.getBoundingClientRect()
+            return [.05,.2,.5,.8,.95].every(n=>
+              el.contains(document.elementFromPoint(r.left+n*r.width,r.top+r.height/2)))
+          })
+          if (!hits) failures.push({...info,covered:target===field?'minutes':key})
+        }
+        // The same touch coordinates must keep changing the budget even
+        // when an offer disappears and the heading changes its line count.
+        const before=Number(await field.inputValue())
+        for (let i=1;i<=5;i++) {
+          const x=bounds.x+bounds.width*(i===1?(delta<0?.85:.15):.5)
+          await p.touchscreen.tap(x,y)
+          const actual=Number(await field.inputValue())
+          if (actual!==before+i*delta) {
+            failures.push({...info,tap:i,actual,expected:before+i*delta})
+            break
+          }
+        }
+      }
+      if (Number(await field.inputValue())!==first) failures.push({width,height,scale,first})
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+    }
+    assert.deepEqual(failures,[])
   } finally {await p.context().close()}
 }
 
@@ -869,7 +920,7 @@ async function resilience() {
         overflow:document.documentElement.scrollWidth-innerWidth}
     })
     assert.ok(await p.locator(q('usual')).isVisible(),state)
-    assert.match(await text(p,q('usual')),/평소 [0-9]+분 저장/)
+    assert.match(await text(p,q('usual')),/^[0-9]+분 저장$/)
     assert.equal(header.brand,1,state)
     assert.equal(header.status,1,state)
     assert.ok(header.save && header.overflow<=1,state)
@@ -972,6 +1023,7 @@ try {
   await ready(p)
   const meta=await board(p),d=meta.current,plan=initialBreak()
   assert.match(await p.title(),/커피 사 오려면 언제 나갈까\?/)
+  await minuteTargets()
   await usualExit(meta)
   await firstDocument(d)
   await minuteKeyboard()
