@@ -15,18 +15,23 @@ const data=coffeeWeek(sample)
 const brand=b=>({...question,kind:'brand',path:'brand/cafe/'+b.id+'/',item:b})
 const labels=page=>coffeeLines(page.meeting).map(line=>line.text)
 
-test('공개 예시는 첫 두 선택지의 답장 기한을 따르고 개인 링크의 시각과 조건을 받지 않는다',()=>{
+test('공개 예시는 주문 구간과 답장 기한을 구별하고 개인 링크의 시각과 조건을 받지 않는다',()=>{
   const p=homeBreak()
   const {options}=replyBoard(data,p)
   const page=meetingPage(sample,home)
   assert.equal(page.title,'커피 사 오려면 언제 나갈까? | 행선지')
   assert.match(page.description,/경복궁역 약속까지 12분.*1번 컴포즈커피 1분 안에 답장.*4번 빽다방 5분 안에 답장/)
   assert.match(page.description,/1번 메가커피 3분까지 출발.*출구 간 이동 제외/)
-  assert.ok(labels(page).includes('1번 메가커피 3분까지 출발'))
+  assert.match(page.description,/주문 4분까지 컴포즈커피, 5~6분은 메가커피/)
+  assert.deepEqual(labels(page).slice(0,4),['약속 전 커피','주문 몇 분까지?','경복궁역 약속까지 12분','1번 출구에서 왕복'])
+  assert.deepEqual(labels(page).slice(4),['컴포즈커피','1~4분','메가커피','5~6분','친구 답장은 바로 올 때'])
+  const fallback=structuredClone(page)
+  fallback.meeting.orders=[]
+  assert.ok(labels(fallback).includes('1번 메가커피 3분까지 출발'))
   assert.deepEqual(page.meeting.options,options.map(o=>({
     name:chainName(o.brand.name),exit:o.exit,need:o.need,wait:p.minutes-o.need
   })))
-  assert.deepEqual(labels(page).slice(4),['1번 컴포즈커피','1분','안에 답장','4번 빽다방','5분','안에 답장','출구 간 이동 제외'])
+  assert.deepEqual(labels(fallback).slice(4),['1번 컴포즈커피','1분','안에 답장','4번 빽다방','5분','안에 답장','출구 간 이동 제외'])
   const plan={...p,minutes:34}
   const hash=replyHash(data,plan,1798701234567)
   assert.ok(hash)
@@ -94,7 +99,7 @@ test('홈, 카페 질문, 먹거리와 커피, 각 브랜드의 제목과 설명
     }
   }
   const changed=structuredClone(pages[0])
-  changed.meeting.options[1].wait--
+  changed.meeting.orders[1].until--
   assert.notDeepEqual(pixels(changed),seen[0])
   assert.notDeepEqual(pixels(pages[0],'2026-12-20'),seen[0])
 })

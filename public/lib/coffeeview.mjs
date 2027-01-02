@@ -50,7 +50,9 @@ export function cfHead(meta,plan,asking=false,fixed=false) {
     </nav>`:
     meta.landing.kind==='question'?`<p class="cf-kicker">${esc(meta.current.question)}</p>`:''
   return `${lead}
+    ${meta.landing.kind==='home'?`<div class="cf-heading">${street(plan.exit,0,'heading')}`:''}
     <h1>${unavailable?esc(chainName(focus.name))+' 추천 순위':label}</h1>
+    ${meta.landing.kind==='home'?'</div>':''}
     <div id="cf-location">${placeButtons(plan,fixed,asking || fixed)}<noscript><strong>${placeName(plan)}</strong></noscript></div>
     <div class="cf-time">
       <div class="cf-adjust">

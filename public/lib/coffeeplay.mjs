@@ -1,6 +1,6 @@
 import {surprises,questionSource,voteBasis,voteReach,offerLabel,homeDecision,decisionCard,decisionCutoff,decisionShortage} from './replyview.mjs'
 import {replyController,replyRoute,sentReply} from './replyplay.mjs'
-import {replyBoard,replyTarget,exitAtDelay,exitSchedule} from './replytime.mjs'
+import {replyBoard,replyTarget,exitAtDelay,exitSchedule,orderWindows,orderImpact} from './replytime.mjs'
 import {esc} from './article.mjs'
 import {stations,stationIndex,stationName,linesAt} from './rail.mjs'
 import {sample} from './coffeesample.mjs'
@@ -272,7 +272,7 @@ export function mountCoffee() {
       const current=outcome.step?.item || outcome.alternate
       const decision=board.querySelector('[data-decision-store]')
       const store=String(current?.store??''), exit=current?.exit??''
-      if (decision.dataset.decisionStore!==store || decision.dataset.decisionExit!==exit) {
+      if (decision.dataset.decisionStore!==store || decision.dataset.decisionExit!==exit || decision.querySelector('[data-extended]')) {
         const focused=decision.contains(document.activeElement)?document.activeElement:null
         decision.dataset.decisionStore=store
         decision.dataset.decisionExit=exit
@@ -300,7 +300,7 @@ export function mountCoffee() {
         const first=rows.find(o=>o.wait>=n && left>=o.need*60000)
         const hint=button.querySelector('[data-wait-shop]')
         if (hint) hint.hidden=!first || first.brand.id===best?.brand.id
-        button.setAttribute('aria-label','친구 답장 '+(n?n+'분 뒤':'지금')+', '+(first?branchName(first):'이 출구에서 시간 부족'))
+        button.setAttribute('aria-label','친구 답장 '+(n?n+'분 뒤':'지금')+', '+(first?branchName(first):'AI 3위 안에서 시간 부족'))
       }
       const alternate=board.querySelector('.rt-local [data-cf=other-route]')
       if (alternate) {
@@ -383,6 +383,11 @@ export function mountCoffee() {
   function placeStatus() {
     const controls=$('#cf-wait-controls')
     const tools=$('#cf-result .rt-tools')
+    const sign=$('.cf-heading [data-exit-sign]')
+    if (sign) {
+      sign.textContent=plan.exit
+      sign.setAttribute('font-size',String(plan.exit).length>2?'21':'30')
+    }
     if (tools) controls.replaceChildren(tools)
     else if (!$('.rt-decision')) controls.replaceChildren()
     // Keep the retry and recovery messages below the buttons as the feed changes.
@@ -476,6 +481,8 @@ export function mountCoffee() {
     stopDialog()
     clearViewport?.()
     if (!modal.open) origin=document.activeElement
+    modal.onscroll=null
+    modal.classList.remove('cf-scrolled')
     modal.innerHTML=`<div class="cf-modal-top"><h2 id="cf-dialog-name">${esc(name)}</h2>
       <button type="button" data-cf="close" aria-label="닫기">${sign('close')}</button></div>
       <div class="cf-box">${html}</div>`
@@ -550,6 +557,14 @@ export function mountCoffee() {
           <button type="button" data-cf="later" aria-pressed="true"><span>지금 보기</span></button>
         </div><p>${status}</p>${useRemaining}<div class="cf-note">${source(data)}</div></section>`)
       return
+    }
+    const adjust=board.querySelector('.rt-adjust')
+    if (adjust && delay && !manual && !lockedEnd && !active && !sharedBudget) {
+      const extra=furtherChoice(data,{...plan,minutes:plan.minutes-delay})
+      if (extra) {
+        adjust.dataset.extended='true'
+        adjust.innerHTML=`주문 ${plan.order}분, ${extra.brand.ranks[0].rank}위 ${esc(chainName(extra.brand.name))} ${extra.need}분 보기 ${sign('drop')}`
+      }
     }
     if (delay && useRemaining) board.querySelector('.rt-preview-note').insertAdjacentHTML('beforebegin',useRemaining)
   }
@@ -676,8 +691,7 @@ export function mountCoffee() {
   // A map is a preview. Only the explicit start button applies its branch
   // and time budget. A live request always keeps the time on the actual link.
   let previewWalk=null
-  function openRoute(row,delay=0,request=null,changeAt=0) {
-    const from=request?.plan || plan
+  function openRoute(row,delay=0,request=null,changeAt=0,from=request?.plan || plan) {
     const minutes=from.minutes-delay
     const next={...from,exit:row.exit,minutes}
     const name=esc(chainName(row.brand.name))
@@ -927,12 +941,69 @@ export function mountCoffee() {
     }
   }
 
+  function orderGuide() {
+    // Keep an explicit branch, a running clock or a confirmed deadline.
+    // These views already have dedicated recalculation and conflict checks.
+    if (manual || lockedEnd || active || invite || focus || sharedBudget) return tune()
+    const delay=previewDelay()
+    const steps=orderWindows(data,plan,delay)
+    const left=plan.minutes-delay
+    if (!steps.length && !furtherChoice(data,{...plan,minutes:left,order:1})) return tune()
+    const rows=steps.map(({from,until,row},i)=>{
+      const range=from===until?from:from+'~'+until
+      const value=i?from:until
+      return `<div class="cf-window">
+        <button type="button" data-cf="order-set" data-minutes="${value}" data-start="${from}" data-end="${until}"
+          aria-label="${range}분 ${esc(branchName(row))}, 주문 ${value}분으로 보기">
+          <span>${range}분</span> ${esc(branchName(row))}
+        </button>${brandLink(row.brand,'원문')}
+      </div>`
+    }).join('')
+    const limit=steps.at(-1)?.until || 0
+    open('주문에 몇 분 걸릴까요?',`<div class="cf-orders">
+      <div class="cf-thresholds">
+      <p>${placeName(plan)}${delay?', 답장 '+delay+'분 뒤':''}, ${left}분 남았을 때</p>
+      ${rows}
+      ${limit<20?`<p class="cf-limit">${limit+1}분부터는 AI 3위 안에 후보가 없어요.</p>`:''}
+      </div>
+      ${select(plan,'order','줄 서서 받기까지',minutes(1,20))}
+      <button type="button" data-cf="order-apply" class="cf-main"></button>
+      <div class="cf-impact" role="status"></div>
+      ${source(data)}</div>`)
+    const field=$('#cf-order')
+    const update=()=>{
+      const order=Number(field.value)
+      const step=steps.find(s=>s.until>=order)
+      for (const button of modal.querySelectorAll('[data-cf=order-set]'))
+        button.setAttribute('aria-pressed',String(order>=Number(button.dataset.start) && order<=Number(button.dataset.end)))
+      const confirm=$('[data-cf=order-apply]')
+      const trial={...plan,minutes:left,order}
+      const extra=!step && furtherChoice(data,trial)
+      confirm.disabled=!step && !extra
+      confirm.dataset.extra=extra?'true':'false'
+      confirm.textContent=step?order+'분으로 '+chainName(step.row.brand.name)+' 보기':
+        extra?extra.brand.ranks[0].rank+'위 '+chainName(extra.brand.name)+' 왕복 '+extra.need+'분 보기':
+        '6위까지 봐도 시간이 부족해요'
+      const other=order!==plan.order?order:order<=18?order+2:order-2
+      const {shorter,longer,possible,changed,lost,recovered}=orderImpact(data,plan,delay,other)
+      const recovery=recovered.length?`<details><summary>6위까지 보면 ${recovered.length}곳은 다시 가능 ${sign('drop')}</summary>
+        <p>주문 ${longer}분, 여유 ${plan.spare}분, 분당 ${plan.speed}m 기준</p>
+        <ul>${recovered.map(({station,exit,row})=>`<li>${esc(placeName({station,exit}))}<br>${row.brand.ranks[0].rank}위 ${esc(branchName(row))} 왕복 ${row.need}분 ${brandLink(row.brand,'원문')}</li>`).join('')}</ul>
+        ${source(data)}</details>`:''
+      $('.cf-impact').innerHTML=`<strong>${left}분 안에 왕복, 주문 ${shorter}분 → ${longer}분</strong>
+        <p>AI 3위 안에서 갈 수 있던 출구 ${possible.toLocaleString('ko-KR')}곳 중 ${changed}곳은 추천이 바뀌고 ${lost}곳은 후보가 사라져요.</p>${recovery}`
+    }
+    field.addEventListener('change',update)
+    update()
+  }
+
   function tune() {
     const shown=$('[data-decision-store]')
     const exit=shown?.dataset.decisionExit || plan.exit
     const row=shown?shown.dataset.decisionStore && selectedCafe(data,{...plan,exit},Number(shown.dataset.decisionStore)):chosen()
     const detail=row?`<p>${esc(exit)}번 걷기 ${2*row.walk}분 + 주문 ${plan.order}분 + 여유 ${plan.spare}분 = ${row.need}분</p>`:''
-    open('시간을 어떻게 잡을까요?',`${detail}${select(plan,'order','주문하고 받기',minutes(1,20))}
+    const pinned=manual?`<p>직접 고른 ${esc(branchName(manual))}에서 다시 계산해요.</p>`:''
+    open('시간을 어떻게 잡을까요?',`${pinned}${detail}${select(plan,'order','주문하고 받기',minutes(1,20))}
       ${select(plan,'spare','여유 시간',minutes(0,10))}
       ${select(plan,'speed','걷는 속도',[[60,'분당 60m'],[75,'분당 75m'],[90,'분당 90m']])}
       <p>걸음은 편도마다 분 단위로 올려요. 대기 줄과 신호에 맞춰 넉넉히 잡으세요.</p>
@@ -940,12 +1011,17 @@ export function mountCoffee() {
     emit('settings')
   }
   const snapshotKey=saveCoffeeChoice
+  // A route below third place is an explicit alternative, never a silent
+  // replacement for a pinned shop. List its rank wherever we preview it.
+  function savedShop(week,p,store,only='') {
+    if (!week) return null
+    if (store!=null) return selectedCafe(week,p,store,only)
+    const result=outAndBack(week,p,only)
+    return result.pick || furtherChoice(week,p,result)
+  }
+  const extraRank=x=>x && !x.brand.top?x.brand.ranks[0].rank+'위까지 보면 ':''
   function savedPreview({plan:p,store}) {
-    const weekly=w=>{
-      if (!w) return null
-      if (store!==null) return selectedCafe(w,p,store,focus)
-      return outAndBack(w,p,focus).pick
-    }
+    const weekly=w=>savedShop(w,p,store,focus)
     const old=weekly(meta.previous),now=weekly(data)
     return {old,now,change:meta.previous && old?.store!==now?.store}
   }
@@ -965,7 +1041,9 @@ export function mountCoffee() {
     if (!quick) return
     const saved=entries.find(entry=>sameDoor(entry.plan,plan))
     quick.hidden=!!invite || !!saved && snapshotKey(saved)===snapshotKey({plan,store:storeToSave(),fixed})
-    quick.querySelector('span').textContent=saved?'평소 '+saved.plan.minutes+'분 복원':plan.minutes+'분 저장'
+    const restoreLabel=saved && saved.plan.order!==plan.order && saved.plan.minutes===plan.minutes?
+      '주문 '+saved.plan.order+'분 복원':saved?'평소 '+saved.plan.minutes+'분 복원':plan.minutes+'분 저장'
+    quick.querySelector('span').textContent=restoreLabel
     quick.setAttribute('aria-label',placeName(plan)+' '+quick.querySelector('span').textContent)
     clearComparison()
     if (active || $('.cf-running')) return
@@ -1006,13 +1084,13 @@ export function mountCoffee() {
   const storeToSave=()=>manual?.store ?? (focus?chosen()?.store:null) ?? null
   function savedPlaces() {
     const entries=listSaved()
-    const shown=(x,w)=>`<div><time datetime="${w.week}">${w.week}</time> ${x?brandLink(x.brand)+' '+esc(x.shop[1]||x.shop[2])+' '+x.need+'분'+(x.fits?'':' (시간 부족)'):'후보 없음'}</div>`
+    const shown=(x,w)=>`<div><time datetime="${w.week}">${w.week}</time> ${x?extraRank(x)+brandLink(x.brand)+' '+esc(x.shop[1]||x.shop[2])+' '+x.need+'분'+(x.fits?'':' (시간 부족)'):'후보 없음'}</div>`
     const rows=entries.map((entry,i)=>{
       const {plan:p}=entry
       const {old,now,change}=savedPreview(entry)
       const encoded=snapshotKey(entry)
       return `<div class="cf-saved">
-        <button type="button" data-cf="recall" data-plan="${encoded}">${placeName(p)}${entry.fixed?'만':''}<br>${p.minutes}분${i===0?' (첫 화면)':''} ${sign('next')}</button>
+        <button type="button" data-cf="recall" data-plan="${encoded}">${placeName(p)}${entry.fixed?'만':''}<br>${p.minutes}분${p.order!==3?', 주문 '+p.order+'분':''}${i===0?' (첫 화면)':''} ${sign('next')}</button>
         <button type="button" data-cf="forget" data-plan="${encoded}" aria-label="${placeName(p)} 지우기">지우기</button>
         <div class="cf-recent">${change?shown(old,meta.previous):''}${shown(now,data)}</div>
       </div>`
@@ -1027,7 +1105,7 @@ export function mountCoffee() {
     const preview=other?`<p class="cf-late-example">${rushed.minutes}분만 남는 날엔 ${other.exit || plan.exit}번에서 ${brandLink(other.brand)} ${other.need}분${other.exit?'<small>출구 간 이동 시간 제외</small>':''}</p>`:''
     open('내 출구',`<p>다시 열면 맨 위 출구부터 보여요.</p>
      ${rows}${focus?'<p>지금은 이 브랜드만 찾아요. 첫 화면은 모든 브랜드를 비교해요.</p>':''}
-     <p>${placeName(plan)}${fixed?'만':''}, ${plan.minutes}분<br>${name}</p>
+     <p>${placeName(plan)}${fixed?'만':''}, ${plan.minutes}분, 주문 ${plan.order}분<br>${name}</p>
      ${entries.length>=5 && !present?'<p>다섯 개까지 저장할 수 있어요. 먼저 한 곳을 지워 주세요.</p>':buttons('save',present?'지금 조건으로 바꿔 저장':'첫 화면으로 저장','cf-main')}
      ${regular}${preview}
      <p id="cf-save-status" role="status"></p>${source(data)}`)
@@ -1125,6 +1203,11 @@ export function mountCoffee() {
     if (!active) return
     const now=Date.now()
     const {timer,pick}=active
+    const adjust=$('.rt-adjust[data-extended]')
+    if (adjust) {
+      delete adjust.dataset.extended
+      adjust.textContent='주문 '+plan.order+'분 바꾸기'
+    }
     const {stage,label}=remaining(timer,now)
     const before=stage==='buy'
     const text=before?'가게에서 나설 때까지':stage==='return'?'출구로 돌아가세요':'약속 시각이 됐어요'
@@ -1159,6 +1242,17 @@ export function mountCoffee() {
     counter.textContent=label
     $('#cf-stage').textContent=text
     $('#cf-leave').hidden=!before
+    const record=$('#cf-record')
+    const reset=$('[data-cf=queue-reset]')
+    if (reset) reset.hidden=!before
+    if ($('[data-cf=queue-start]')) record.hidden=!before
+    const summary=$('#cf-now')
+    if (summary) setText(summary,text+' '+label+' / 약속 '+clock(timer.end))
+    const ending=$('#cf-record-until')
+    if (ending && active.orderStart!=null)
+      setText(ending,clock(Math.min(timer.end+300000,active.orderStart+1200000)))
+    if (active.orderStart!=null && active.orderEnd==null)
+      setText($('#cf-elapsed'),timeLeft(now-active.orderStart))
     const conflict=$('#cf-conflict')
     if (conflict) conflict.hidden=stage==='over'
     $('#cf-return').textContent=before?'약속 '+clock(timer.end)+', 돌아오는 길에 '+(pick.walk+timer.plan.spare)+'분을 남겨요.':
@@ -1176,6 +1270,95 @@ export function mountCoffee() {
     }
   }
   let rawClock=null
+  // Keep taps in this tab and on this one walk. The only value that can
+  // survive the walk is the whole-minute allowance explicitly saved below.
+  function orderRecord() {
+    const box=$('#cf-record')
+    if (!box || !active) return
+    const {timer,orderStart,orderEnd,data:week}=active
+    const cutoff=`<small>${clock(timer.end+300000)}에 미저장 기록이 사라져요.</small>`
+    if (orderStart==null) {
+      box.innerHTML=buttons('queue-start','줄 서기 시작')+'<small>주문 시간을 이 탭에서 재요.</small>'
+      return
+    }
+    if (orderEnd==null) {
+      box.innerHTML=buttons('queue-end','커피 받았어요')+'<small>줄 선 시간 <span id="cf-elapsed"></span>. <span id="cf-record-until"></span>까지 재요.<br>새로고침하면 측정이 사라져요.</small>'
+      return
+    }
+    const elapsed=orderEnd-orderStart
+    const order=Math.ceil(elapsed/60000)
+    if (elapsed<1000 || order>20) {
+      box.innerHTML='<p>1초부터 20분까지 잴 수 있어요.</p>'+buttons('queue-reset','다시 재기')
+      return
+    }
+    const saved=listSaved().find(x=>sameDoor(x.plan,timer.plan))
+    const setting={plan:{...(saved?.plan || timer.plan),order},store:saved?.store??null,
+      fixed:saved?.fixed??(sessionOnly?active.fixed:get(scopeKey)===scopeOf(timer))}
+    const next=setting.plan
+    const row=savedShop(week,next,setting.store)
+    const result=row?.fits?extraRank(row)+branchLink(row)+' 왕복 '+row.need+'분':
+      setting.store!=null?'단골까지 시간 부족':'AI 6위 안에 후보 없음'
+    const scope=setting.store!=null?'단골 유지':'모든 후보에 적용'
+    box.innerHTML=`<p>줄 서서 받기까지 <b>${timeLeft(Math.ceil(elapsed/1000)*1000)}</b></p>
+      <p>${placeName(next)}에서 ${next.minutes}분 남으면<br>${result}</p>
+      ${buttons('queue-save','다음부터 주문 '+order+'분으로 저장')}
+      <small>${scope}. 이 기기의 첫 출구로 저장해요.</small>
+      <span id="cf-save-feedback" role="status"></span>
+      ${buttons('queue-reset','다시 재기')}${cutoff}`
+    active.setting=setting
+    active.previousChoice=saved?snapshotKey(saved):null
+  }
+  function measureOrder(key) {
+    if (!active || !$('#cf-record')) return
+    if (!sessionOnly && rawClock!==get(timerKey)) {readExisting();return}
+    const now=Date.now()
+    updateClock()
+    if (!active || key==='queue-reset' && now>=active.timer.turn) return
+    if (key==='queue-save') {
+      const {setting,previousChoice}=active
+      if (!setting) return
+      const entries=listSaved()
+      const current=entries.find(x=>sameDoor(x.plan,setting.plan))
+      const next=entries.filter(x=>x!==current)
+      const box=$('#cf-record')
+      if (previousChoice!==(current?snapshotKey(current):null)) {
+        orderRecord()
+        updateClock()
+        $('#cf-save-feedback').textContent='다른 창에서 조건이 바뀌었어요. 다시 확인해 주세요.'
+      } else if (next.length>=5 || !put(savedKey,JSON.stringify([snapshotKey(setting),...next.map(snapshotKey)]))) {
+        $('#cf-save-feedback').textContent=next.length>=5?'내 출구가 다섯 곳 찼어요. 한 곳을 지운 뒤 다시 저장하세요.':'이 기기에 저장할 수 없어요. 주문 시간을 기억해 두세요.'
+      } else {
+        box.textContent='주문 '+setting.plan.order+'분으로 저장했어요. 현재 시계는 그대로예요. 다음 약속은 내 출구에서 열 수 있어요.'
+        active.savedOrder=box.textContent
+        offerNextVisit()
+        savedLabel()
+      }
+      return
+    }
+    if (key==='queue-start') {
+      if (now<active.timer.start || now>=active.timer.turn) {updateClock();return}
+      active.orderStart=now
+    } else if (key==='queue-end') {
+      if (active.orderStart==null) return
+      active.orderEnd=now
+    } else {
+      delete active.orderStart
+      delete active.orderEnd
+      delete active.setting
+    }
+    orderRecord()
+    updateClock()
+    $('#cf-record button:not([hidden])')?.focus({preventScroll:true})
+    // Return instructions stay ahead of a future preference.
+    if (key==='queue-end' || key==='queue-reset') modal.scrollTop=0
+  }
+  function offerNextVisit() {
+    const button=$('#cf-dialog [data-cf=stop]')
+    if (button && active?.savedOrder && sameWalk() && !focus && meta.landing.kind==='home') {
+      button.textContent='끝내고 주문 '+active.setting.plan.order+'분 적용'
+      button.dataset.nextVisit='true'
+    }
+  }
   function showClock(already=false) {
     if (!active) return
     const {timer,pick,data:d}=active
@@ -1187,9 +1370,20 @@ export function mountCoffee() {
       <b>${branchLink(pick)}</b>
       <p id="cf-leave">${clock(timer.turn)}에 가게에서 나와요.</p>
       <p id="cf-return"></p>
+      <div id="cf-record"></div>
       <div>${storeMap(pick,'지도 열기')} ${buttons('stop','타이머 끝내기')}</div>
       <small>${sessionOnly?'이 탭을 닫거나 새로고침하면 타이머가 사라져요. ':''}이 화면에서만 시간을 보여 줘요. 소리나 잠금 화면 알림은 없어요.</small>
       ${source(d)}</div>`)
+    const summary=document.createElement('span')
+    summary.id='cf-now'
+    summary.setAttribute('aria-hidden','true')
+    $('#cf-dialog-name').after(summary)
+    modal.onscroll=()=>modal.classList.toggle('cf-scrolled',modal.scrollTop>105)
+    if (active.savedOrder) {
+      $('#cf-record').textContent=active.savedOrder
+      offerNextVisit()
+    }
+    else orderRecord()
     updateClock()
   }
   function resumeClock(openNow=false) {
@@ -1254,7 +1448,7 @@ export function mountCoffee() {
     rawClock=JSON.stringify(timer)
     sessionOnly=!put(timerKey,rawClock)
     if (!sessionOnly) put(scopeKey,fixed?scopeOf(timer):null)
-    active={pick,data,timer}
+    active={pick,data,timer,fixed}
   }
   function forgetClock() {
     if (sessionOnly || rawClock!==get(timerKey)) return
@@ -1535,6 +1729,9 @@ export function mountCoffee() {
         window.scrollTo(0,0)
         target.focus({preventScroll:true})
         target.scrollIntoView({block:'nearest'})
+        const result=$('.rt-decision h2')
+        if (result && result.getBoundingClientRect().bottom>innerHeight)
+          result.scrollIntoView({block:'nearest'})
         if ($('.rt-board')) announceDelay()
         else announceChoice()
         if (wait) emit('ask_preview')
@@ -1652,6 +1849,29 @@ export function mountCoffee() {
         break
       }
       case 'preset': case 'set':apply({...plan,minutes:Number(minutes)},'time');break
+      case 'order':orderGuide();break
+      case 'order-set': {
+        const field=$('#cf-order')
+        field.value=minutes
+        field.dispatchEvent(new Event('change'))
+        break
+      }
+      case 'order-apply': {
+        const next={...plan,order:Number($('#cf-order').value)}
+        const delay=previewDelay(),extra=b.dataset.extra==='true'
+        if (delay && extra) {
+          const row=furtherChoice(data,{...next,minutes:plan.minutes-delay})
+          if (row) openRoute({...row,exit:plan.exit},delay,null,0,next)
+          break
+        }
+        apply(next,extra?'expand':'tune')
+        const target=$('.rt-decision h2') || $('[data-cf=walk]') || $('#cf-minutes')
+        target.focus({preventScroll:true})
+        target.scrollIntoView({block:'nearest'})
+        if (delay) announceDelay()
+        else announceChoice()
+        break
+      }
       case 'tune':tune();break
       case 'apply':apply({...plan,order:Number($('#cf-order').value),spare:Number($('#cf-spare').value),speed:Number($('#cf-speed').value)},'tune');break
       case 'scope':open('AI별 가장 가까운 곳',cfTimes(data,plan));emit('scope');break
@@ -1786,13 +2006,28 @@ export function mountCoffee() {
           $('#cf-minutes').focus()
         }
         break
+      case 'queue-start':case 'queue-end':case 'queue-save':case 'queue-reset':
+        measureOrder(cf)
+        break
       case 'go':startClock();break
       case 'original':case 'fresh':case 'recalculate':startClock(cf);break
       case 'resume':
         readExisting()
         if (active) {showClock();emit('resume')}
         break
-      case 'stop':stop();break
+      case 'stop': {
+        const next=b.dataset.nextVisit && sameWalk() && active.savedOrder && active.setting
+        stop()
+        if (active || !next) break
+        if (!listSaved().some(x=>snapshotKey(x)===snapshotKey(next))) {
+          notify('저장한 조건이 바뀌었어요. 내 출구에서 다시 확인하세요.')
+          break
+        }
+        currentWeek()
+        apply(next.plan,'save_use',next.store,{savedFixed:next.fixed})
+        announceChoice()
+        break
+      }
       case 'close':dismiss();break
     }
   })

@@ -70,8 +70,9 @@ export function twoShops() {
 
 export function street(exit='4',metres=91,mode='ready') {
   const small=String(exit).length>2
+  const heading=mode==='heading'
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 218" class="cf-street" data-scene="${mode}" aria-hidden="true" focusable="false">
-   ${skyline}
+   ${heading?'':skyline}
    ${tree(235,171,.85)}${tree(486,169,.74)}
    <path d="M5 183H221L189 175H16Zm488 0h192l-25-8H528Z" fill="#b8b99e"/>
    <g stroke="#153b3b" stroke-width="4" stroke-linejoin="round">
@@ -90,7 +91,7 @@ export function street(exit='4',metres=91,mode='ready') {
     <rect x="41" y="34" width="54" height="36" rx="2" fill="#ffdb66" stroke="none"/>
     <path d="M108 59h12V48h11V38h13M142 38h13v13m0-13-16 17" stroke="#fffdf1" stroke-width="4" fill="none"/>
    </g>
-   <text x="68" y="63" font-size="${small?21:30}" font-family="system-ui,sans-serif" font-weight="900" text-anchor="middle" fill="#163438">${esc(exit)}</text>
+   <text data-exit-sign="" x="68" y="63" font-size="${small?21:30}" font-family="system-ui,sans-serif" font-weight="900" text-anchor="middle" fill="#163438">${esc(exit)}</text>
    <g stroke="#253d39" stroke-linecap="round" stroke-width="4" stroke-linejoin="round">
     <path fill="#ffedc1" d="M522 177V69h168v108Z"/>
     <path fill="#f6c980" d="M688 177V70L722 87v90Z"/>
@@ -113,7 +114,7 @@ export function street(exit='4',metres=91,mode='ready') {
    <g fill="none" stroke="#1a4f44" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M204 178H519m-10-8 10 8-10 8m-295-16-10 8 10 8"/></g>
    <g data-walker="" transform="translate(290 178)"><ellipse cx="0" cy="0" rx="25" ry="4" fill="#2b675e" opacity=".26"/>${person}</g>
    <g transform="translate(359 0)">
-    <text x="0" y="88" font-size="31" font-family="system-ui,sans-serif" font-weight="850" letter-spacing="-1" fill="#193d39" text-anchor="middle">${metres?'편도 '+Number(metres)+'m':'왕복'}</text>
+    <text x="0" y="88" font-size="31" font-family="system-ui,sans-serif" font-weight="850" letter-spacing="-1" fill="#193d39" text-anchor="middle">${heading?'':metres?'편도 '+Number(metres)+'m':'왕복'}</text>
    </g>
   </svg>`
 }

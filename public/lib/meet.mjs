@@ -2,7 +2,7 @@
 // cannot create a recommendation, even when it contains a nearer shop.
 import {chainName,coffeeMeta} from './roundtrip.mjs'
 import {sample} from './coffeesample.mjs'
-import {replyBoard,exitSchedule} from './replytime.mjs'
+import {replyBoard,exitSchedule,orderWindows} from './replytime.mjs'
 export {chainName} from './roundtrip.mjs'
 import {chains,cafes,walks,stopEdition} from './coffeestops.mjs'
 import {stations,stationIndex,stationName,timetable,accessMinutes} from './rail.mjs'
@@ -381,7 +381,7 @@ export function meetingPage(board,page) {
   if (kind!=='home' && !(kind==='category'?path==='category/food/':q?.topic==='cafe')) return
   const data=coffeeWeek(board)
   if (!data || !data.brands.some(b=>eligible(b) && b.top)) return
-  return coffeeMeta(data,page,replyBoard,exitSchedule)
+  return coffeeMeta(data,page,replyBoard,exitSchedule,orderWindows)
 }
 
 // A platform changes when a later departure gives a different station

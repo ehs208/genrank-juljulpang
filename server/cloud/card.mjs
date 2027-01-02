@@ -43,6 +43,21 @@ export function coffeeLines(meeting,week) {
     lines.push({text,x,y,width,size,height,color,key:JSON.stringify([text,width,size,color])})
   }
   const green='#126253'
+  if (meeting.orders?.length===2) {
+    line('약속 전 커피',60,215,550,72)
+    line('주문 몇 분까지?',60,297,550,61)
+    line(example,60,418,550,42,green)
+    line(meeting.exit+'번 출구에서 왕복',60,477,550,30,'#435563')
+    for (const [i,order] of meeting.orders.entries()) {
+      const y=366+98*i
+      const range=order.from===order.until?String(order.from):order.from+'~'+order.until
+      line(order.name,648,y,270,40)
+      line(range+'분',930,y,225,57,green)
+    }
+    line('친구 답장은 바로 올 때',648,560,482,29,'#435563')
+    if (week) line(week,145,560,184,29,'#435563')
+    return lines
+  }
   line(label,60,215,550,72)
   line(subtitle,60,297,550,kind==='home'?61:46)
   line(example,60,418,550,42,green)

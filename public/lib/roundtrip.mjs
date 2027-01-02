@@ -63,7 +63,7 @@ export function outAndBack(data,plan,focus='') {
 
 // Do not widen the answer set silently. The visitor can choose to look
 // beyond third place when every top-three route would miss the deadline.
-export function furtherChoice(data,plan,r) {
+export function furtherChoice(data,plan,r=outAndBack(data,plan)) {
   if (r.pick || r.focus || !data?.brands) return null
   const extra=data.brands.filter(b=>usable(b) && !b.top && b.ranks[0].rank>=4 && b.ranks[0].rank<=6)
     .flatMap(b=>routesAt(data,plan,b.id)).filter(x=>x.fits)
@@ -423,7 +423,7 @@ export function remaining(timer,now) {
 
 // Previews describe the dated public example. A saved plan, an invitation and
 // its clock belong to the visitor and must never be used to make a link card.
-export function coffeeMeta(data,page,replyBoard,exitSchedule) {
+export function coffeeMeta(data,page,replyBoard,exitSchedule,orderWindows) {
   const {kind,item,path}=page
   const b=data.brands.find(b=>b.id===item?.id)
   if (item && !b) return
@@ -444,6 +444,9 @@ export function coffeeMeta(data,page,replyBoard,exitSchedule) {
   const options=home && pick?replyBoard(data,p).options.map(({exit,brand,need,wait})=>
     ({exit,name:chainName(brand.name),need,wait})):[]
   const waiting=options.some(o=>o.wait>0)
+  const windows=waiting?orderWindows(data,p):[]
+  const orders=windows.length===2 && windows[0].row.brand.id!==windows[1].row.brand.id?
+    windows.map(({from,until,row})=>({name:chainName(row.brand.name),from,until})):[]
   const prefix=b?name+' 추천은 AI 답변 '+answers+'개에서 나왔고 최고 '+rank+'위예요. ':
     question?'AI 답변 '+answers+'개의 저가 커피 순위와 지하철 출구별 왕복 시간을 비교해요. ':
     home?'':'카페까지 다녀올 시간을 계산하고 피자와 라면 추천도 살펴보세요. '
@@ -455,7 +458,9 @@ export function coffeeMeta(data,page,replyBoard,exitSchedule) {
     detail=departure(second || first)+' 출발'
     const choices=options.map(o=>o.exit+'번 '+o.name+(o.wait?' '+o.wait+'분 안에 답장':' 바로 출발'))
     const note=options.some(o=>o.exit!==p.exit)?' 출구 간 이동 제외.':''
-    message=example+'이라면? '+(second?departure(first)+', ':'')+detail+'할 수 있어요. '+
+    const queue=orders.length?p.exit+'번에서 주문 '+orders[0].until+'분까지 '+orders[0].name+
+      ', '+orders[1].from+'~'+orders[1].until+'분은 '+orders[1].name+'. ':''
+    message=example+'이라면? '+queue+'주문 '+p.order+'분 기준 '+(second?departure(first)+', ':'')+detail+'할 수 있어요. '+
       choices.join(', ')+'. 마감 정각에는 답장 없이 바로 출발만 가능해요.'+note
   } else if (pick) {
     example=place+' 예시'
@@ -473,5 +478,5 @@ export function coffeeMeta(data,page,replyBoard,exitSchedule) {
   }
   return {title,description:prefix+message+' '+data.week+' 측정.',
     meeting:{kind,path,focus,answers,label,subtitle,example,detail,exit:p.exit,metres:pick?.metres || 0,
-      hasRoute:!!closest,options:waiting?options:[]}}
+      hasRoute:!!closest,orders,options:waiting?options:[]}}
 }

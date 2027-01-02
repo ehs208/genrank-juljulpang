@@ -1,6 +1,6 @@
 // Each option is a separate round trip. Changing the meeting exit assumes
 // friends agree on it before leaving, not that walking between exits is free.
-import {availableExits,breakPrefix,coffeeLink,outAndBack,readCoffeeLink,routesAt,validBreak} from './roundtrip.mjs'
+import {availableExits,breakPrefix,coffeeLink,furtherChoice,outAndBack,readCoffeeLink,routesAt,validBreak} from './roundtrip.mjs'
 import {exitWalks} from './exitwalks.mjs'
 
 const option=(row,exit)=>({...row,exit,wait:row.spare})
@@ -23,6 +23,46 @@ export function exitSchedule(data,plan,store=null) {
     from=row.spare+1
   }
   return steps
+}
+
+// Compare orders on the same walk. A reply and an order spend the same
+// minutes. Group whole minutes by the first ranked branch that still fits.
+export function orderWindows(data,plan,delay=0,store=null) {
+  if (!validBreak(plan) || !Number.isInteger(delay) || delay<0 || delay>=plan.minutes) return []
+  const rows=routesAt(data,plan)
+  const windows=[]
+  let from=1
+  for (const row of rows) {
+    if (store!==null && row.store!==store) continue
+    const until=Math.min(20,plan.minutes-delay-row.walk*2-plan.spare)
+    if (until<from) continue
+    windows.push({from,until,row})
+    from=until+1
+  }
+  return windows
+}
+
+// Count transitions on matched exits. Subtracting two coverage totals
+// would mix a change of shop with losing the last available route.
+export function orderImpact(data,plan,delay,order) {
+  if (!validBreak({...plan,order}) || !validBreak(plan) || !Number.isInteger(delay) ||
+      delay<0 || delay>=plan.minutes || order===plan.order) return null
+  const shorter=Math.min(plan.order,order),longer=Math.max(plan.order,order)
+  const result={shorter,longer,total:exitWalks.length,possible:0,changed:0,lost:0,recovered:[]}
+  for (const [station,exit] of exitWalks) {
+    const steps=orderWindows(data,{...plan,station,exit},delay)
+    const before=steps.find(s=>s.until>=shorter)
+    if (!before) continue
+    result.possible++
+    const after=steps.find(s=>s.until>=longer)
+    if (!after) {
+      result.lost++
+      const trial={...plan,station,exit,minutes:plan.minutes-delay,order:longer}
+      const extra=furtherChoice(data,trial)
+      if (extra) result.recovered.push({station,exit,row:extra})
+    } else if (before.row.store!==after.row.store) result.changed++
+  }
+  return result
 }
 
 // A shop ID can have a different route from the original meeting exit.

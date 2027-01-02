@@ -9,7 +9,7 @@ import {coffeeWeek} from '../public/lib/meet.mjs'
 import {exitWalks,routeEdition} from '../public/lib/exitwalks.mjs'
 import {stationIndex} from '../public/lib/rail.mjs'
 import {initialBreak,outAndBack,branchName,placeName,coffeeLink,readCoffeeLink,routesAt,withoutService} from '../public/lib/roundtrip.mjs'
-import {exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,questionHash,offerHash,readReply} from '../public/lib/replytime.mjs'
+import {orderWindows,orderImpact,exitSchedule,localReply,localReversals,rankReversals,replyBoard,replyHash,questionHash,offerHash,readReply} from '../public/lib/replytime.mjs'
 
 const data=coffeeWeek(sample)
 const start=Date.parse('2026-12-31T23:59:10+09:00')
@@ -460,7 +460,7 @@ test('the one minute change at this exit follows the chosen times and the measur
   }
   const late=at('경복궁','1',12)
   const expired=cfResult(meta,late,outAndBack(data,late),null,null,true,11)
-  assert.match(expired,/이 출구에선 시간이 부족해요[^]*전체 출구 집계/)
+  assert.match(expired,/AI 3위 안에선 시간이 부족해요[^]*전체 출구 집계/)
   assert.match(surprises(data,late,()=>'',11),/출구 794곳에서 1위 카페를 놓쳐요/)
   assert.doesNotMatch(expired,/data-cf="here-route"/)
   const none=coffeePage(meta,at('합정','3',12))
@@ -507,5 +507,56 @@ test('a decision links the current brand directly and labels a missing brand lin
       assert.ok(html.includes('편도 '+row.metres+'m'))
       assert.match(html,/data-cf="sample"[^]*data-cf-link="source"[^]*rel="noopener noreferrer"/)
     }
+  }
+})
+
+test('minutes in the queue and minutes spent waiting for a reply use the same budget',()=>{
+  const palace=at('경복궁','1',12)
+  const ranges=delay=>orderWindows(data,palace,delay).map(({from,until,row})=>[from,until,branchName(row)])
+  assert.deepEqual(ranges(0),[[1,4,'컴포즈커피 경복궁점'],[5,6,'메가커피 경복궁역점']])
+  assert.deepEqual(ranges(2),[[1,2,'컴포즈커피 경복궁점'],[3,4,'메가커피 경복궁역점']])
+  for (const n of [-1,1.1,6,12,NaN]) assert.deepEqual(ranges(n),[])
+  assert.deepEqual(orderWindows(data,{...palace,order:0}),[])
+  assert.equal(orderImpact(data,palace,0,21),null)
+  assert.equal(orderImpact(data,palace,0,3),null)
+  assert.equal(orderImpact(data,palace,-1,5),null)
+})
+
+test('count shop replacements separately from losing all options at a particular exit',()=>{
+  const p=at('경복궁','1',12)
+  const expected={shorter:3,longer:5,total:1511,possible:921,changed:100,lost:346}
+  const measure=(plan,delay,order)=>{
+    const {recovered,...counts}=orderImpact(data,plan,delay,order)
+    assert.equal(recovered.length,14)
+    const station=stationIndex('둔촌동')
+    const found=recovered.find(item=>item.station===station && item.exit==='1')
+    assert.equal(found.row.brand.ranks[0].rank,5)
+    assert.equal(found.row.need,11)
+    return counts
+  }
+  assert.deepEqual(measure(p,0,5),expected)
+  assert.deepEqual(measure({...p,order:5},0,3),expected)
+  assert.deepEqual(measure({...p,minutes:14},2,5),expected)
+  for (const [minutes,spare,speed,delay] of [[12,2,75,0],[17,3,60,3],[45,0,90,1]]) {
+    const plan={...p,minutes,spare,speed}
+    let possible=0,changed=0,lost=0
+    for (const [station,exit] of exitWalks) {
+      const trial={...plan,station,exit}
+      const windows=orderWindows(data,trial,delay)
+      const direct=order=>outAndBack(data,{...trial,minutes:minutes-delay,order}).pick?.store
+      const before=direct(3),after=direct(5)
+      if (before!=null) {
+        possible++
+        if (after==null) lost++
+        else if (before!==after) changed++
+      }
+      for (const order of [1,3,4,5,6,7,20]) {
+        const shown=windows.find(w=>w.from<=order && order<=w.until)
+        assert.equal(shown?.row.store,direct(order))
+      }
+    }
+    const {recovered,...measured}=orderImpact(data,plan,delay,5)
+    assert.deepEqual(measured,{...expected,possible,changed,lost})
+    assert.ok(recovered.every(item=>item.row.fits && !item.row.brand.top))
   }
 })

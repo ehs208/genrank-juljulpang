@@ -88,7 +88,7 @@ function waitChoices(schedule,minutes,delay) {
     const step=schedule.find(s=>s.until>=n)
     const action=n===(delay?0:2)?'later':'wait'
     const label=n?n+'분 뒤':'지금'
-    const outcome=step?esc(branchName(step.item)):'이 출구에서 시간 부족'
+    const outcome=step?esc(branchName(step.item)):'AI 3위 안에서 시간 부족'
     const change=n===changes && step && step.item.brand.id!==schedule[0].item.brand.id
     const hint=change?`<small data-wait-shop>${esc(chainName(step.item.brand.name))}</small>`:''
     return `<button type="button" data-cf="${action}" data-wait="${n}" aria-label="친구 답장 ${label}, ${outcome}" aria-pressed="${n===delay}"><span>${label}</span>${hint}</button>`
@@ -136,6 +136,18 @@ export function decisionCutoff(ms) {
   return time+' 안에 출발'
 }
 
+// Each segment represents a share of the round trip, excluding any time
+// still available before departure. The labels also work without colour.
+function tripParts(row,plan) {
+  const parts=[[row.walk*2,'걷기'],[plan.order,'주문'],[plan.spare,'여유']].filter(([n])=>n)
+  const scale=parts.flatMap(([n],index)=>Array.from({length:n},()=>`<i class="rt-part-${index}"></i>`)).join('')
+  return `<button type="button" class="rt-parts" data-cf="order" aria-haspopup="dialog"
+    aria-label="${parts.map(([n,k])=>k+' '+n+'분').join(', ')}. 주문 시간에 따라 갈 수 있는 카페 비교">
+    <span class="rt-scale" aria-hidden="true">${scale}</span>
+    <span class="rt-legend">${parts.map(([n,k])=>`<span>${k} ${n}분${k==='주문'?' 바꾸기'+sign('drop'):''}</span>`).join('')}</span>
+  </button>`
+}
+
 export function decisionCard(data,plan,{step,alternate,first,shortest,delay,manual},left) {
   const row=step?.item
   const reason=row?changeReason(data,plan,first,row,left,manual):''
@@ -143,13 +155,14 @@ export function decisionCard(data,plan,{step,alternate,first,shortest,delay,manu
     ${delay?`<strong data-decision-left>${plan.minutes-delay}분 남음</strong>`:''}${reason}</div>`:''
   if (!row) {
     const chosen=manual && !delay?first:null
-    const heading=chosen?esc(branchName(chosen))+' 출발 마감':'이 출구에선 시간이 부족해요'
-    const needed=shortest && !chosen?`<p>${esc(plan.exit)}번에서 가장 짧은 길도 왕복 ${shortest.need}분이에요.</p>`:''
+    const heading=chosen?esc(branchName(chosen))+' 출발 마감':'AI 3위 안에선 시간이 부족해요'
+    const needed=shortest && !chosen?`<p>${esc(plan.exit)}번 출구에서 최소 왕복 ${shortest.need}분이에요.</p>`:''
     const option=alternate?`<button type="button" data-cf="later-walk" data-store="${alternate.store}" class="rt-leave rt-else rt-map cf-main" aria-haspopup="dialog">
       ${esc(alternate.exit)}번 출발, ${esc(chainName(alternate.brand.name))} 길 보기
       <small><span data-decision-cutoff>${alternate.wait>delay?(alternate.wait-delay)+'분 여유, ':'바로 출발, '}</span>왕복 ${alternate.need}분, 출구 간 이동 제외</small>
     </button>`:''
-    return `<h2 tabindex="-1">${heading}</h2>${needed}${option}${context}`
+    const adjust=`<button class="rt-adjust" type="button" data-cf="order" aria-haspopup="dialog">주문 ${plan.order}분 바꾸기 ${sign('drop')}</button>`
+    return `<h2 tabindex="-1">${heading}</h2>${needed}${adjust}${option}${context}`
   }
   const name=esc(chainName(row.brand.name))
   const branch=esc(row.shop[1]||row.shop[2])
@@ -160,14 +173,15 @@ export function decisionCard(data,plan,{step,alternate,first,shortest,delay,manu
   const spoken=raw?rank+', 원문 '+(data.rows.length+1)+'곳 중 '+raw+'곳의 1위':rank
   return `<h2 tabindex="-1">${name} <small>${branch}</small></h2>
     <p class="rt-facts"><strong>${esc(plan.exit)}번 왕복 ${row.need}분</strong><span data-decision-cutoff>${decisionCutoff(left-row.need*60000)}</span></p>
-    <div class="rt-proof">
-      <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-label="${spoken}, ${name} 순위 비교" aria-haspopup="dialog">${votes} ${sign('next')}</button>
-      <a data-cf-link="source" href="${esc(row.brand.page || questionPages.cafe)}" target="_blank" rel="noopener noreferrer" aria-label="${name} ${row.brand.page?'브랜드':'질문'} 원문 열기, GenRank.com 새 탭">${row.brand.page?'브랜드':'질문'} 원문 ${sign('go')}</a>
-    </div>
+    ${tripParts(row,plan)}
     <button type="button" class="rt-map cf-main" data-cf="here-route" data-store="${row.store}"
       aria-label="${esc(branchName(row))} 길 보기, 편도 ${row.metres}m" aria-haspopup="dialog">
       ${walkPreview(row)}<span>편도 ${row.metres}m</span><b>길 보기</b> ${sign('next')}
-    </button>${context}`
+    </button>
+    <div class="rt-proof">
+      <button type="button" class="rt-rank" data-cf="sample" data-brand="${esc(row.brand.id)}" aria-label="${spoken}, ${name} 순위 비교" aria-haspopup="dialog">${votes} ${sign('next')}</button>
+      <a data-cf-link="source" href="${esc(row.brand.page || questionPages.cafe)}" target="_blank" rel="noopener noreferrer" aria-label="${name} ${row.brand.page?'브랜드':'질문'} 원문 열기, GenRank.com 새 탭">${row.brand.page?'브랜드':'질문'} 원문 ${sign('go')}</a>
+    </div>${context}`
 }
 
 function changeReason(data,plan,first,chosen,left,manual) {
